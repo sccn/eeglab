@@ -226,11 +226,15 @@ else
             for index = 1:length(tmpref)
                 refmatrix(:,tmpref(index)) = refmatrix(:,tmpref(index))-1/length(tmpref);
             end
-        else % compute average reference
-            refmatrix = eye(nchansin)-ones(nchansin)*1/nchansin;
         end
         chansout = chansin;
-        data(chansout,:) = refmatrix*data(chansin,:);
+        if isempty(ref) % compute average reference in double precision (same as EEGPrep)
+            tmpdata = double(data(chansin,:));
+            data(chansout,:) = bsxfun(@minus, tmpdata, mean(tmpdata,1));
+            clear tmpdata;
+        else
+            data(chansout,:) = refmatrix*data(chansin,:);
+        end
     end
 end
 
