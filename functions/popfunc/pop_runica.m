@@ -473,12 +473,10 @@ end
 % -----------------------------
 tmpdata = reshape( EEG.data(g.chanind,:,:), length(g.chanind), EEG.pnts*EEG.trials);
 tmprank = getrank(double(tmpdata(:,1:min(3000, size(tmpdata,2)))), pca_opt);
-tmpdata = tmpdata - repmat(mean(tmpdata,2), [1 size(tmpdata,2)]); % zero mean 
 if ~strcmpi(g.icatype, 'binica')
     try
         disp('Attempting to convert data matrix to double precision for more accurate ICA results.')
         tmpdata = double(tmpdata);
-        tmpdata = tmpdata - repmat(mean(tmpdata,2), [1 size(tmpdata,2)]); % zero mean (more precise than single precision)
     catch
         disp('*************************************************************')
         disp('Not enough memory to convert data matrix to double precision.')
@@ -488,6 +486,7 @@ if ~strcmpi(g.icatype, 'binica')
         disp('*************************************************************')
     end
 end
+tmpdata = tmpdata - repmat(mean(tmpdata,2), [1 size(tmpdata,2)]); % zero mean, after the conversion to double so it is computed in double precision
 switch lower(g.icatype)
     case 'runica' 
         % make sure we are using the correct ICA function
