@@ -335,7 +335,8 @@ if ~isempty(interval) % data range read with the 'blockrange' option
     latency = latency - interval(1) + 1;
 end
 keep = find(latency > 1 & latency < EEG.pnts);
-fprintf('%d gaps between the data records of this %s file: a boundary event is added at each gap\n', length(gaps), dat.reserved1(1:5));
+if isempty(keep), return; end
+fprintf('%d gaps between the data records read from this %s file: a boundary event is added at each gap\n', length(keep), dat.reserved1(1:5));
 boundaryType = eeg_boundarytype(EEG);
 for iGap = keep
     EEG.event(end+1).type   = boundaryType;
