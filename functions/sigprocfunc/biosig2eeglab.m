@@ -110,21 +110,14 @@ if isfield(dat,'T0')
     EEG.etc.T0 = dat.T0; % added sjo
 end
 
-statusChannelPresent = false;
-lastChannelIsEEG     = false;
 if isfield(dat, 'Label') && ~isempty(dat.Label)
     if ischar(dat.Label)
         EEG.chanlocs = struct('labels', cellstr(char(dat.Label(dat.InChanSelect)))); % 5/8/2104 insert (dat.InChanSelect) Ramon
     else
         % EEG.chanlocs = struct('labels', dat.Label(1:min(length(dat.Label), size(EEG.data,1))));
         EEG.chanlocs = struct('labels', dat.Label(dat.InChanSelect)); % sjo added 120907 to avoid error below % 5/8/2104 insert (dat.InChanSelect) Ramon
-        if isequal(EEG.chanlocs(end).labels, 'Status')
-            statusChannelPresent = true;
-        end
     end
     if length(EEG.chanlocs) > EEG.nbchan, EEG.chanlocs = EEG.chanlocs(1:EEG.nbchan); end
-    % EDF labels an EEG signal 'EEG <electrode>': such a last channel holds data, not events
-    lastChannelIsEEG = ~isempty(EEG.chanlocs) && strncmp(EEG.chanlocs(end).labels, 'EEG ', 4);
     
     % check BIOSEMI channel types
     if strcmpi(dat.TYPE, 'BDF')
@@ -196,17 +189,14 @@ if importevent
             EEG.chanlocs(dat.BDF.Status.Channel,:) = [];
         end
     elseif isempty(dat.EVENT.POS)
-        disp('Extracting events from last EEG channel...');
         %Modifieded by Andrey (Aug.5,2008) to detect all non-zero codes: 
-        if lastChannelIsEEG
-            disp('The last channel is labeled as an EEG signal: no event extracted from it');
-        elseif length(unique(EEG.data(end, 1:100))) > 20
-            disp('Warning: event extraction failure, the last channel contains data');
-        elseif length(unique(EEG.data(end, :))) > 1000
-            disp('Warning: event extraction failure, the last channel contains data');
-        elseif length(unique(EEG.data(end,:))) == 1 && ~statusChannelPresent 
-            fprintf('Empty last channel is likely a data channel not event channel\n');
+        lastLabel = '';
+        if ~isempty(EEG.chanlocs), lastLabel = EEG.chanlocs(end).labels; end
+        if isempty(EEG.data) || ~islasteventchan(lastLabel, EEG.data(end, :))
+            disp('The last channel is kept as a data channel (its label does not name a trigger channel, or it holds too many values)');
+            disp('To extract events from it, use menu File > Import Event Info > From data channel');
         else
+            disp('Extracting events from last channel...');
             thiscode = 0;
             for p = 1:size(EEG.data,2)*size(EEG.data,3)-1
                 prevcode = thiscode;
@@ -279,3 +269,21 @@ end
 % -----------------------------------
 EEG = eeg_checkset(EEG,'makeur');   % Make EEG.urevent field
 EEG = eeg_checkset(EEG);
+
+% ISLASTEVENTCHAN - true when the last channel of a file holds triggers and
+% not a signal. Both conditions are required, so that a signal is never
+% turned into events and removed:
+% 1. the label names a trigger channel: it contains 'status', 'trig',
+%    'event' or 'marker', or starts with 'sti' (upper or lower case), and
+%    does not start with 'EEG ' (the EDF label of an EEG signal);
+% 2. the channel holds few different values: 20 at most in its first 100
+%    samples and 1000 at most overall.
+% The same function is in EEGPrep (edf_bdf.py, _is_last_event_channel).
+function res = islasteventchan(label, values)
+res = false;
+label = lower(char(label));
+if strncmp(label, 'eeg ', 4), return; end
+if isempty(regexp(label, 'status|trig|event|marker|^sti', 'once')), return; end
+if length(unique(values(1:min(100, end)))) > 20, return; end
+if length(unique(values)) > 1000, return; end
+res = true;
