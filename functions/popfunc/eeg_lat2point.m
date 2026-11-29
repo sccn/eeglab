@@ -110,8 +110,9 @@ if  and(~isempty(newlat),~isempty(epoch_array))
     % Round-off tolerance: when the sample period is not exact in floating point
     % (250, 500, 1000 Hz...), the last sample can come out a few eps above maxpnt
     % (3 eps at most in tests). Such a point is the last sample, not a point out
-    % of range: it is set to maxpnt without flag and without message.
-    tol = 16*eps(max([maxpnt abs(timewin(:)')*srate]));
+    % of range: it is set to maxpnt without flag and without message. The
+    % tolerance never reaches half a sample (huge or non-finite time limits).
+    tol = min(16*eps(max([maxpnt abs(timewin(:)')*srate])), 0.5);
     if max(newlat(:)) > maxpnt + tol
         if g.outrange == 1
             IndxOut = find(newlat(:) > maxpnt);
