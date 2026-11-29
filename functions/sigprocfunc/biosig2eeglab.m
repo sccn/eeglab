@@ -277,7 +277,7 @@ end
 
 % boundary events at the gaps of discontinuous EDF+D and BDF+D files
 % -------------------------------------------------------------------
-if EEG.trials == 1 && isfield(dat, 'EDFplus') && isfield(dat.EDFplus, 'ANNONS') ...
+if EEG.trials == 1 && isfield(dat, 'EDF') && isfield(dat.EDF, 'Annotations') && ~isempty(dat.EDF.Annotations) ...
         && isfield(dat, 'reserved1') && ischar(dat.reserved1) && any(strncmp(dat.reserved1, { 'EDF+D' 'BDF+D' }, 5))
     EEG = gapboundaries(EEG, dat, interval);
 end
@@ -289,22 +289,33 @@ EEG = eeg_checkset(EEG);
 
 % Boundary events at the gaps of a discontinuous (EDF+D or BDF+D) file
 % --------------------------------------------------------------------
-% BIOSIG joins the data records of these files. The first annotation of each
-% record gives its start in seconds (EDF+ specification, section 2.2.4,
-% https://www.edfplus.info/specs/edfplus.html); BIOSIG returns the bytes of
-% the annotation channel in HDR.EDFplus.ANNONS, one column per record. Where
-% time is missing between two consecutive records, a boundary event is placed
-% half a sample before the first sample of the second one, as eeg_eegrej does,
-% and its duration is the missing time in samples (not rounded). Where a
-% record starts before the end of the one before it, the duration is NaN (a
-% break of unknown length, as in pop_mergeset). Differences of less than
-% half a sample are not gaps.
+% BIOSIG joins the data records of these files. The first annotation of the
+% first annotation channel of each record gives its start in seconds (EDF+
+% specification, section 2.2.4, https://www.edfplus.info/specs/edfplus.html).
+% These bytes are read here from the file: BIOSIG's HDR.EDFplus.ANNONS is
+% read from a wrong offset in BDF+ files and is empty when the annotation
+% channels are not next to each other. Where at least one sample is missing
+% between two consecutive records, a boundary event is placed half a sample
+% before the first sample of the second one, as eeg_eegrej does, and its
+% duration is the missing time in samples (not rounded). Where a record
+% starts one sample or more before the end of the one before it, the
+% duration is NaN (a break of unknown length, as in pop_mergeset). A
+% difference of less than one sample is not a gap: no sample is missing, and
+% eeg_checkset removes a first boundary shorter than one sample.
 function EEG = gapboundaries(EEG, dat, interval)
 
 recDur  = dat.Dur(1);   % seconds per record
 recPnts = dat.SPR(1);   % samples per record at the sampling rate of the data
-anno    = dat.EDFplus.ANNONS;
-starts  = zeros(1, size(anno,2));
+iAnno   = dat.EDF.Annotations(1);
+nBytes  = dat.AS.bi(iAnno+1) - dat.AS.bi(iAnno); % bytes of this channel in a record
+fid     = fopen(fullfile(dat.FILE.Path, [ dat.FILE.Name '.' dat.FILE.Ext ]), 'r');
+if fid == -1, fid = fopen(dat.FileName, 'r'); end
+if fid == -1, return; end
+fseek(fid, dat.HeadLen + dat.AS.bi(iAnno), 'bof');
+anno = fread(fid, [nBytes Inf], [ int2str(nBytes) '*uchar=>char' ], dat.AS.bpb - nBytes);
+fclose(fid);
+
+starts = zeros(1, size(anno,2));
 for iRec = 1:size(anno,2)
     stamp = sscanf(strtok(anno(:,iRec)', char([20 21 0])), '%f', 1);
     if ~isempty(stamp)
@@ -314,7 +325,7 @@ for iRec = 1:size(anno,2)
     end
 end
 missing = diff(starts) - recDur; % seconds missing before records 2 to end
-gaps    = find(abs(missing) > 0.5/EEG.srate);
+gaps    = find(abs(missing)*EEG.srate > 1 - 1e-6); % one sample, less the rounding of decimal time stamps
 if isempty(gaps), return; end
 
 latency  = gaps*recPnts + 0.5;
