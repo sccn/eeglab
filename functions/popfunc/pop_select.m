@@ -339,53 +339,88 @@ if size(g.nopoint,2) > 2
     g.nopoint = [g.nopoint(1) g.nopoint(end)];
     disp('Warning: vector format for point range is deprecated');
 end
-if ~isempty( g.point )
-    g.time = zeros(size(g.point));
-    for index = 1:length(g.point(:))
-        g.time(index) = eeg_point2lat(g.point(index), 1, EEG.srate, [EEG.xmin EEG.xmax]);
-    end
-    g.notime = [];
-end
-if ~isempty( g.nopoint )
-    g.notime = zeros(size(g.nopoint));
-    for index = 1:length(g.nopoint(:))
-        g.notime(index) = eeg_point2lat(g.nopoint(index), 1, EEG.srate, [EEG.xmin EEG.xmax]);
-    end
+if EEG.trials == 1 && (~isempty(g.point) || ~isempty(g.nopoint))
+    % Keep sample ranges in points on continuous data so eeg_point2lat's
+    % 1e-9 s rounding does not push an interior edge past EEG.xmax.
     g.time = [];
-end
-if ~isempty( g.notime )
-    if size(g.notime,2) ~= 2
-        error('Time/point range must contain 2 columns exactly');
-    end
-    if g.notime(2) == EEG.xmax
-        g.time = [EEG.xmin g.notime(1)];
+    g.notime = [];
+    if ~isempty(g.nopoint)
+        g.nopoint = double(g.nopoint);
+        if size(g.nopoint,2) ~= 2
+            error('Time/point range must contain 2 columns exactly');
+        end
+        if g.nopoint(end) > EEG.pnts, g.nopoint(end) = EEG.pnts; end
+        if g.nopoint(1)   < 1,        g.nopoint(1)   = 1; end
+        if max(g.nopoint(:)) > EEG.pnts
+            error('Time/point range exceed upper data limits');
+        end
+        if min(g.nopoint(:)) < 1
+            error('Time/point range exceed lower data limits');
+        end
     else
-        if g.notime(1) == EEG.xmin
-            g.time = [g.notime(2) EEG.xmax];
-        elseif EEG.trials > 1
-            error('Wrong notime range. Remember that it is not possible to remove a slice of time for data epochs.');
+        g.point = double(g.point);
+        if size(g.point,2) ~= 2
+            error('Time/point range must contain 2 columns exactly');
+        end
+        for index = 1:numel(g.point)
+            if g.point(index) > EEG.pnts
+                g.point(index) = EEG.pnts;
+                disp('Upper time limits exceed data, corrected');
+            elseif g.point(index) < 1
+                g.point(index) = 1;
+                disp('Lower time limits exceed data, corrected');
+            end
         end
     end
-    if g.notime(end) > EEG.xmax, g.notime(end) = EEG.xmax; end
-    if g.notime(1)   < EEG.xmin, g.notime(1)   = EEG.xmin; end
-    if floor(max(g.notime(:))) > EEG.xmax 
-        error('Time/point range exceed upper data limits');
+else
+    if ~isempty( g.point )
+        g.time = zeros(size(g.point));
+        for index = 1:length(g.point(:))
+            g.time(index) = eeg_point2lat(g.point(index), 1, EEG.srate, [EEG.xmin EEG.xmax]);
+        end
+        g.notime = [];
     end
-    if min(g.notime(:)) < EEG.xmin
-        error('Time/point range exceed lower data limits');
+    if ~isempty( g.nopoint )
+        g.notime = zeros(size(g.nopoint));
+        for index = 1:length(g.nopoint(:))
+            g.notime(index) = eeg_point2lat(g.nopoint(index), 1, EEG.srate, [EEG.xmin EEG.xmax]);
+        end
+        g.time = [];
     end
-end
-if ~isempty(g.time)
-    if size(g.time,2) ~= 2
-        error('Time/point range must contain 2 columns exactly');
+    if ~isempty( g.notime )
+        if size(g.notime,2) ~= 2
+            error('Time/point range must contain 2 columns exactly');
+        end
+        if g.notime(2) == EEG.xmax
+            g.time = [EEG.xmin g.notime(1)];
+        else
+            if g.notime(1) == EEG.xmin
+                g.time = [g.notime(2) EEG.xmax];
+            elseif EEG.trials > 1
+                error('Wrong notime range. Remember that it is not possible to remove a slice of time for data epochs.');
+            end
+        end
+        if g.notime(end) > EEG.xmax, g.notime(end) = EEG.xmax; end
+        if g.notime(1)   < EEG.xmin, g.notime(1)   = EEG.xmin; end
+        if floor(max(g.notime(:))) > EEG.xmax 
+            error('Time/point range exceed upper data limits');
+        end
+        if min(g.notime(:)) < EEG.xmin
+            error('Time/point range exceed lower data limits');
+        end
     end
-    for index = 1:length(g.time)
-        if g.time(index) > EEG.xmax
-            g.time(index) = EEG.xmax;
-            disp('Upper time limits exceed data, corrected');
-        elseif g.time(index) < EEG.xmin
-            g.time(index) = EEG.xmin;
-            disp('Lower time limits exceed data, corrected');
+    if ~isempty(g.time)
+        if size(g.time,2) ~= 2
+            error('Time/point range must contain 2 columns exactly');
+        end
+        for index = 1:length(g.time)
+            if g.time(index) > EEG.xmax
+                g.time(index) = EEG.xmax;
+                disp('Upper time limits exceed data, corrected');
+            elseif g.time(index) < EEG.xmin
+                g.time(index) = EEG.xmin;
+                disp('Lower time limits exceed data, corrected');
+            end
         end
     end
 end
@@ -515,7 +550,7 @@ end
 
 % performing removal
 % ------------------
-if ~isempty(g.time) || ~isempty(g.notime)
+if ~isempty(g.time) || ~isempty(g.notime) || (EEG.trials == 1 && (~isempty(g.point) || ~isempty(g.nopoint)))
     if EEG.trials > 1
         % select new time window
         % ----------------------    
@@ -560,6 +595,29 @@ if ~isempty(g.time) || ~isempty(g.notime)
             fn = fieldnames(EEG.epoch);
             EEG.epoch = rmfield(EEG.epoch,{fn{strmatch('event',fn)}});
         end
+    elseif ~isempty(g.nopoint)
+        EEG = eeg_eegrej(EEG, g.nopoint);
+    elseif ~isempty(g.point)
+        if length(g.point) == 2 && EEG.xmin < 0
+            disp('Warning: negative minimum time; unchanged to ensure correct latency of initial boundary event');
+        end
+        points = g.point';
+        points = points(:)';
+        if points(1) ~= 1,           points = [1 points];
+        else                         points = points(2:end);
+        end
+        if g.point(end) == EEG.pnts, points(end) = [];
+        else                         points(end+1) = EEG.pnts;
+        end
+        for index = 1:length(points)
+            if points(index) ~= 1 && points(index) ~= EEG.pnts
+                if mod(index,2), points(index) = points(index) + 1;
+                else             points(index) = points(index) - 1;
+                end
+            end
+        end
+        points = reshape(points, 2, length(points)/2)';
+        EEG = eeg_eegrej(EEG, points);
     else
         if isempty(g.notime)
             if length(g.time) == 2 && EEG.xmin < 0
