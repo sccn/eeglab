@@ -270,9 +270,11 @@ end
 EEG = eeg_checkset(EEG,'makeur');   % Make EEG.urevent field
 EEG = eeg_checkset(EEG);
 
-% ISLASTEVENTCHAN - true when the last channel of a file holds triggers and
-% not a signal. Both conditions are required, so that a signal is never
-% turned into events and removed:
+% ISLASTEVENTCHAN - true when the last channel of a file is taken for a
+% trigger channel. Both conditions are required, so that a channel is not
+% turned into events and removed on its values alone (a sine wave sampled
+% at 4 points per cycle holds 3 values). When in doubt the channel stays
+% data, and pop_chanevent extracts its events:
 % 1. the label names a trigger channel: it contains 'status', 'trig',
 %    'event' or 'marker', or starts with 'sti' (upper or lower case), and
 %    does not start with 'EEG ' (the EDF label of an EEG signal);
