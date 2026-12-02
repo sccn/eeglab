@@ -560,6 +560,49 @@ if ~isempty(g.time) || ~isempty(g.notime)
             fn = fieldnames(EEG.epoch);
             EEG.epoch = rmfield(EEG.epoch,{fn{strmatch('event',fn)}});
         end
+    elseif ~isempty(g.point) || ~isempty(g.nopoint)
+        % A range given in points stays in points: the times computed above
+        % with eeg_point2lat are rounded to 1e-9 s, so that at some sampling
+        % rates (300, 1024, 2048, 30000 Hz...) a limit converted back with
+        % eeg_lat2point fell 1e-7 sample after the end of the data, and the
+        % last sample was kept. The regions are built as for the times below,
+        % with sample 1, sample EEG.pnts and a step of one sample.
+        if ~isempty(g.nopoint)
+            points = double(g.nopoint);
+            points(end) = min(points(end), EEG.pnts);
+            points(1)   = max(points(1), 1);
+        else
+            if length(g.point) == 2 && EEG.xmin < 0
+                disp('Warning: negative minimum time; unchanged to ensure correct latency of initial boundary event');
+            end
+            tmppoint = min(max(double(g.point), 1), EEG.pnts);
+            points   = tmppoint';
+            points   = points(:)';
+            if points(1) ~= 1, points = [1 points];
+            else               points = points(2:end);
+            end
+            if tmppoint(end) == EEG.pnts, points(end) = [];
+            else                          points(end+1) = EEG.pnts;
+            end
+            
+            for index = 1:length(points)
+                if points(index) ~= 1 && points(index) ~= EEG.pnts
+                    if mod(index,2), points(index) = points(index) + 1;
+                    else             points(index) = points(index) - 1;
+                    end
+                end
+            end
+            points = reshape(points, 2, length(points)/2)';
+        end
+        
+        % points after the end of the data, as eeg_lat2point does below
+        flag = any(points(:) > EEG.pnts);
+        points(points > EEG.pnts) = EEG.pnts;
+        if flag
+            if ~isempty(points) && points(end,1) == points(end,2), points(end,:) = []; end
+        end
+        
+        EEG = eeg_eegrej(EEG, points);
     else
         if isempty(g.notime)
             if length(g.time) == 2 && EEG.xmin < 0
