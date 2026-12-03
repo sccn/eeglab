@@ -247,21 +247,9 @@ if importevent
     end
 
     % import annotations
-    if importannot && isfield(dat, 'EDFplus') && isfield(dat.EDFplus, 'ANNONS')
-        eventStr = dat.EDFplus.ANNONS';
-        for iRow = 1:size(eventStr,1)
-            curEvent = eventStr(iRow, :);
-            parts = strsplit(curEvent, char([20 0]));
-            for iPart = 2:length(parts)
-                eventParts = strsplit(parts{iPart}, {char(21), char(20)});
-                if length(eventParts) == 3
-                    EEG.event(end+1).latency = str2double(eventParts{1})*EEG.srate;
-                    EEG.event(end).duration = str2double(eventParts{2})*EEG.srate;
-                    EEG.event(end).type = eventParts{3}; 
-                end
-            end
-        end
-        EEG = eeg_checkset(EEG, 'eventconsistency');
+    if importannot && isfield(dat, 'EDF') && isfield(dat.EDF, 'Annotations') && ~isempty(dat.EDF.Annotations) ...
+            && all(ismember(cellstr(dat.Label(dat.EDF.Annotations)), { 'EDF Annotations' 'BDF Annotations' }))
+        EEG = annotationevents(EEG, dat, interval);
     end
 end
 
@@ -296,24 +284,9 @@ function EEG = gapboundaries(EEG, dat, interval)
 
 recDur  = dat.Dur(1);   % seconds per record
 recPnts = dat.SPR(1);   % samples per record at the sampling rate of the data
-iAnno   = dat.EDF.Annotations(1);
-nBytes  = dat.AS.bi(iAnno+1) - dat.AS.bi(iAnno); % bytes of this channel in a record
-fid     = fopen(fullfile(dat.FILE.Path, [ dat.FILE.Name '.' dat.FILE.Ext ]), 'r');
-if fid == -1, fid = fopen(dat.FileName, 'r'); end
-if fid == -1, return; end
-fseek(fid, dat.HeadLen + dat.AS.bi(iAnno), 'bof');
-anno = fread(fid, [nBytes Inf], [ int2str(nBytes) '*uchar=>char' ], dat.AS.bpb - nBytes);
-fclose(fid);
-
-starts = zeros(1, size(anno,2));
-for iRec = 1:size(anno,2)
-    stamp = sscanf(strtok(anno(:,iRec)', char([20 21 0])), '%f', 1);
-    if ~isempty(stamp)
-        starts(iRec) = stamp;
-    elseif iRec > 1 % no time stamp: the record follows the one before it
-        starts(iRec) = starts(iRec-1) + recDur;
-    end
-end
+anno    = annotationbytes(dat, dat.EDF.Annotations(1));
+if isempty(anno), return; end
+starts  = recordstarts(anno, recDur);
 missing = diff(starts) - recDur; % seconds missing before records 2 to end
 gaps    = find(abs(missing)*EEG.srate > 1 - 1e-6); % one sample, less the rounding of decimal time stamps
 if isempty(gaps), return; end
@@ -334,6 +307,123 @@ for iGap = keep
     EEG.event(end).duration = duration(iGap);
 end
 EEG = eeg_checkset(EEG, 'eventconsistency');
+
+% Bytes of one annotation channel, one column per data record
+% -----------------------------------------------------------
+function anno = annotationbytes(dat, iAnno)
+anno   = [];
+nBytes = dat.AS.bi(iAnno+1) - dat.AS.bi(iAnno); % bytes of this channel in a record
+fid    = fopen(fullfile(dat.FILE.Path, [ dat.FILE.Name '.' dat.FILE.Ext ]), 'r');
+if fid == -1, fid = fopen(dat.FileName, 'r'); end
+if fid == -1, return; end
+fseek(fid, dat.HeadLen + dat.AS.bi(iAnno), 'bof');
+anno = fread(fid, [nBytes Inf], [ int2str(nBytes) '*uchar=>char' ], dat.AS.bpb - nBytes);
+fclose(fid);
+
+% Start of each data record in seconds, from its time-stamp annotation
+% --------------------------------------------------------------------
+function starts = recordstarts(anno, recDur)
+starts = zeros(1, size(anno,2));
+for iRec = 1:size(anno,2)
+    stamp = sscanf(strtok(anno(:,iRec)', char([20 21 0])), '%f', 1);
+    if ~isempty(stamp)
+        starts(iRec) = stamp;
+    elseif iRec > 1 % no time stamp: the record follows the one before it
+        starts(iRec) = starts(iRec-1) + recDur;
+    end
+end
+
+% Events from the annotations of an EDF+ or BDF+ file
+% ---------------------------------------------------
+% Each annotation channel of each data record holds time-stamped annotation
+% lists (EDF+ specification, sections 2.2.2 to 2.2.4,
+% https://www.edfplus.info/specs/edfplus.html):
+%   +onset[<21>duration]<20>text<20>...<20><0>
+% with the onset and the duration in seconds and the text in UTF-8. The list
+% that time-stamps a record has an empty first text. The bytes are read from
+% the file, as for the boundary events above.
+% - An onset is counted from the start of the first record, and the first
+%   sample has latency 1: latency = (onset - start)*srate + 1.
+% - In a file with gaps (EDF+D, BDF+D), whose records BIOSIG joins, an onset
+%   is counted from the start of the record that holds its time. One that
+%   falls in a gap or after the last record goes to the first sample after
+%   that record. A duration ends by the same rule, so it counts the samples
+%   that are in the data.
+% - The duration is optional (0 when it is not given).
+% - With the 'blockrange' option, latencies are counted from the first
+%   sample read. Annotations outside the data read are left out.
+function EEG = annotationevents(EEG, dat, interval)
+
+recDur  = dat.Dur(1);   % seconds per record
+recPnts = dat.SPR(1);   % samples per record at the sampling rate of the data
+anno    = annotationbytes(dat, dat.EDF.Annotations(1));
+if isempty(anno), return; end
+starts  = recordstarts(anno, recDur);
+gapped  = isfield(dat, 'reserved1') && ischar(dat.reserved1) && any(strncmp(dat.reserved1, { 'EDF+D' 'BDF+D' }, 5)) ...
+          && any(abs(diff(starts) - recDur)*EEG.srate > 1 - 1e-6);
+offset  = 0;
+if ~isempty(interval), offset = interval(1) - 1; end % data range read with the 'blockrange' option
+
+nEvents = length(EEG.event);
+for iChan = dat.EDF.Annotations(:)'
+    if iChan ~= dat.EDF.Annotations(1), anno = annotationbytes(dat, iChan); end
+    for iRec = 1:size(anno,2)
+        lists = splitbytes(anno(:,iRec)', 0);
+        for iList = 1:length(lists)
+            texts  = splitbytes(lists{iList}, 20);
+            timing = splitbytes(texts{1}, 21);
+            onset  = str2double(timing{1});
+            if isnan(onset), continue; end
+            duration = 0;
+            if length(timing) > 1 && ~isnan(str2double(timing{2})), duration = str2double(timing{2}); end
+            latency = onsetlatency(onset, starts, recDur, recPnts, EEG.srate, gapped);
+            if gapped
+                 duration = onsetlatency(onset + duration, starts, recDur, recPnts, EEG.srate, gapped) - latency;
+            else duration = duration*EEG.srate;
+            end
+            latency = latency - offset;
+            if latency < 1 || latency >= EEG.pnts + 1, continue; end
+            for iText = 2:length(texts)
+                if isempty(texts{iText}), continue; end
+                EEG.event(end+1).type   = native2unicode(uint8(texts{iText}), 'UTF-8');
+                EEG.event(end).latency  = latency;
+                EEG.event(end).duration = min(duration, EEG.pnts + 1 - latency);
+            end
+        end
+    end
+end
+if length(EEG.event) > nEvents
+    EEG = eeg_checkset(EEG, 'eventconsistency');
+end
+
+% Latency (counted from 1) of an onset in seconds, in records that are joined
+% ---------------------------------------------------------------------------
+function latency = onsetlatency(onset, starts, recDur, recPnts, srate, gapped)
+if ~gapped
+    latency = (onset - starts(1))*srate + 1;
+    return;
+end
+[sorted, order] = sort(starts); % records are not always stored in the order of their time stamps
+place = find(sorted <= onset, 1, 'last');
+if isempty(place)
+    latency = 0; % before the first record
+    return;
+end
+iRec   = order(place) - 1; % records before it in the file
+inside = onset - sorted(place);
+if inside >= recDur
+     latency = (iRec + 1)*recPnts + 1;
+else latency = iRec*recPnts + inside*srate + 1;
+end
+
+% Split a row of characters at one byte value, keeping empty parts
+% ----------------------------------------------------------------
+function parts = splitbytes(str, value)
+pos   = [ 0 find(double(str) == value) length(str)+1 ];
+parts = cell(1, length(pos)-1);
+for iPart = 1:length(parts)
+    parts{iPart} = str(pos(iPart)+1:pos(iPart+1)-1);
+end
 
 % ISLASTEVENTCHAN - true when the last channel of a file is taken for a
 % trigger channel. Both conditions are required, so that a channel is not
