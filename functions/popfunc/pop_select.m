@@ -370,6 +370,9 @@ if ~isempty( g.notime )
     if ~isempty(g.nopoint), after = g.nopoint(:,1) > EEG.pnts;
     else                    after = g.notime(:,1)  > EEG.xmax;
     end
+    if any(after)
+        warning('pop_select: removal range starts after the end of the data (%g s), nothing removed for it', EEG.xmax);
+    end
     g.notime(after,:) = [];
     if ~isempty(g.nopoint), g.nopoint(after,:) = []; end
 end
