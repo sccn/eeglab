@@ -368,7 +368,10 @@ if ~isempty( g.notime )
     end
     % a range that starts after the end of the data removes nothing
     if ~isempty(g.nopoint), after = g.nopoint(:,1) > EEG.pnts;
-    else                    after = g.notime(:,1)  > EEG.xmax;
+    else
+        % same round-off tolerance as eeg_lat2point
+        tol   = min(16*eps(max([EEG.pnts abs([EEG.xmin EEG.xmax])*EEG.srate])), 0.5);
+        after = (g.notime(:,1) - EEG.xmin)*EEG.srate + 1 > EEG.pnts + tol;
     end
     if any(after)
         warning('pop_select: removal range starts after the end of the data (%g s), nothing removed for it', EEG.xmax);
