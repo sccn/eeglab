@@ -366,11 +366,16 @@ if ~isempty( g.notime )
             error('Wrong notime range. Remember that it is not possible to remove a slice of time for data epochs.');
         end
     end
+    % a range that starts after the end of the data removes nothing
+    if ~isempty(g.nopoint), after = g.nopoint(:,1) > EEG.pnts;
+    else                    after = g.notime(:,1)  > EEG.xmax;
+    end
+    g.notime(after,:) = [];
+    if ~isempty(g.nopoint), g.nopoint(after,:) = []; end
+end
+if ~isempty( g.notime )
     if g.notime(end) > EEG.xmax, g.notime(end) = EEG.xmax; end
     if g.notime(1)   < EEG.xmin, g.notime(1)   = EEG.xmin; end
-    if floor(max(g.notime(:))) > EEG.xmax 
-        error('Time/point range exceed upper data limits');
-    end
     if min(g.notime(:)) < EEG.xmin
         error('Time/point range exceed lower data limits');
     end
