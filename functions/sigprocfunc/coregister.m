@@ -532,7 +532,8 @@ try icadefs; set(gcf, 'color', BACKCOLOR); catch, end
 % pop-up help message (does not block)
 % ------------------------------------
 if strcmpi(g.manual, 'on') && strcmpi(g.helpmsg, 'on')
-    warndlg2(cellstr(helptext), 'Co-register channel locations', 'non-modal');
+    helppar = cellstr(helptext); % one cell per paragraph, msgbox wraps at 75 columns
+    warndlg2({ strjoin(helppar(1:3)', ' ') ' ' strjoin(helppar(5:end)', ' ') }, 'Co-register channel locations', 'non-modal');
 end
 
 % wait until button press and return values
