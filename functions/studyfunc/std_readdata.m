@@ -278,7 +278,11 @@ for iSubj = 1:length(subjectList)
                 dataTmp{iSubj} = cellfun(@(x)squeeze(mean(x,2)), dataTmp{iSubj}, 'uniformoutput', false); % average
                 for iCond = 1:length(dataTmpSubj{iSubj}(:)), if ~isempty(dataTmpSubj{iSubj}{iCond}), dataTmpSubj{iSubj}{iCond} = dataTmpSubj{iSubj}{iCond}(1); end; end
             end
-            if strcmpi(opt.datatype, 'spec') && isfield(params, 'logtrials') && strcmpi(params.logtrials, 'off') % if log trial if off it means that single trials are raw power so we need to take the log of the mean
+            % std_spec does not save 'logtrials' when it is not given: its default is 'off' except for the 'fft' mode
+            logtrials = 'notset';
+            if isfield(params, 'logtrials'), logtrials = params.logtrials; end
+            if strcmpi(logtrials, 'notset') && isfield(params, 'specmode') && ~strcmpi(params.specmode, 'fft'), logtrials = 'off'; end
+            if strcmpi(opt.datatype, 'spec') && strcmpi(logtrials, 'off') % if log trial if off it means that single trials are raw power so we need to take the log of the mean
                 dataTmp{iSubj} = cellfun(@(x)squeeze(10*log10(x)), dataTmp{iSubj}, 'uniformoutput', false); % average
             end
         elseif strcmpi(opt.datatype, 'erpim')
