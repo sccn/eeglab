@@ -203,7 +203,7 @@ if EEG.trials > 1
     title(sprintf('%s activity \\fontsize{10}(global offset %3.3f)', basename, offset), 'fontsize', 14);
 else
     % put title at top of erpimage
-    EI_TITLE = 'Continous data';
+    EI_TITLE = 'Continuous data';
     axis(hhh,'off');
     hh = axes('Parent', fhandle,'Units','Normalized', 'Position',[45 62 48 38].*s+q);
     ERPIMAGELINES = 200; % show 200-line erpimage
