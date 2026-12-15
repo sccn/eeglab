@@ -470,6 +470,7 @@ if popup
 		opt.nosort = 'on';
 	end
 	try, sortingeventfield = eval( res.field ); catch, sortingeventfield = res.field; end
+    sortingtype = {};
     if ~isempty(res.type)
        if strcmpi(res.type(1),'''')
             sortingtype = eval( [ '{' res.type '}' ] );
