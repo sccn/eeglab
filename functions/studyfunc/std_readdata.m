@@ -197,6 +197,13 @@ if strcmpi(opt.datatype, 'spec')
         corrected = corrected || corrFile;
     end
     if corrected, STUDY.cache = []; end
+
+    % remove the spectra cached before issue 1021 was fixed (a saved STUDY
+    % keeps its cache): they are in linear power and hold no 'logtrials'
+    if ~isempty(STUDY.cache)
+        legacy = cellfun(@(x)iscell(x) && length(x) > 4 && isfield(x{5}, 'specmode') && ~strcmpi(x{5}.specmode, 'fft') && (~isfield(x{5}, 'logtrials') || strcmpi(x{5}.logtrials, 'notset')), { STUDY.cache.data });
+        STUDY.cache(legacy) = [];
+    end
 end
 
 for iSubj = 1:length(subjectList)
@@ -277,6 +284,10 @@ for iSubj = 1:length(subjectList)
             if strcmpi(opt.singletrials, 'off')
                 dataTmp{iSubj} = cellfun(@(x)squeeze(mean(x,2)), dataTmp{iSubj}, 'uniformoutput', false); % average
                 for iCond = 1:length(dataTmpSubj{iSubj}(:)), if ~isempty(dataTmpSubj{iSubj}{iCond}), dataTmpSubj{iSubj}{iCond} = dataTmpSubj{iSubj}{iCond}(1); end; end
+            end
+            % std_spec does not save 'logtrials' when it is not given: its default is 'off' except for the 'fft' mode
+            if strcmpi(opt.datatype, 'spec') && isfield(params, 'specmode') && ~strcmpi(params.specmode, 'fft') && (~isfield(params, 'logtrials') || strcmpi(params.logtrials, 'notset'))
+                params.logtrials = 'off'; % saved in the cache, where it tells these spectra from the ones removed above
             end
             if strcmpi(opt.datatype, 'spec') && isfield(params, 'logtrials') && strcmpi(params.logtrials, 'off') % if log trial if off it means that single trials are raw power so we need to take the log of the mean
                 dataTmp{iSubj} = cellfun(@(x)squeeze(10*log10(x)), dataTmp{iSubj}, 'uniformoutput', false); % average
