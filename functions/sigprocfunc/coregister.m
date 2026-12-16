@@ -60,7 +60,8 @@
 %                 locations.
 %   'chaninfo2' - [EEG.chaninfo struct] channel information structure for 
 %                 the reference montage.
-%   'helpmsg'   - ['on'|'off'] pop-up help message when calling function.
+%   'helpmsg'   - ['on'|'off'] when the gui opens, also show the "Help me"
+%                 text in a separate window ('manual' 'on' only).
 %                 {default: 'off'}
 %   'showlabels1' - ['on'|'off'] show channel labels for first montage. 
 %                 Default is 'off'.
@@ -488,24 +489,21 @@ if strcmpi(g.manual, 'on')
 
     % help message
     % ------------
-    cb_helpme = [ 'warndlg2(strvcat( ''User channels (sometimes hidden in the 3-D mesh) are in green, reference channels in brown.'',' ...
-            '''Press "Warp" to automatically warp user channels to corresponding reference channels.'',' ...
-            '''Then, if desired, further edit the transformation manually using the coregister gui buttons.'',' ...
-            ''' '',' ...
-            '''To use locations of corresponding reference channels (and discard current locations),'',' ...
-            '''select "Edit > Channel locations" in the EEGLAB mensu and press, "Look up loc." Select a '',' ...
-            '''head model. Then re-open "Tools > Locate dipoles using DIPFIT2 > Head model and settings"'',' ...
-            '''in the EEGLAB menu and select the "No coreg" option.'',' ];
-    if ~isstruct(chanlocs2)
-        if ~isempty(findstr(lower(chanlocs2), 'standard-10-5-cap385')) || ...
-                ~isempty(findstr(lower(chanlocs2), 'standard_1005'))
-            cb_helpme = [ cb_helpme '''Then re-open "Tools > Locate dipoles using DIPFIT2 > Head model and settings"'',' ...
-                          '''in the EEGLAB menu and select the "No coreg" option.''), ''Warning'');' ];
-        else
-            cb_helpme = [ cb_helpme '''Then re-open the graphic interface function you were using.''), ''Warning'');' ];
-        end
+    helptext = strvcat( 'User channels (sometimes hidden in the 3-D mesh) are in green, reference channels in brown.', ...
+            'Press "Warp" to automatically warp user channels to corresponding reference channels.', ...
+            'Then, if desired, further edit the transformation manually using the coregister gui buttons.', ...
+            ' ', ...
+            'To use locations of corresponding reference channels (and discard current locations),', ...
+            'select "Edit > Channel locations" in the EEGLAB menu and press "Look up locs". Select a', ...
+            'head model.');
+    if ischar(chanlocs2) && (~isempty(findstr(lower(chanlocs2), 'standard-10-5-cap385')) || ...
+            ~isempty(findstr(lower(chanlocs2), 'standard_1005')))
+        helptext = strvcat( helptext, 'Then re-open "Tools > Source localization using DIPFIT > Head model and settings"', ...
+                          'in the EEGLAB menu and select the "No Co-Reg." option.');
+    else
+        helptext = strvcat( helptext, 'Then re-open the graphic interface function you were using.');
     end
-    h = uicontrol( opt{:}, [0.87 0.95 .13 .05], 'style', 'pushbutton', 'string', 'Help me', 'callback',  cb_helpme);
+    h = uicontrol( opt{:}, [0.87 0.95 .13 .05], 'style', 'pushbutton', 'string', 'Help me', 'callback', @(src, evt) warndlg2(helptext, 'Warning'));
     h = uicontrol( opt{:}, [0.87 0.90 .13 .05], 'style', 'pushbutton', 'string', 'Funct. help', 'callback', 'pophelp(''coregister'');' );
 
     % change colors
@@ -530,6 +528,13 @@ end
 
 coregister('redraw', fid);
 try icadefs; set(gcf, 'color', BACKCOLOR); catch, end
+
+% pop-up help message (does not block)
+% ------------------------------------
+if strcmpi(g.manual, 'on') && strcmpi(g.helpmsg, 'on')
+    helppar = cellstr(helptext); % one cell per paragraph, msgbox wraps at 75 columns
+    warndlg2({ strjoin(helppar(1:3)', ' ') ' ' strjoin(helppar(5:end)', ' ') }, 'Co-register channel locations', 'non-modal');
+end
 
 % wait until button press and return values
 % -----------------------------------------
