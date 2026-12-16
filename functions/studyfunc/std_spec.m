@@ -300,6 +300,7 @@ if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
     end
     g.trialinfo = newTrialInfo;
     X = XX;
+    boundaries = []; % epochs spanning a boundary were removed by eeg_regepochs
 end
 
 % compute spectral decomposition
