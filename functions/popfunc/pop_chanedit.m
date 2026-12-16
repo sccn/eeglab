@@ -108,7 +108,9 @@
 %                   location structure).
 %   'headrad'     - [float] change head radius.
 %   'lookup'      - [string] look-up channel numbers for standard locations in the
-%                   channel location file given as input.
+%                   channel location file given as input. DIPFIT standard_10xx .elc
+%                   templates (nose along +Y) are returned turned to +X with
+%                   chaninfo.originalnosedir = '+Y'.
 %  'rplurchanloc' - [1,0] [1] Replace EEG.urchanlocs.If EEG.urchanlocs is empty this
 %                   option will be ignored and will be set to [1]
 %   'addfiducials' - ['on'|'off'] add fiducials if they are not present.
@@ -996,7 +998,17 @@ else
                     dipfitdefs;
                     chaninfo.filename = template_models(2).chanfile;
                 end
-                tmplocs = readlocs( char(chaninfo.filename), 'defaultelp', 'BESA' );                
+                tmplocs = readlocs( char(chaninfo.filename), 'defaultelp', 'BESA' );
+                chaninfo.nosedir = '+X';
+                tmpname = lower(char(chaninfo.filename));
+                if ~isempty(strfind(tmpname, 'standard_10')) && length(tmpname) > 3 && strcmp(tmpname(end-3:end), '.elc')
+                    % nose along +Y in this template: turn it to +X with eeg_checkchanlocs (single place for the rotation)
+                    tmpEEG = struct('data', [], 'chaninfo', struct('nosedir', '+Y'));
+                    tmpEEG.chanlocs = tmplocs;
+                    [~, tmpinfo, tmplocs] = eeg_checkchanlocs(tmpEEG);
+                    chaninfo.nosedir         = tmpinfo.nosedir;
+                    chaninfo.originalnosedir = tmpinfo.originalnosedir;
+                end
                 for indexchan = 1:length(chans)
                     if isempty(chans(indexchan).labels), chans(indexchan).labels = ''; end
                 end
@@ -1037,12 +1049,6 @@ else
                         fprintf('\n');
                     end
                     if ~isfield(chans, 'type'), chans(1).type = []; end
-                end
-                if ~isempty(findstr(args{ curfield+1 }, 'standard_10')) && ...
-                        ~isempty(findstr(args{ curfield+1 }, '.elc'))
-                    chaninfo.nosedir = '+Y';
-                else
-                    chaninfo.nosedir = '+X';
                 end
                 if flag_replurchan, urchans = eeg_checkchanlocs(chans, chaninfo); end
                 for index = 1:length(chans)
