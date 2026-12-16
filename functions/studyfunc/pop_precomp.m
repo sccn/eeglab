@@ -67,6 +67,9 @@ if ~ischar(varargin{1}) %initial settings
     % ---------
     erspparams_str     = [ '''cycles'', [3 0.8], ''nfreqs'', 100, ''ntimesout'', 200' ];
     specparams_str     = '''specmode'', ''fft'', ''logtrials'', ''off''';
+    if any([ ALLEEG.trials ] == 1) % continuous datasets
+        specparams_str = '''specmode'', ''psd'', ''logtrials'', ''off''';
+    end
     erpimageparams_str = '''nlines'', 10,''smoothing'', 10';
     set_ersp       = ['pop_precomp(''setersp'',gcf);']; 
     test_ersp      = ['pop_precomp(''testersp'',gcf);']; 
