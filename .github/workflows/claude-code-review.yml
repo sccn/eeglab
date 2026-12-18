@@ -54,8 +54,10 @@ jobs:
             /github-pr-review --comment ${{ github.event.pull_request.number || github.event.issue.number }}
 
             ${{ github.event_name == 'issue_comment' && format('EXTRA INSTRUCTIONS FROM COMMENT:\n{0}', github.event.comment.body) || '' }}
+          # Fable only, with no fallback model: when Fable is not available the run
+          # fails and gives no review (Arno, December 17, 2026).
           claude_args: |
-            --model opus
+            --model claude-fable-5-2
             --max-turns 200
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr review:*),Bash(git rev-parse:*),Bash(find:*),Bash(rg:*),Bash(sed:*)"
           allowed_bots: 'claude[bot]'
