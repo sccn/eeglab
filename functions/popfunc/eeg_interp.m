@@ -32,6 +32,9 @@
 % Note: See also the sphericalSplineInterpolate function of the clean_rawdata
 %       EEGLAB plugin (in the private folder) which approximate Legendre 
 %       polynomials with up to 500 iteration.                  .
+%       The interpolation is computed in double precision whatever the class
+%       of EEG.data. The class of the output data follows the option_single
+%       option as before.
 %
 % References:
 % Perrin, F., Pernier, J., Bertrand, O., & Echallier, J. F. (1989). Spherical 
@@ -257,7 +260,7 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         %[tmp1 tmp2 tmp3 tmpchans] = spheric_spline_old( xelec, yelec, zelec, EEG.data(goodchans,1));
         %max(tmpchans(:,1)), std(tmpchans(:,1)), 
         %[tmp1 tmp2 tmp3 EEG.data(badchans,:)] = spheric_spline( xelec, yelec, zelec, xbad, ybad, zbad, EEG.data(goodchans,:));
-        [tmp1 tmp2 tmp3 badchansdata] = spheric_spline( xelec, yelec, zelec, xbad, ybad, zbad, EEG.data(datachans,:), params);
+        [tmp1 tmp2 tmp3 badchansdata] = spheric_spline( xelec, yelec, zelec, xbad, ybad, zbad, double(EEG.data(datachans,:)), params);
         %max(EEG.data(goodchans,1)), std(EEG.data(goodchans,1))
         %max(EEG.data(badchans,1)), std(EEG.data(badchans,1))
         EEG.data = reshape(EEG.data, EEG.nbchan, EEG.pnts, EEG.trials);
@@ -274,7 +277,7 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         zgood = reshape(zgood,numel(zgood),1);
         xgood = repmat(xgood, [1 pnts]); xgood = reshape(xgood,numel(xgood),1);
         ygood = repmat(ygood, [1 pnts]); ygood = reshape(ygood,numel(ygood),1);
-        tmpdata = reshape(EEG.data(datachans,:,:), numel(EEG.data(datachans,:,:)),1);
+        tmpdata = double(reshape(EEG.data(datachans,:,:), numel(EEG.data(datachans,:,:)),1));
         zbad = 1:pnts;
         zbad = repmat(zbad, [length(xbad) 1]);     
         zbad = reshape(zbad,numel(zbad),1);
