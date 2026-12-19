@@ -577,7 +577,7 @@ if isnan(nochange)
         nochange = 1E-7;
         nochangeupdated = 1; % for fprinting purposes
     else
-        nochangeupdated = 1; % for fprinting purposes
+        nochangeupdated = 0; % for fprinting purposes
         nochange = DEFAULT_STOP;
     end
 else 
@@ -587,7 +587,7 @@ end
 %
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Process the data %%%%%%%%%%%%%%%%%%%%%%%%%%
 %
-icaprintf(verb,fid,'\nInput data size [%d,%d] = %d channels, %d frames/n', ...
+icaprintf(verb,fid,'\nInput data size [%d,%d] = %d channels, %d frames\n', ...
           chans,frames,chans,frames);
 
 if strcmp(pcaflag,'on')
@@ -607,7 +607,7 @@ else
 end
 end
 icaprintf(verb,fid,'Decomposing %d frames per ICA weight ((%d)^2 = %d weights, %d frames)\n',...
-          floor(frames/ncomps.^2),ncomps.^2,frames);
+          floor(frames/ncomps.^2),ncomps,ncomps.^2,frames);
 icaprintf(verb,fid,'Initial learning rate will be %g, block size %d.\n',...
           lrate,block);
 if momentum>0,
