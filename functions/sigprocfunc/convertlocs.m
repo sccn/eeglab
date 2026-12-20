@@ -13,6 +13,8 @@
 %               'auto' -- Here, the function finds the most complex coordinate frame 
 %                 and constrains all the others to this one. It searches first for Cartesian 
 %                 coordinates, then for spherical and finally for polar. Default is 'auto'.
+%                When no channel has a spherical radius, a head radius of 85 is used
+%                and stored in sph_radius.
 %
 % Optional input
 %   'verbose' - ['on'|'off'] default is 'off'.
@@ -121,7 +123,7 @@ switch command
    end
    if isfield(chans, 'sph_radius')
        meanrad = mean([ chans(indices).sph_radius ]);
-       if isempty(meanrad)
+       if isempty([ chans(indices).sph_radius ]) % mean of an empty list is NaN, not empty
            [chans(indices).sph_radius] = deal(85);
            meanrad = 85; 
        end
@@ -156,6 +158,10 @@ case 'sph2cart'
    inde = find(cellfun('isempty', sph_radius));
    if ~isempty(inde)
        meanrad = mean( [ sph_radius{:} ]);
+       if isempty([ sph_radius{:} ]) % no channel has a radius: default head radius
+           [chans(indices).sph_radius] = deal(85);
+           meanrad = 85;
+       end
        sph_radius(inde) = { meanrad };
    end
    [x, y, z] = sph2cart([ sph_theta{indices} ]'/180*pi, [ sph_phi{indices} ]'/180*pi, [ sph_radius{indices} ]');
