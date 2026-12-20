@@ -213,8 +213,8 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         % a channel without location cannot be interpolated: keep it unchanged
         nolocchans = intersect_bc(badchans, find(cellfun('isempty', { tmplocs.theta })));
         if ~isempty(nolocchans)
-            warning('eeg_interp: channel(s) without location not interpolated and left unchanged:%s', sprintf(' %s', tmplocs(nolocchans).labels));
             badchans = setdiff_bc(badchans, nolocchans);
+            warning('eeg_interp: channel(s) without location not interpolated and left unchanged:%s', sprintf(' %s', tmplocs(nolocchans).labels));
             if isempty(badchans), return; end
         end
         goodchans = setdiff_bc(1:EEG.nbchan, badchans);
