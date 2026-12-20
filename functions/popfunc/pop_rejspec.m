@@ -289,6 +289,7 @@ function [specdata, Irej, Erej, freqs ] = spectrumthresh( data, specdata, elecra
         if strcmpi(method, 'fft')
             sizewin = size(data,2);
             freqs = srate*[1, sizewin]/sizewin/2;
+            data = double(data);
             specdata = fft( data-repmat(mean(data,2), [1 size(data,2) 1]), sizewin, 2);
             specdata = specdata( :, 2:sizewin/2+1, :);
             specdata = 10*log10(abs( specdata ).^2);
@@ -297,14 +298,14 @@ function [specdata, Irej, Erej, freqs ] = spectrumthresh( data, specdata, elecra
             if ~exist('pmtm')
                 error('The signal processing toolbox needs to be installed');
             end
-            [~, freqs] = pmtm( data(1,:,1), [],[],srate); % just to get the frequencies 	
+            [~, freqs] = pmtm( double(data(1,:,1)), [],[],srate); % just to get the frequencies 	
 
             fprintf('Computing spectrum (using slepian tapers; done only once):\n');
 
             for index = 1:size(data,1)
                 fprintf('%d ', index);    
                 for indextrials = 1:size(data,3)
-                    [ tmpspec(index,:,indextrials), freqs] = pmtm( data(index,:,indextrials) , [],[],srate);
+                    [ tmpspec(index,:,indextrials), freqs] = pmtm( double(data(index,:,indextrials)) , [],[],srate);
                 end
             end
             tmpspec  = 10*log10(tmpspec);
@@ -316,7 +317,7 @@ function [specdata, Irej, Erej, freqs ] = spectrumthresh( data, specdata, elecra
             sizewin = size(data,2);
             freqs = srate*[1, sizewin]/sizewin/2;
         else
-            [~, freqs] = pmtm( data(1,:,1), [],[],srate); % just to get the frequencies 	
+            [~, freqs] = pmtm( double(data(1,:,1)), [],[],srate); % just to get the frequencies 	
         end
     end
     

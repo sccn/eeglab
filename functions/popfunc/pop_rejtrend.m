@@ -182,7 +182,7 @@ else
     % ---------------------------------------------------------
     icaacttmp = eeg_getdatact(EEG, 'component', elecrange); 
     [rej tmprejE] = rejtrend( icaacttmp, winsize, minslope, minstd);
-    rejE = zeros(size(icaacttmp,1), length(rej));
+    rejE = zeros(size(EEG.icaweights,1), length(rej));
     rejE(elecrange,:) = tmprejE;
 end
 rejtrials = find(rej > 0);
