@@ -10,6 +10,8 @@
 %                either locations of channels to interpolate or a full
 %                channel structure (missing channels in the current 
 %                dataset are interpolated).
+%                A requested channel without location is left unchanged
+%                and a warning is issued.
 %     method   - [string] method used for interpolation (default is 'spherical').
 %                'invdist'/'v4' uses inverse distance on the scalp
 %                'spherical' uses superfast spherical interpolation. 
@@ -207,6 +209,13 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         badchans  = bad_elec;
         if iscell(badchans)
             badchans = eeg_chaninds(EEG, badchans);
+        end
+        % a channel without location cannot be interpolated: keep it unchanged
+        nolocchans = intersect_bc(badchans, find(cellfun('isempty', { tmplocs.theta })));
+        if ~isempty(nolocchans)
+            warning('eeg_interp: channel(s) without location not interpolated and left unchanged:%s', sprintf(' %s', tmplocs(nolocchans).labels));
+            badchans = setdiff_bc(badchans, nolocchans);
+            if isempty(badchans), return; end
         end
         goodchans = setdiff_bc(1:EEG.nbchan, badchans);
         if strcmpi(method, 'sphericalfast')
