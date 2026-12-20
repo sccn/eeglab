@@ -35,6 +35,10 @@
 %       The interpolation is computed in double precision whatever the class
 %       of EEG.data. The class of the output data follows the option_single
 %       option as before.
+%       The 'invdist' and 'spacetime' methods convert theta from degrees to
+%       radians before the planar projection. Earlier versions used theta in
+%       degrees, so the output of these two methods differs from them
+%       (https://github.com/sccn/eeglab/issues/1057).
 %
 % References:
 % Perrin, F., Pernier, J., Bertrand, O., & Echallier, J. F. (1989). Spherical 
@@ -269,8 +273,8 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         disp('3-D interpolation, this can take a long (long) time...');
         tmpgoodlocs = EEG.chanlocs(goodchans);
         tmpbadlocs = EEG.chanlocs(badchans);
-        [xbad ,ybad]  = pol2cart([tmpbadlocs.theta],[tmpbadlocs.radius]);
-        [xgood,ygood] = pol2cart([tmpgoodlocs.theta],[tmpgoodlocs.radius]);
+        [xbad ,ybad]  = pol2cart([tmpbadlocs.theta]*pi/180,[tmpbadlocs.radius]);
+        [xgood,ygood] = pol2cart([tmpgoodlocs.theta]*pi/180,[tmpgoodlocs.radius]);
         pnts = size(EEG.data,2)*size(EEG.data,3);
         zgood = 1:pnts;
         zgood = repmat(zgood, [length(xgood) 1]);    
@@ -288,8 +292,8 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         % get theta, rad of electrodes
         % ----------------------------
         tmpchanlocs = EEG.chanlocs;
-        [xbad ,ybad]  = pol2cart([tmpchanlocs( badchans).theta],[tmpchanlocs( badchans).radius]);
-        [xgood,ygood] = pol2cart([tmpchanlocs(goodchans).theta],[tmpchanlocs(goodchans).radius]);
+        [xbad ,ybad]  = pol2cart([tmpchanlocs( badchans).theta]*pi/180,[tmpchanlocs( badchans).radius]);
+        [xgood,ygood] = pol2cart([tmpchanlocs(goodchans).theta]*pi/180,[tmpchanlocs(goodchans).radius]);
 
         fprintf('Points (/%d):', size(EEG.data,2)*size(EEG.data,3));
         badchansdata = zeros(length(badchans), size(EEG.data,2)*size(EEG.data,3));
