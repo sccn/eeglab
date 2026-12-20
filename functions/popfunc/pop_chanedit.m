@@ -78,7 +78,8 @@
 %                   info. Fields that can be manipulated are 'labels', 'theta'
 %                   'radius' (polar angle and radius), 'X', 'Y', 'Z' (cartesian
 %                   3-D) or 'sph_theta', 'sph_phi', 'sph_radius' for spherical
-%                   horizontal angle, azimuth and radius.
+%                   horizontal angle, azimuth and radius. Channels without
+%                   'sph_radius' use the default radius 85.
 %                   Ex: 'chans(3) = chans(14)', 'X = -X' or a multi-step transform
 %                   with steps separated by ';': Ex. 'TMP = X; X = Y; Y = TMP'
 %   'changechan'  - {number value1 value2 value3 ...} Change the values of all fields
@@ -615,7 +616,9 @@ else
                         Z          = [ chans(indices).Z ];
                         sph_theta  = [ chans(indices).sph_theta ];
                         sph_phi    = [ chans(indices).sph_phi ];
-                        sph_radius = [ chans(indices).sph_radius ];
+                        sph_radius = { chans(indices).sph_radius };
+                        sph_radius(cellfun('isempty', sph_radius)) = { 85 }; % default head radius, as in convertlocs
+                        sph_radius = [ sph_radius{:} ];
                         eval(tmpoper);
                         
                         for ind = 1:length(indices)
@@ -653,7 +656,7 @@ else
                 end
                 if ~isempty( args{ curfield+1 } )
                     allrad = [ chans.sph_radius ];
-                    if length(unique(allrad)) == 1 % already spherical
+                    if length(unique(allrad)) <= 1 % already spherical
                         chans = pop_chanedit(chans, 'transform', [ 'sph_radius = ' num2str( args{ curfield+1 } ) ';' ]);
                     else % non-spherical, finding best match
                         factor = args{ curfield+1 } / mean(allrad);
