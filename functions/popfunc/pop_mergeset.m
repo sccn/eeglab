@@ -73,7 +73,8 @@ if nargin == 1
         { 'style' 'edit' 'string' '1' } ...
         { 'style' 'text' 'string' 'Preserve ICA weights of the first dataset ?' } ...
         { 'style' 'checkbox' 'string' '' } };
-    res = inputgui( 'uilist', uilist, 'geometry', { [3 1] [3 1] }, 'helpcom', 'pophelp(''pop_mergeset'')');
+    res = inputgui( 'uilist', uilist, 'geometry', { [3 1] [3 1] }, 'helpcom', 'pophelp(''pop_mergeset'')', ...
+        'title', 'Merge datasets -- pop_mergeset()');
     if isempty(res)
         return;
     end
