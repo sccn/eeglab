@@ -322,8 +322,8 @@ end
 % add time before and after each region
 % -------------------------------------
 for index = 1:size(winrej,1)
-    winrej(index,1) = max(1,         winrej(index,1)-opt.addlength*EEG.srate);
-    winrej(index,2) = min(EEG.pnts,  winrej(index,2)+opt.addlength*EEG.srate);
+    winrej(index,1) = round(max(1,         winrej(index,1)-opt.addlength*EEG.srate));
+    winrej(index,2) = round(min(EEG.pnts,  winrej(index,2)+opt.addlength*EEG.srate));
 end
 
 % plot result
@@ -349,11 +349,10 @@ if ~isempty(winrej)
             disp('Yellow is AUTOMATIC rejection');
         else
             if strcmpi(opt.correct, 'remove')
-                EEG = pop_select(EEG, 'nopoint', round(selectedregions));
+                EEG = pop_select(EEG, 'nopoint', selectedregions);
             else
-                tmpRegions = round(selectedregions);
-                for iRegion = 1:size(tmpRegions,1)
-                    EEG.data(opt.elecrange, tmpRegions(iRegion,1):tmpRegions(iRegion,2)) = 0;
+                for iRegion = 1:size(selectedregions,1)
+                    EEG.data(opt.elecrange, selectedregions(iRegion,1):selectedregions(iRegion,2)) = 0;
                 end
             end
         end
