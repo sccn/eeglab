@@ -427,9 +427,6 @@ if nargin >= 2 || ischar(EEG) % interpreting command from GUI or command line
           end
       end
       
-      % Toby edit 11/16/2005 This section is scrambling the eeg.event
-      % fields. Requires further investigation.
- 
       if ~isempty(field2)
           tmpevent = EEG.event;
           if ~ischar(EEG.event(1).(field2))
@@ -447,12 +444,13 @@ if nargin >= 2 || ischar(EEG) % interpreting command from GUI or command line
           %    tmparray = eeg_point2lat(tmparray, {EEG.event.epoch}, EEG.srate, [EEG.xmin EEG.xmax], 1);
           %end
           [~, I] = mysort( tmparray );
-          if dir2 == 1, I = I(end:-1:1); end
+          % the reversal for dir1 below also reverses ties, so pre-reverse field2 here
+          if xor(dir2 == 1, dir1 == 1), I = I(end:-1:1); end
           events = EEG.event(I);
       else
           events = EEG.event;
       end  
-      tmpevent = EEG.event;
+      tmpevent = events;
       if ~ischar(EEG.event(1).(field1))
            tmparray = [ tmpevent.(field1) ];
       else tmparray = { tmpevent.(field1) };
