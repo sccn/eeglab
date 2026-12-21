@@ -145,9 +145,11 @@
 %   '.asc', '.dat':     
 %               Neuroscan-.'asc' or '.dat' Cartesian polar coordinates text file.
 %   '.mat':     
-%               Brainstrom or fieldtrip channel location/layout file.
+%               Brainstrom or fieldtrip channel location/layout file. Brainstorm
+%               channels with empty Loc are kept with empty coordinates.
 %   '.lay':     
-%               Fieldtrip layout file.
+%               Fieldtrip layout file. Labels come from column 6 onward (or
+%               column 1 when fewer than 6 columns exist).
 %   '.txt':     
 %               Fieldtrip electore file.
 %               Fields:   label      phi  theta   
@@ -415,9 +417,16 @@ if ischar(filename)
            % brainstorm file
            for iChan = 1:length(elocIn.Channel)
                eloc(iChan).labels = elocIn.Channel(iChan).Name;
-               eloc(iChan).X      = elocIn.Channel(iChan).Loc(1);
-               eloc(iChan).Y      = elocIn.Channel(iChan).Loc(2);
-               eloc(iChan).Z      = elocIn.Channel(iChan).Loc(3);
+               loc = elocIn.Channel(iChan).Loc;
+               if numel(loc) >= 3
+                   eloc(iChan).X  = loc(1);
+                   eloc(iChan).Y  = loc(2);
+                   eloc(iChan).Z  = loc(3);
+               else
+                   eloc(iChan).X  = [];
+                   eloc(iChan).Y  = [];
+                   eloc(iChan).Z  = [];
+               end
                eloc(iChan).type   = elocIn.Channel(iChan).Type;
            end
            if isfield(elocIn, 'SCS')
@@ -452,17 +461,27 @@ if ischar(filename)
            end
        end
    elseif strcmp(g.filetype, 'lay')
-       layout = readtable(filename, 'filetype', 'text');
+       fid = fopen(filename, 'r');
+       if fid == -1, error('Cannot open file %s', filename); end
+       rows = {};
+       while true
+           line = fgetl(fid);
+           if ~ischar(line), break; end
+           line = strtrim(line);
+           if ~isempty(line), rows{end+1} = strsplit(line); end
+       end
+       fclose(fid);
        fprintf(2, 'Warning: You are a 2-D Layout file, do not use channel coordinates for source localization\n');
-       radius = sqrt([layout{:,2}].^2 + [layout{:,3}].^2);
-       theta  = atan2d([layout{:,2}], [layout{:,3}]);
-       for iChan = 1:length(radius)
-           eloc(iChan).labels = layout{iChan,1};
-           if isnumeric(eloc(iChan).labels) 
-               eloc(iChan).labels = num2str(eloc(iChan).labels); 
+       for iChan = 1:length(rows)
+           x = str2double(rows{iChan}{2});
+           y = str2double(rows{iChan}{3});
+           if numel(rows{iChan}) >= 6
+               eloc(iChan).labels = strjoin(rows{iChan}(6:end), ' ');
+           else
+               eloc(iChan).labels = rows{iChan}{1};
            end
-           eloc(iChan).theta  = theta(iChan);
-           eloc(iChan).radius = radius(iChan);
+           eloc(iChan).theta  = atan2d(x, y);
+           eloc(iChan).radius = sqrt(x^2 + y^2);
        end
    elseif strcmp(g.filetype, 'asc') || strcmp(g.filetype, 'dat')
        eloc = readneurolocs( filename );
