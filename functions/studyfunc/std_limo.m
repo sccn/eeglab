@@ -646,7 +646,7 @@ glm_name = [STUDY.filename(1:end-6) '_' design_name '_GLM_' model.defaults.type 
 if exist('allcon','var')
     maxcon = max(cellfun(@(x) str2double(x(strfind(x,'con_')+4:strfind(x,'sess_')-1)),allcon));
     for con=1:maxcon
-        index = find(cellfun(@(x) ~isempty(x),cellfun(@(x) strfind(x,['con_' num2str(con)]),allcon','UniformOutput',false)));
+        index = find(cellfun(@(x) ~isempty(x),cellfun(@(x) strfind(x,['con_' num2str(con) 'sess_']),allcon','UniformOutput',false)));
         cell2csv([LIMO_files.LIMO filesep 'Between_sessions_con_' num2str(con) '_' glm_name '.txt'], allcon(index)');
         if length(STUDY.group) > 1
             for g= 1:length(STUDY.group)
