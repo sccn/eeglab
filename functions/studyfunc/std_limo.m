@@ -609,6 +609,13 @@ for s = 1:nb_subjects
    if length(sess_index) > 1
         fprintf('std_limo, computing additional between sessions contrasts for subject %s\n',uniqueSubjects{s})
         sess_name = allSessions(sess_index);
+        for iSess = 1:length(sess_index) % BIDS import stores the session rank, the file name has the real label
+            tok = regexp(STUDY.datasetinfo(sess_index(iSess)).filename, '(?:^|_)ses-([a-zA-Z0-9]+)', 'tokens', 'once');
+            if ~isempty(tok)
+                sess_name{iSess} = tok{1};
+                if all(isstrprop(tok{1}, 'digit')), sess_name{iSess} = num2str(str2double(tok{1})); end
+            end
+        end
         pairs = nchoosek(1:length(sess_index),2); % do all session pairs
         for p=1:size(pairs,1)
             strpair = [cell2mat(sess_name(pairs(p,1))) cell2mat(sess_name(pairs(p,2)))];
