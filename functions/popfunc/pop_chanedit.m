@@ -79,7 +79,10 @@
 %                   'radius' (polar angle and radius), 'X', 'Y', 'Z' (cartesian
 %                   3-D) or 'sph_theta', 'sph_phi', 'sph_radius' for spherical
 %                   horizontal angle, azimuth and radius. Channels without
-%                   'sph_radius' use the default radius 85.
+%                   'sph_radius' use the default radius 85. Channels without
+%                   location are left unchanged, channels with polar coordinates
+%                   only first get 3-D coordinates on the sphere, and an index
+%                   in the expression (Ex: Y(3)) counts located channels only.
 %                   Ex: 'chans(3) = chans(14)', 'X = -X' or a multi-step transform
 %                   with steps separated by ';': Ex. 'TMP = X; X = Y; Y = TMP'
 %   'changechan'  - {number value1 value2 value3 ...} Change the values of all fields
@@ -608,9 +611,23 @@ else
                 if isempty(deblank(tmpoper)), return; end
                 if iscell(tmpoper), tmpoper = tmpoper{1}; end
                 tmpoper = [ tmpoper ';' ];
+                if isempty(findstr(tmpoper, 'chans'))
+                    % channels with polar coordinates only are skipped by readlocs below: compute their 3-D coordinates first
+                    polaronly = find(~cellfun('isempty', { chans.theta }) & ~cellfun('isempty', { chans.radius }) & cellfun('isempty', { chans.X }));
+                    if ~isempty(polaronly)
+                        meanrad = mean([ chans.sph_radius ]); % same rule as convertlocs 'sph2cart'
+                        if isempty([ chans.sph_radius ]), meanrad = 85; end % default head radius
+                        for ind = polaronly
+                            if isempty(chans(ind).sph_radius), chans(ind).sph_radius = meanrad; end
+                        end
+                        chans(polaronly) = convertlocs(chans(polaronly), 'topo2cart');
+                    end
+                end
                 [eloc, labels, theta, radius, indices] = readlocs(chans);
                 if isempty(findstr(tmpoper, 'chans'))
                     try,
+                        theta      = theta(indices);
+                        radius     = radius(indices);
                         X          = [ chans(indices).X ];
                         Y          = [ chans(indices).Y ];
                         Z          = [ chans(indices).Z ];
