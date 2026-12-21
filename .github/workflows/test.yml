@@ -29,7 +29,46 @@ jobs:
       - name: Load EEGLAB sample data
         run: |
           # eeg_interp is asked for two located channels: one alone fails in Octave (#1066)
-          octave --quiet --eval "cd('$GITHUB_WORKSPACE'); eeglab('nogui'); EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', 'sample_data/'); EEG = eeg_checkset(EEG); assert(EEG.nbchan == size(EEG.data, 1)); assert(EEG.pnts == size(EEG.data, 2)); nEvent = length(EEG.event); baseLat = [EEG.event.latency]; EEGok = eeg_checkset(EEG, 'eventconsistency'); assert(isequal(baseLat, [EEGok.event.latency])); EEGout = EEG; EEGout.event(end+1) = EEGout.event(1); EEGout.event(end).latency = EEG.pnts + 10; EEGout = eeg_checkset(EEGout, 'eventconsistency'); assert(length(EEGout.event) == nEvent); EEGzero = EEG; EEGzero.trials = 0; EEGzero = eeg_checkset(EEGzero, 'eventconsistency'); assert(length(EEGzero.event) == nEvent); assert(EEGzero.trials == 1); EEGstale = EEG; EEGstale.trials = 0; EEGstale = eeg_eegrej(EEGstale, [223 572; 1 140]); EEGref = eeg_eegrej(EEG, [223 572; 1 140]); assert(EEGstale.trials == 1); assert(isequal([EEGstale.event.latency], [EEGref.event.latency])); chans = convertlocs(EEG.chanlocs, 'topo2all'); assert(isequal([chans.sph_radius], 85*ones(1, EEG.nbchan)) && ~any(isnan([chans.X chans.Y chans.Z]))); dataS = single(EEG.data(1:4,:)); bnd = [0 10000 20000 EEG.pnts]; specS = spectopo(dataS, EEG.pnts, EEG.srate, 'plot', 'off', 'verbose', 'off', 'boundaries', bnd); specD = spectopo(double(dataS), EEG.pnts, EEG.srate, 'plot', 'off', 'verbose', 'off', 'boundaries', bnd); assert(isa(specS, 'double') && isequal(specS, specD)); EEGep = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', 'sample_data/'); refEpoch = [EEGep.event.epoch]; refLat = [EEGep.event.latency]; EEGrev = EEGep; EEGrev.event = EEGrev.event(end:-1:1); EEGrev = eeg_checkset(EEGrev, 'eventconsistency'); assert(isequal([EEGrev.event.epoch], refEpoch) && isequal([EEGrev.event.latency], refLat)); EEGrev2 = eeg_checkset(EEGrev, 'eventconsistency'); assert(isequal(EEGrev2.event, EEGrev.event)); EEGs = EEGep; EEGs.event = EEGs.event(1:4); tmpep = [2 2 1 1]; tmplat = [200 100 200 100]; for iEv = 1:4, EEGs.event(iEv).epoch = tmpep(iEv); EEGs.event(iEv).latency = tmplat(iEv); end; EEGo = pop_editeventvals(EEGs, 'sort', {'epoch' 0 'latency' 0}); assert(isequal([EEGo.event.epoch], [1 1 2 2]) && isequal([EEGo.event.latency], [100 200 100 200])); EEGo = pop_editeventvals(EEGs, 'sort', {'epoch' 0 'latency' 1}); assert(isequal([EEGo.event.epoch], [1 1 2 2]) && isequal([EEGo.event.latency], [200 100 200 100])); EEGo = pop_editeventvals(EEGs, 'sort', {'epoch' 1 'latency' 0}); assert(isequal([EEGo.event.epoch], [2 2 1 1]) && isequal([EEGo.event.latency], [100 200 100 200])); EEGo = pop_editeventvals(EEGs, 'sort', {'epoch' 1 'latency' 1}); assert(isequal([EEGo.event.epoch], [2 2 1 1]) && isequal([EEGo.event.latency], [200 100 200 100])); EEGo = pop_editeventvals(EEGs, 'sort', {'latency' 1}); assert(isequal([EEGo.event.latency], [200 200 100 100])); EEGep.data = single(EEGep.data); EEGep.specdata = []; EEGspec = pop_rejspec(EEGep, 1, 'elecrange', 1:EEGep.nbchan, 'method', 'fft', 'threshold', [-30 30], 'freqlimits', [15 30], 'eegplotreject', 0); d = double(EEGep.data); s = fft(d - repmat(mean(d, 2), [1 size(d, 2) 1]), size(d, 2), 2); s = 10*log10(abs(s(:, 2:size(d, 2)/2+1, :)).^2); s = s - repmat(mean(s, 3), [1 1 size(d, 3)]); assert(isa(EEGspec.specdata, 'double') && max(abs(EEGspec.specdata(:) - s(:))) < 1e-6); EEGnoloc = EEG; for f = {'theta','radius','X','Y','Z','sph_theta','sph_phi','sph_radius'}, EEGnoloc.chanlocs(2).(f{1}) = []; end; lastwarn(''); EEGalone = eeg_interp(EEGnoloc, 2); assert(~isempty(strfind(lastwarn, 'EOG1'))); assert(EEGalone.nbchan == 32 && size(EEGalone.data, 1) == 32 && length(EEGalone.chanlocs) == 32); assert(isequal(EEGalone.data, EEGnoloc.data)); EEGtwo = eeg_interp(EEGnoloc, [3 10]); EEGmixed = eeg_interp(EEGnoloc, [3 10 2]); assert(isequal(EEGmixed.data(2,:), EEGnoloc.data(2,:))); assert(isequal(EEGmixed.data, EEGtwo.data)); assert(~isequal(EEGmixed.data(3,:), EEGnoloc.data(3,:))); ref = pop_chanedit(EEG.chanlocs, 'transform', 'theta = theta + 10'); c = EEG.chanlocs; loc = [1:4 6:32]; for f = {'theta','radius','X','Y','Z','sph_theta','sph_phi','sph_radius'}, c(5).(f{1}) = []; end; out = pop_chanedit(c, 'transform', 'theta = theta + 10'); assert(isempty(out(5).theta) && isempty(out(5).X) && max(abs([out(loc).theta] - [ref(loc).theta])) < 1e-9 && max(abs([out(loc).X out(loc).Y out(loc).Z] - [ref(loc).X ref(loc).Y ref(loc).Z])) < 1e-9); c = EEG.chanlocs; c(5).X = []; c(5).Y = []; c(5).Z = []; out = pop_chanedit(c, 'transform', 'theta = theta + 10'); assert(max(abs([out.theta] - [ref.theta])) < 1e-9 && max(abs([out.X out.Y out.Z] - [ref.X ref.Y ref.Z])) < 1e-9);"
+          octave --quiet --eval "cd('$GITHUB_WORKSPACE'); eeglab('nogui'); EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', 'sample_data/'); EEG = eeg_checkset(EEG); assert(EEG.nbchan == size(EEG.data, 1)); assert(EEG.pnts == size(EEG.data, 2)); nEvent = length(EEG.event); baseLat = [EEG.event.latency]; EEGok = eeg_checkset(EEG, 'eventconsistency'); assert(isequal(baseLat, [EEGok.event.latency])); EEGout = EEG; EEGout.event(end+1) = EEGout.event(1); EEGout.event(end).latency = EEG.pnts + 10; EEGout = eeg_checkset(EEGout, 'eventconsistency'); assert(length(EEGout.event) == nEvent); EEGzero = EEG; EEGzero.trials = 0; EEGzero = eeg_checkset(EEGzero, 'eventconsistency'); assert(length(EEGzero.event) == nEvent); assert(EEGzero.trials == 1); EEGstale = EEG; EEGstale.trials = 0; EEGstale = eeg_eegrej(EEGstale, [223 572; 1 140]); EEGref = eeg_eegrej(EEG, [223 572; 1 140]); assert(EEGstale.trials == 1); assert(isequal([EEGstale.event.latency], [EEGref.event.latency])); chans = convertlocs(EEG.chanlocs, 'topo2all'); assert(isequal([chans.sph_radius], 85*ones(1, EEG.nbchan)) && ~any(isnan([chans.X chans.Y chans.Z]))); dataS = single(EEG.data(1:4,:)); bnd = [0 10000 20000 EEG.pnts]; specS = spectopo(dataS, EEG.pnts, EEG.srate, 'plot', 'off', 'verbose', 'off', 'boundaries', bnd); specD = spectopo(double(dataS), EEG.pnts, EEG.srate, 'plot', 'off', 'verbose', 'off', 'boundaries', bnd); assert(isa(specS, 'double') && isequal(specS, specD)); EEGep = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', 'sample_data/'); refEpoch = [EEGep.event.epoch]; refLat = [EEGep.event.latency]; EEGrev = EEGep; EEGrev.event = EEGrev.event(end:-1:1); EEGrev = eeg_checkset(EEGrev, 'eventconsistency'); assert(isequal([EEGrev.event.epoch], refEpoch) && isequal([EEGrev.event.latency], refLat)); EEGrev2 = eeg_checkset(EEGrev, 'eventconsistency'); assert(isequal(EEGrev2.event, EEGrev.event)); EEGs = EEGep; EEGs.event = EEGs.event(1:4); tmpep = [2 2 1 1]; tmplat = [200 100 200 100]; for iEv = 1:4, EEGs.event(iEv).epoch = tmpep(iEv); EEGs.event(iEv).latency = tmplat(iEv); end; EEGo = pop_editeventvals(EEGs, 'sort', {'epoch' 0 'latency' 0}); assert(isequal([EEGo.event.epoch], [1 1 2 2]) && isequal([EEGo.event.latency], [100 200 100 200])); EEGo = pop_editeventvals(EEGs, 'sort', {'epoch' 0 'latency' 1}); assert(isequal([EEGo.event.epoch], [1 1 2 2]) && isequal([EEGo.event.latency], [200 100 200 100])); EEGo = pop_editeventvals(EEGs, 'sort', {'epoch' 1 'latency' 0}); assert(isequal([EEGo.event.epoch], [2 2 1 1]) && isequal([EEGo.event.latency], [100 200 100 200])); EEGo = pop_editeventvals(EEGs, 'sort', {'epoch' 1 'latency' 1}); assert(isequal([EEGo.event.epoch], [2 2 1 1]) && isequal([EEGo.event.latency], [200 100 200 100])); EEGo = pop_editeventvals(EEGs, 'sort', {'latency' 1}); assert(isequal([EEGo.event.latency], [200 200 100 100])); EEGep.data = single(EEGep.data); EEGep.specdata = []; EEGspec = pop_rejspec(EEGep, 1, 'elecrange', 1:EEGep.nbchan, 'method', 'fft', 'threshold', [-30 30], 'freqlimits', [15 30], 'eegplotreject', 0); d = double(EEGep.data); s = fft(d - repmat(mean(d, 2), [1 size(d, 2) 1]), size(d, 2), 2); s = 10*log10(abs(s(:, 2:size(d, 2)/2+1, :)).^2); s = s - repmat(mean(s, 3), [1 1 size(d, 3)]); assert(isa(EEGspec.specdata, 'double') && max(abs(EEGspec.specdata(:) - s(:))) < 1e-6); EEGnoloc = EEG; for f = {'theta','radius','X','Y','Z','sph_theta','sph_phi','sph_radius'}, EEGnoloc.chanlocs(2).(f{1}) = []; end; lastwarn(''); EEGalone = eeg_interp(EEGnoloc, 2); assert(~isempty(strfind(lastwarn, 'EOG1'))); assert(EEGalone.nbchan == 32 && size(EEGalone.data, 1) == 32 && length(EEGalone.chanlocs) == 32); assert(isequal(EEGalone.data, EEGnoloc.data)); EEGtwo = eeg_interp(EEGnoloc, [3 10]); EEGmixed = eeg_interp(EEGnoloc, [3 10 2]); assert(isequal(EEGmixed.data(2,:), EEGnoloc.data(2,:))); assert(isequal(EEGmixed.data, EEGtwo.data)); assert(~isequal(EEGmixed.data(3,:), EEGnoloc.data(3,:))); ref = pop_chanedit(EEG.chanlocs, 'transform', 'theta = theta + 10'); c = EEG.chanlocs; loc = [1:4 6:32]; for f = {'theta','radius','X','Y','Z','sph_theta','sph_phi','sph_radius'}, c(5).(f{1}) = []; end; out = pop_chanedit(c, 'transform', 'theta = theta + 10'); assert(isempty(out(5).theta) && isempty(out(5).X) && max(abs([out(loc).theta] - [ref(loc).theta])) < 1e-9 && max(abs([out(loc).X out(loc).Y out(loc).Z] - [ref(loc).X ref(loc).Y ref(loc).Z])) < 1e-9); c = EEG.chanlocs; c(5).X = []; c(5).Y = []; c(5).Z = []; out = pop_chanedit(c, 'transform', 'theta = theta + 10'); assert(max(abs([out.theta] - [ref.theta])) < 1e-9 && max(abs([out.X out.Y out.Z] - [ref.X ref.Y ref.Z])) < 1e-9);
+          Xica = double(EEG.data(1:8, 1:2000));
+          Xavg = Xica - repmat(mean(Xica, 1), 8, 1);
+          td = tempname;
+          mkdir(td);
+          rtxt = fileread(which('runica'));
+          rtxt = strrep(rtxt, '= runica(data,varargin)', '= runica_flip(data,varargin)');
+          rtxt = strrep(rtxt, '[PCV,PCD] = eig(PCout);', '[PCV,PCD] = eig(PCout); PCV = PCV * diag([1 -1 -1 1 -1 1 -1 -1]);');
+          assert(~isempty(strfind(rtxt, 'PCV = PCV * diag')));
+          rfid = fopen(fullfile(td, 'runica_flip.m'), 'w');
+          fwrite(rfid, rtxt);
+          fclose(rfid);
+          addpath(td);
+          original = cell(2, 7);
+          flipped = cell(2, 7);
+          inputs = {Xica, Xavg};
+          nPC = [4 7];
+          for k = 1:2
+            opts = {'pca', nPC(k), 'extended', 1, 'maxsteps', 15, 'verbose', 'off'};
+            [original{k, :}] = runica(inputs{k}, opts{:});
+            [flipped{k, :}] = runica_flip(inputs{k}, opts{:});
+          end
+          rmpath(td);
+          delete(fullfile(td, 'runica_flip.m'));
+          rmdir(td);
+          assert(isequal(original, flipped));
+          for k = 1:2
+            maps = pinv(original{k, 1} * original{k, 2});
+            for ic = 1:nPC(k)
+              wc = maps(:, ic);
+              if abs(sum(wc)) > 0.3 * sum(abs(wc))
+                assert(sum(wc) > 0);
+              else
+                [~, ix] = max(abs(wc));
+                assert(wc(ix) >= 0);
+              end
+            end
+          end
+          [~,~,~,~,~,~,apa] = runica(Xica, 'pca', 4, 'posact', 'on', 'maxsteps', 15, 'verbose', 'off');
+          assert(all(max(apa, [], 2) == max(abs(apa), [], 2)));"
 
   matlab-smoke:
     name: MATLAB smoke test
@@ -142,6 +181,45 @@ jobs:
             assert(~isequal(EEGmixed.data(3,:), EEGnoloc.data(3,:)));
             ref = pop_chanedit(EEG.chanlocs, 'transform', 'theta = theta + 10'); c = EEG.chanlocs; loc = [1:4 6:32]; for f = {'theta','radius','X','Y','Z','sph_theta','sph_phi','sph_radius'}, c(5).(f{1}) = []; end; out = pop_chanedit(c, 'transform', 'theta = theta + 10'); assert(isempty(out(5).theta) && isempty(out(5).X) && max(abs([out(loc).theta] - [ref(loc).theta])) < 1e-9 && max(abs([out(loc).X out(loc).Y out(loc).Z] - [ref(loc).X ref(loc).Y ref(loc).Z])) < 1e-9);
             c = EEG.chanlocs; c(5).X = []; c(5).Y = []; c(5).Z = []; out = pop_chanedit(c, 'transform', 'theta = theta + 10'); assert(max(abs([out.theta] - [ref.theta])) < 1e-9 && max(abs([out.X out.Y out.Z] - [ref.X ref.Y ref.Z])) < 1e-9);
+            Xica = double(EEG.data(1:8, 1:2000));
+            Xavg = Xica - repmat(mean(Xica, 1), 8, 1);
+            td = tempname;
+            mkdir(td);
+            rtxt = fileread(which('runica'));
+            rtxt = strrep(rtxt, '= runica(data,varargin)', '= runica_flip(data,varargin)');
+            rtxt = strrep(rtxt, '[PCV,PCD] = eig(PCout);', '[PCV,PCD] = eig(PCout); PCV = PCV * diag([1 -1 -1 1 -1 1 -1 -1]);');
+            assert(~isempty(strfind(rtxt, 'PCV = PCV * diag')));
+            rfid = fopen(fullfile(td, 'runica_flip.m'), 'w');
+            fwrite(rfid, rtxt);
+            fclose(rfid);
+            addpath(td);
+            original = cell(2, 7);
+            flipped = cell(2, 7);
+            inputs = {Xica, Xavg};
+            nPC = [4 7];
+            for k = 1:2
+              opts = {'pca', nPC(k), 'extended', 1, 'maxsteps', 15, 'verbose', 'off'};
+              [original{k, :}] = runica(inputs{k}, opts{:});
+              [flipped{k, :}] = runica_flip(inputs{k}, opts{:});
+            end
+            rmpath(td);
+            delete(fullfile(td, 'runica_flip.m'));
+            rmdir(td);
+            assert(isequal(original, flipped));
+            for k = 1:2
+              maps = pinv(original{k, 1} * original{k, 2});
+              for ic = 1:nPC(k)
+                wc = maps(:, ic);
+                if abs(sum(wc)) > 0.3 * sum(abs(wc))
+                  assert(sum(wc) > 0);
+                else
+                  [~, ix] = max(abs(wc));
+                  assert(wc(ix) >= 0);
+                end
+              end
+            end
+            [~,~,~,~,~,~,apa] = runica(Xica, 'pca', 4, 'posact', 'on', 'maxsteps', 15, 'verbose', 'off');
+            assert(all(max(apa, [], 2) == max(abs(apa), [], 2)));
 
       - name: Skip MATLAB smoke
         if: steps.matlab.outputs.available != 'true'
