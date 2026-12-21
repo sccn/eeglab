@@ -167,7 +167,11 @@ if nargin < 2
            { }, { }, { 'Style', 'pushbutton', 'string', 'Scroll dataset', 'enable', fastif(length(EEG)>1, 'off', 'on'), 'enable', enableScroll, 'callback', ...
                           'eegplot(EEG.data, ''srate'', EEG.srate, ''winlength'', 5, ''limits'', [EEG.xmin EEG.xmax]*1000, ''position'', [100 300 800 500], ''xgrid'', ''off'', ''eloc_file'', EEG.chanlocs);' } {}};
 %           'callback' 'tmplabels = get(gcbf, ''userdata''); [~, tmpvalchan] = pop_chansel(tmplabels, ''withindex'', ''on''); set(findobj(gcbf, ''tag'', ''chans''), ''string'',tmpvalchan); clear tmplabels tmpvalchan' }, ...
-   chanlocs = eeg_mergelocs(EEG.chanlocs);
+   if all(cellfun('isempty', { EEG.chanlocs }))
+       chanlocs = []; % no channel labels: eeg_mergelocs would return a placeholder channel
+   else
+       chanlocs = eeg_mergelocs(EEG.chanlocs);
+   end
    results = inputgui( 'geometry', geometry, 'uilist', uilist, 'helpcom', 'pophelp(''pop_select'');', 'title', 'Select data -- pop_select()', 'userdata', chanlocs );
    if isempty(results), return; end
    
@@ -191,6 +195,12 @@ if nargin < 2
 
    if ~isempty( results{7} )
        [ chaninds, chanlist ] = eeg_decodechan(chanlocs, results{7});
+       if isempty(chanlocs) % no channel labels: indices only
+           if isempty(chaninds) || ~isnumeric(chaninds) || any(chaninds(:) < 1 | chaninds(:) > min([EEG.nbchan]) | chaninds(:) ~= round(chaninds(:)))
+               error('Without channel labels, enter channel indices between 1 and %d', min([EEG.nbchan]));
+           end
+           chanlist = [];
+       end
        if isempty(chanlist)
            if length(EEG) > 1 && length(unique([EEG.nbchan])) > 1
                error([ 'Cannot use channel indices when processing multiple datasets' 10 ...
@@ -203,6 +213,7 @@ if nargin < 2
    end
 
    if ~isempty( results{9} )
+       if isempty(chanlocs), error('Cannot select channel types: no channel information'); end
        [ ~, chantypes ] = eeg_decodechan(chanlocs, results{9}, 'type');
        if ~results{10}, args = { args{:}, 'chantype'  , unique(chantypes) };
        else             args = { args{:}, 'rmchantype', unique(chantypes) }; end
