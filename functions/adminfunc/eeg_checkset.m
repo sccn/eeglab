@@ -1211,17 +1211,18 @@ for inddataset = 1:length(ALLEEG)
                 end
             end
             if isfield(EEG.dipfit, 'hdmfile')
-                if length(EEG.dipfit.hdmfile) > 8
-                    if strcmpi(EEG.dipfit.hdmfile(end-8), template_models(1).hdmfile(end-8)), EEG.dipfit.hdmfile = template_models(1).hdmfile; end
-                    if strcmpi(EEG.dipfit.hdmfile(end-8), template_models(2).hdmfile(end-8)), EEG.dipfit.hdmfile = template_models(2).hdmfile; end
-                end
-                if length(EEG.dipfit.mrifile) > 8
-                    if strcmpi(EEG.dipfit.mrifile(end-8), template_models(1).mrifile(end-8)), EEG.dipfit.mrifile = template_models(1).mrifile; end
-                    if strcmpi(EEG.dipfit.mrifile(end-8), template_models(2).mrifile(end-8)), EEG.dipfit.mrifile = template_models(2).mrifile; end
-                end
-                if length(EEG.dipfit.chanfile) > 8
-                    if strcmpi(EEG.dipfit.chanfile(end-8), template_models(1).chanfile(end-8)), EEG.dipfit.chanfile = template_models(1).chanfile; end
-                    if strcmpi(EEG.dipfit.chanfile(end-8), template_models(2).chanfile(end-8)), EEG.dipfit.chanfile = template_models(2).chanfile; end
+                % Relocate templates saved on another computer only if the whole
+                % file name matches. Paths may use either Windows or Unix separators.
+                dipfitFiles = { 'hdmfile' 'mrifile' 'chanfile' };
+                for iFile = 1:length(dipfitFiles)
+                    if isfield(EEG.dipfit, dipfitFiles{iFile}) && ischar(EEG.dipfit.(dipfitFiles{iFile}))
+                        tmpName = regexprep(EEG.dipfit.(dipfitFiles{iFile}), '^.*[\\/]', '');
+                        for iModel = 1:2
+                            if strcmpi(tmpName, regexprep(template_models(iModel).(dipfitFiles{iFile}), '^.*[\\/]', ''))
+                                EEG.dipfit.(dipfitFiles{iFile}) = template_models(iModel).(dipfitFiles{iFile});
+                            end
+                        end
+                    end
                 end
             end
 
