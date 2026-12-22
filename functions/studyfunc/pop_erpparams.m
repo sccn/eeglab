@@ -15,6 +15,11 @@
 %   'timerange'  - [min max] ERP plotting latency range in ms. 
 %                  {default: the whole epoch}
 %   'ylim'       - [min max] ERP limits in microvolts {default: from data}
+%   'plotstderr' - ['on'|'off'|'diff'|'nocurve'|'diffnocurve'] shade one
+%                  standard error of the mean across subjects or cluster
+%                  components. 'nocurve' hides the curves. Difference modes
+%                  require 'plotdiff' in a direct call to std_plotcurve.
+%                  {default: 'off'}
 %   'plotgroups' - ['together'|'apart'] 'together' -> plot subject groups 
 %                  on the same axis in different colors, else ('apart') 
 %                  on different axes. {default: 'apart'}
@@ -70,6 +75,7 @@ if isempty(varargin)
     if length(STUDY.design(STUDY.currentdesign).variable) > 1 && length(STUDY.design(STUDY.currentdesign).variable(2).value)>1, enablegroup = 'on'; end;   
     plotconditions     = fastif(strcmpi(STUDY.etc.erpparams.plotconditions, 'together'), 1, 0);
     plotgroups         = fastif(strcmpi(STUDY.etc.erpparams.plotgroups,'together'), 1, 0);
+    plotstderr         = ~strcmpi(STUDY.etc.erpparams.plotstderr, 'off');
     tmpTimeRange = STUDY.etc.erpparams.timerange;
     if strcmpi(STUDY.etc.erpparams.averagechan,'off')
         if isempty(STUDY.etc.erpparams.topotime) || any(isnan(STUDY.etc.erpparams.topotime))
@@ -113,14 +119,15 @@ if isempty(varargin)
            {'style' 'text'       'string' 'ERP plotting format' 'fontweight' 'bold' 'fontsize', 12} ...
         {} {'style' 'checkbox'   'string' 'Plot first variable on the same panel' 'value' plotconditions 'enable' enablecond  'tag' 'plotconditions' } ...
         {} {'style' 'checkbox'   'string' 'Plot second variable on the same panel' 'value' plotgroups 'enable' enablegroup 'tag' 'plotgroups' } ...
+        {} {'style' 'checkbox'   'string' 'Plot standard error of the mean (shaded area)' 'value' plotstderr 'tag' 'plotstderr' } ...
         {} ...
            {'style' 'text'       'string' 'Multiple channels selection' 'fontweight' 'bold' 'tag', 'spec' 'fontsize', 12} ...
         {} {'style' 'popupmenu'  'string' { 'Plot channels individually' 'Plot averaged topography over time range' 'Average potential of selected channels' 'Compute RMS of selected channels' } 'value' multipleChansVal 'tag' 'multiplechan' 'callback' cb_multiplechan } };
     cbline = [0.07 1.1];
     otherline = [ 0.07 0.6 .3];
     chanline  = [ 0.07 0.8];
-    geometry = { 1 otherline otherline otherline 1 1 cbline cbline 1 1 chanline };
-    geomvert = [1.2 1 1 1 0.5 1.2 1 1 0.5 1.2 1 ];
+    geometry = { 1 otherline otherline otherline 1 1 cbline cbline cbline 1 1 chanline };
+    geomvert = [1.2 1 1 1 0.5 1.2 1 1 1 0.5 1.2 1 ];
     
     % component plotting
     % ------------------
@@ -155,6 +162,9 @@ if isempty(varargin)
     if ~strcmpi( char(res.filter), char(STUDY.etc.erpparams.filter)), options = { options{:} 'filter' res.filter }; end
     if ~strcmpi( res.plotgroups, STUDY.etc.erpparams.plotgroups), options = { options{:} 'plotgroups' res.plotgroups }; end
     if ~strcmpi( res.plotconditions , STUDY.etc.erpparams.plotconditions ), options = { options{:} 'plotconditions'  res.plotconditions  }; end
+    if res.plotstderr ~= plotstderr
+        options = { options{:} 'plotstderr' fastif(res.plotstderr, 'on', 'off') };
+    end
     if ~isequal(res.ylim       , STUDY.etc.erpparams.ylim),      options = { options{:} 'ylim' res.ylim       }; end
     if ~isequal(res.timerange  , STUDY.etc.erpparams.timerange) &&  res.multiplechan ~= 2, options = { options{:} 'timerange' res.timerange }; end
     
@@ -225,6 +235,7 @@ function STUDY = default_params(STUDY)
     if ~isfield(STUDY.etc.erpparams, 'ylim'     ),        STUDY.etc.erpparams.ylim      = []; end
     if ~isfield(STUDY.etc.erpparams, 'plotgroups') ,      STUDY.etc.erpparams.plotgroups = 'apart'; end
     if ~isfield(STUDY.etc.erpparams, 'plotconditions') ,  STUDY.etc.erpparams.plotconditions  = 'apart'; end
+    if ~isfield(STUDY.etc.erpparams, 'plotstderr') ,      STUDY.etc.erpparams.plotstderr  = 'off'; end
     if ~isfield(STUDY.etc.erpparams, 'averagechan') ,     STUDY.etc.erpparams.averagechan  = 'off'; end
     if ~isfield(STUDY.etc.erpparams, 'detachplots') ,     STUDY.etc.erpparams.detachplots  = 'on'; end % deprecated
 
