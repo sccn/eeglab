@@ -1,4 +1,5 @@
-% STD_CHECKSET - check STUDY set consistency
+% STD_CHECKSET - check STUDY set consistency. Prints a warning when a
+%                component is in more than one cluster.
 %
 % Usage: >> [STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);
 %
@@ -372,6 +373,7 @@ if ~studywasempty
         end
     end
 end
+checkclustoverlap(STUDY);
 
 % adapt STUDY design to new framework
 % -----------------------------------
@@ -412,6 +414,82 @@ if ischar(val)
         newval{ind} = val(inddash(ind)+3:inddash(ind+1)-1);
     end
     val = newval;
+end
+
+% warn when an ICA component is in more than one unrelated cluster
+% ----------------------------------------------------------------
+function checkclustoverlap(STUDY)
+if ~isfield(STUDY, 'cluster') || numel(STUDY.cluster) < 2 || ...
+        ~isfield(STUDY.cluster, 'sets') || ~isfield(STUDY.cluster, 'comps')
+    return;
+end
+clust = STUDY.cluster;
+nClust = numel(clust);
+names = repmat({''}, 1, nClust);
+isCh = false(1, nClust);
+if isfield(clust, 'name')
+    isCh = cellfun(@ischar, { clust.name });
+    names(isCh) = { clust(isCh).name };
+end
+anc = false(nClust, nClust);
+for dir = 1:2
+    fld = 'parent';
+    if dir == 2, fld = 'child'; end
+    if ~isfield(clust, fld), continue; end
+    for k = 1:nClust
+        v = clust(k).(fld);
+        if ischar(v), v = { v }; end
+        if iscell(v)
+            v = v(cellfun(@ischar, v));
+            v = v(~cellfun(@isempty, v));
+            if ~isempty(v)
+                hit = ismember(names, v) & isCh;
+                if dir == 1, anc(k, hit) = true; else anc(hit, k) = true; end
+            end
+        end
+    end
+end
+anc(1:nClust+1:end) = false;
+for k = 1:nClust
+    nextAnc = anc | (double(anc) * double(anc) > 0);
+    nextAnc(1:nClust+1:end) = false;
+    if isequal(nextAnc, anc), break; end
+    anc = nextAnc;
+end
+related = anc | anc';
+rows = cell(nClust, 1);
+for k = 2:nClust
+    s = clust(k).sets;
+    c = clust(k).comps;
+    nCols = min(size(s, 2), numel(c));
+    if ~isnumeric(s) || ~isnumeric(c) || isempty(s) || nCols < 1, continue; end
+    s = double(s(:, 1:nCols));
+    cMat = repmat(double(reshape(c(1:nCols), 1, nCols)), size(s, 1), 1);
+    s = s(:);
+    cMat = cMat(:);
+    valid = ~isnan(s) & ~isnan(cMat);
+    if any(valid)
+        sv = s(valid);
+        cv = cMat(valid);
+        rows{k} = [sv(:), cv(:), repmat(k, numel(sv), 1)];
+    end
+end
+rows = rows(~cellfun(@isempty, rows));
+if isempty(rows), return; end
+allRows = vertcat(rows{:});
+[uPairs, ~, compIdx] = unique(allRows(:, 1:2), 'rows');
+member = spones(sparse(compIdx, allRows(:, 3), 1, size(uPairs, 1), nClust));
+shared = full(triu(member' * member, 1));
+shared(related) = 0;
+[ii, jj] = find(shared > 0);
+if isempty(ii), return; end
+pairs = sortrows([ii(:), jj(:)]);
+for p = 1:size(pairs, 1)
+    i = pairs(p, 1);
+    j = pairs(p, 2);
+    firstComp = find(member(:, i) .* member(:, j), 1);
+    fprintf('Warning: clusters %d (%s) and %d (%s) share %d component(s), for example component %d of dataset %d\n', ...
+        i, names{i}, j, names{j}, shared(i, j), uPairs(firstComp, 2), uPairs(firstComp, 1));
 end
 
 
