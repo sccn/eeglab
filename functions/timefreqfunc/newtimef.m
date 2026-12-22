@@ -222,6 +222,10 @@
 %       'plotphaseonly' = ['on'|'off'] Plot ITC phase instead of ITC amplitude {'off'}
 %       'erspmax'   = [real] set the ERSP max. For the color scale (min= -max) {auto}
 %       'itcmax'    = [real] set the ITC image maximum for the color scale {auto}
+%       'erspmaxdiff' = [real] same as 'erspmax' for the difference plot when
+%                     comparing two conditions {auto}
+%       'itcmaxdiff'  = [real] same as 'itcmax' for the difference plot when
+%                     comparing two conditions {auto}
 %       'hzdir'     = ['up' or 'normal'|'down' or 'reverse'] Direction of
 %                     the frequency axes {default: as in icadefs.m, or 'up'}
 %       'ydir'      = ['up' or 'normal'|'down' or 'reverse'] Direction of
@@ -556,6 +560,8 @@ end
     'precomputed'   'struct'    []           struct([]); ...
     'itcmax'        'real'      []           []; ...
     'erspmax'       'real'      []           []; ...
+    'itcmaxdiff'    'real'      []           []; ...
+    'erspmaxdiff'   'real'      []           []; ...
     'lowmem'        'string'    {'on','off'} 'off'; ...
     'verbose'       'string'    {'on','off'} 'on'; ...
     'plottype'      'string'    {'image','curve'}   'image'; ...
@@ -1021,7 +1027,7 @@ if iscell(data)
             case 'complex',  Rdiff = R1-R2;
         end
         if strcmpi(g.plotersp, 'on') || strcmpi(g.plotitc, 'on')
-            g.erspmax = []; g.itcmax  = []; % auto scale inserted for diff
+            g.erspmax = g.erspmaxdiff; g.itcmax  = g.itcmaxdiff; % auto scale for diff when empty
             plottimef(P1-P2, Rdiff, [], [], mean(data{1},2)-mean(data{2},2), freqs, timesout, meanmbase, [], [], g);
         end
     else
@@ -1122,8 +1128,8 @@ if iscell(data)
         
         % same as below: plottimef(P1-P2, R2-R1, 10*resimages{1}, resimages{2}, mean(data{1},2)-mean(data{2},2), freqs, times, mbase, g);
         if strcmpi(g.plotersp, 'on') || strcmpi(g.plotitc, 'on')
-            g.erspmax = []; % auto scale
-            g.itcmax  = []; % auto scale
+            g.erspmax = g.erspmaxdiff; % auto scale when empty
+            g.itcmax  = g.itcmaxdiff;  % auto scale when empty
             plottimef(10*resdiff{1}, resdiff{2}, 10*resimages{1}, resimages{2}, ...
                 mean(data{1},2)-mean(data{2},2), freqs, timesout, meanmbase, [], [], g);
         end
