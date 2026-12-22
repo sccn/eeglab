@@ -280,8 +280,12 @@ try,
             save(fullfile(EEG.filepath, EEG.filename), v73{:}, '-mat', saveVars{:});
         end
     catch
-        disp('Cannot save in v6 format, saving in v7.3 format');
-        save(fullfile(EEG.filepath, EEG.filename), v73{:}, '-mat', 'EEG');
+        if ismatlab
+            disp('Cannot save in v6 format, saving in v7.3 format');
+            save(fullfile(EEG.filepath, EEG.filename), v73{:}, '-mat', 'EEG');
+        else
+            save(fullfile(EEG.filepath, EEG.filename), '-mat', 'EEG'); % Octave has no v7.3 format
+        end
     end
     
     % put back the EEG structure field as they were
