@@ -6,7 +6,7 @@
 % STUDY and file options (set the first checkbox if you intend to work with studies) 
 option_storedisk     = 0 ;  % If set, keep at most one dataset in memory. This allows processing hundreds of datasets within studies.
 option_savetwofiles  = 0 ;  % If set, save not one but two files for each dataset (header and data). No longer set by default as of 2021.
-option_saveversion6  = 1 ;  % If set, write files in Matlab v6.5 (fastest and Octave compatible). If not, write files in Matlab v7.3 (for files > 2Gb).
+option_saveversion6  = 1 ;  % If set, save in MATLAB v6 format (fastest) and switch to v7.3 automatically for variables over 2 GB. If not, always save in v7.3.
 option_saveasstruct  = 1 ;  % If set, save the fields of the EEG structure as individual variables in the file (new 2021 default).
 option_parallel      = 0 ;  % If set, use the parallel toolbox when processing multiple datasets (beta)
 % Memory options 

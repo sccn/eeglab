@@ -141,7 +141,6 @@ end
 optionsToShow = {
     'option_storedisk' ...
     'option_savetwofiles'  ...
-    'option_saveversion6'  ...
     'option_parallel'  ...
     'option_computeica'  ...
     'option_rememberfolder' ...
@@ -151,19 +150,20 @@ optionsToShow = {
     'option_boundary99' ...
     'option_cachesize' };
 
-% remove advanced options if necessary
+% remove advanced options from GUI list if necessary
+optGui = opt;
 if isempty(varargin)
     if ~option_showadvanced
         % remove options 
-        for iOpt = length(opt):-1:1
-            if ~isempty(opt(iOpt).varname) && ~ismember(opt(iOpt).varname, optionsToShow)
-                opt(iOpt) = [];
+        for iOpt = length(optGui):-1:1
+            if ~isempty(optGui(iOpt).varname) && ~ismember(optGui(iOpt).varname, optionsToShow)
+                optGui(iOpt) = [];
             end
         end
         % remove header not serving any option
-        for iOpt = length(opt)-1:-1:1
-            if isempty(opt(iOpt).varname) && isempty(opt(iOpt+1).varname)
-                opt(iOpt) = [];
+        for iOpt = length(optGui)-1:-1:1
+            if isempty(optGui(iOpt).varname) && isempty(optGui(iOpt+1).varname)
+                optGui(iOpt) = [];
             end
         end
     end
@@ -190,35 +190,35 @@ if nargin < 2
 
     % add all fields to graphic interface
     % -----------------------------------
-    for index = 1:length(opt)
+    for index = 1:length(optGui)
         % format the description to fit a help box
         % ----------------------------------------
-        descrip = { 'string', opt(index).description }; % strmultiline(description{ index }, 80, 10) };
+        descrip = { 'string', optGui(index).description }; % strmultiline(description{ index }, 80, 10) };
            
         % create the gui for this variable
         % --------------------------------
-        if strcmpi(opt(index).varname, 'option_storedisk') && datasets_in_memory
+        if strcmpi(optGui(index).varname, 'option_storedisk') && datasets_in_memory
             cb_nomodif = [ 'set(gcbo, ''value'', ~get(gcbo, ''value''));' ...
                            'warndlg2(strvcat(''This option may only be modified when at most one dataset is stored in memory.''));' ];
             
-        elseif strcmpi(opt(index).varname, 'option_memmapdata')
+        elseif strcmpi(optGui(index).varname, 'option_memmapdata')
             cb_nomodif = [ 'if get(gcbo, ''value''), warndlg2(strvcat(''Matlab memory is beta, use at your own risk'')); end;' ];
-        elseif strcmpi(opt(index).varname, 'option_boundary99')
+        elseif strcmpi(optGui(index).varname, 'option_boundary99')
             cb_nomodif = [ 'warndlg2(strvcat(''This function is for ERPLAB compatility. If you do not have numerical events,'', ''it will have no effect. If you have numerical events, type -99 will be used as boundary'', ''event type throughout EEGLAB. If you use this option to process some datasets and then'', ''unset it, EEGLAB will no longer detect type -99 boundaries, so be careful!'' ));' ];
-        elseif strcmpi(opt(index).varname, 'option_donotusetoolboxes')
+        elseif strcmpi(optGui(index).varname, 'option_donotusetoolboxes')
             cb_nomodif = [ 'if get(gcbo, ''value''), warndlg2([''You have selected the option to disable'' 10 ''Matlab toolboxes. Use with caution.'' 10 ''Matlab toolboxes will be removed from'' 10 ''your path. Unlicking this option later will not'' 10 ''add back the toolboxes. You will need'' 10 ''to add them back manually. If you are unsure'' 10 ''if you want to disable Matlab toolboxes'' 10 ''deselect the option now.'' ]); end;' ];
         else
             cb_nomodif = '';
         end
         
-        if ~isempty(opt(index).value)
-            if opt(index).value <= 1
+        if ~isempty(optGui(index).value)
+            if optGui(index).value <= 1
                 uilist   = { uilist{:}, { 'Style', 'text', descrip{:}, 'horizontalalignment', 'left' }, ...
-                             { 'Style', 'checkbox', 'string', '    ', 'value', opt(index).value 'callback' cb_nomodif } { } }; 
+                             { 'Style', 'checkbox', 'string', '    ', 'value', optGui(index).value 'callback' cb_nomodif } { } }; 
                 geometry = { geometry{:} [4 0.3 0.1] };
             else
                 uilist   = { uilist{:}, { 'Style', 'text', descrip{:}, 'horizontalalignment', 'left' }, ...
-                             { 'Style', 'edit', 'string', num2str(opt(index).value), 'callback' cb_nomodif } { } }; 
+                             { 'Style', 'edit', 'string', num2str(optGui(index).value), 'callback' cb_nomodif } { } }; 
                 geometry = { geometry{:} [3 0.5 0.1] };
             end
         else
@@ -239,9 +239,9 @@ if nargin < 2
     % -------------
     args = {};
     count = 1;
-    for index = 1:length(opt)
-        if ~isempty(opt(index).varname)
-            args = {  args{:}, opt(index).varname, results{count} }; 
+    for index = 1:length(optGui)
+        if ~isempty(optGui(index).varname)
+            args = {  args{:}, optGui(index).varname, results{count} }; 
             count = count+1;
         end
     end

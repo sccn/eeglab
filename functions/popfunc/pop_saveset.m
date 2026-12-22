@@ -19,8 +19,9 @@
 %                and the transposed data in a binary float '.fdt' file.
 %                By default the option from the eeg_options.m file is 
 %                used.
-%   'version' - ['6'|'7'|'7.3'] save Matlab file as version 6, 7, or
-%               '7.3' (default; as defined in eeg_option file).
+%   'version' - ['6'|'7.3'] save Matlab file as version 6 (automatic switch
+%               to 7.3 for variables over 2 GB) or '7.3' (default; as
+%               defined in eeg_options.m).
 %
 % Outputs:
 %   EEG        - saved dataset (after extensive syntax checks)
@@ -253,43 +254,34 @@ try,
         EEG.datfile = [];
     end
     
+    v73 = eeg_v73flags;
+    if strcmpi(g.version, '7')
+        disp('Version 7 MAT format is no longer used, saving in v6 format (automatic v7.3 over 2 GB)');
+        g.version = '6';
+    end
+    if option_saveasstruct, saveVars = { '-struct' 'EEG' };
+    else                    saveVars = { 'EEG' };
+    end
     try
-        if option_saveasstruct
-            if strcmpi(g.version, '6') 
-                warning('')
-                try
-                    save(fullfile(EEG.filepath, EEG.filename), '-v6',   '-mat', '-struct', 'EEG');
-                    [~,b] = lastwarn;
-                catch
-                    b = 'MATLAB:save:sizeTooBigForMATFile';
-                end
-                if strcmpi(b, 'MATLAB:save:sizeTooBigForMATFile')
-                    disp('Re-saving file using the 7.3 format that can handle large variables')
-                    save(fullfile(EEG.filepath, EEG.filename), '-v7.3', '-mat', '-struct', 'EEG');
-                end
-            elseif strcmpi(g.version, '7')
-                save(fullfile(EEG.filepath, EEG.filename), '-v7', '-mat', '-struct', 'EEG');
-            else                       
-                save(fullfile(EEG.filepath, EEG.filename), '-v7.3', '-mat', '-struct', 'EEG');
+        if strcmpi(g.version, '6')
+            lastwarn('');
+            try
+                save(fullfile(EEG.filepath, EEG.filename), '-v6', '-mat', saveVars{:});
+                [~, warnid] = lastwarn;
+            catch
+                if ~option_saveasstruct, rethrow(lasterror); end
+                warnid = 'MATLAB:save:sizeTooBigForMATFile';
+            end
+            if strcmpi(warnid, 'MATLAB:save:sizeTooBigForMATFile')
+                disp('Re-saving file using the 7.3 format that can handle large variables')
+                save(fullfile(EEG.filepath, EEG.filename), v73{:}, '-mat', saveVars{:});
             end
         else
-            if strcmpi(g.version, '6')
-                lastwarn('');
-                save(fullfile(EEG.filepath, EEG.filename), '-v6', '-mat', 'EEG');
-                [~, warnid] = lastwarn;
-                if strcmpi(warnid, 'MATLAB:save:sizeTooBigForMATFile')
-                    disp('Re-saving file using the 7.3 format that can handle large variables')
-                    save(fullfile(EEG.filepath, EEG.filename), '-v7.3', '-mat', 'EEG');
-                end
-            elseif strcmpi(g.version, '7') 
-                save(fullfile(EEG.filepath, EEG.filename), '-v7', '-mat', 'EEG');
-            else                       
-                save(fullfile(EEG.filepath, EEG.filename), '-v7.3', '-mat', 'EEG');
-            end
+            save(fullfile(EEG.filepath, EEG.filename), v73{:}, '-mat', saveVars{:});
         end
     catch
-        disp('Cannot save in v6 format (Unicode characters?), using default (possible x20 slow down)');
-        save(fullfile(EEG.filepath, EEG.filename), '-mat', 'EEG');
+        disp('Cannot save in v6 format, saving in v7.3 format');
+        save(fullfile(EEG.filepath, EEG.filename), v73{:}, '-mat', 'EEG');
     end
     
     % put back the EEG structure field as they were
