@@ -467,7 +467,7 @@ for n = 1:maxn % 200
             L(:,:,icol) = tmpL;
         end
     end
-    g = g + ((2*n+1)/(n^m*(n+1)^m))*squeeze(L(1,:,:));
+    g = g + ((2*n+1)/(n^m*(n+1)^m))*reshape(L(1,:,:), size(g));
 end
 g = g/(4*pi);    
 
