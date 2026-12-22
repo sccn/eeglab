@@ -52,7 +52,7 @@ if strcmpi(tmpparams.scale, 'log')
     if strcmpi(tmpparams.basenorm, 'on')
         unitPower = '10*log(std.)'; % impossible
     elseif isnan(tmpparams.baseline)
-        unitPower = '10*log10(\muV^{2}/Hz)';
+        unitPower = '10*log10(\muV^{2})';
     else
         unitPower = 'dB';
     end
@@ -60,7 +60,7 @@ else
     if strcmpi(tmpparams.basenorm, 'on')
         unitPower = 'std.';
     elseif isnan(tmpparams.baseline)
-        unitPower = '\muV^{2}/Hz';
+        unitPower = '\muV^{2}';
     else
         unitPower = '% of baseline';
     end

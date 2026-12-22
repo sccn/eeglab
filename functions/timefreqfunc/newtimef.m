@@ -118,6 +118,7 @@
 %       
 %   Optional baseline parameters:
 %       'baseline'  = Spectral baseline end-time (in ms). NaN --> no baseline is used. 
+%                     With NaN, power is not a density (see Note on power units).
 %                     A [min max] range may also be entered
 %                     You may also enter one row per region for baseline
 %                     e.g. [0 100; 300 400] considers the window 0 to 100 ms and
@@ -266,6 +267,23 @@
 %          itcboot  = (nfreqs) matrix of [upper] abs(itc) threshold.
 %           tfdata  = optional (nfreqs,timesout,trials) time/frequency decomposition 
 %                      of the single data trials. Values are complex.
+%
+% Note on power units:
+%   With the default baseline correction, ERSP is a ratio to baseline power
+%   (in dB for 'scale', 'log'), so the power scaling cancels out.
+%   Without a baseline ('baseline', NaN), ersp is mean(abs(tfdata).^2, 3)
+%   in squared data units (microvolt^2 for EEG in microvolts) for 'scale',
+%   'abs', or 10*log10 of that power for 'scale', 'log'. In both cases,
+%   powbase is the mean power over all output times in linear units.
+%   These values are not a power spectral density (microvolt^2/Hz).
+%   For broadband signals, the following approximations give the one-sided
+%   density at positive frequencies below Nyquist from linear power:
+%   - FFT ('cycles', 0, Hann taper): power*3*winsize/(16*srate).
+%     A sinusoid of amplitude A gives about (4*A/3)^2 power at its FFT bin.
+%   - Morlet wavelets (default 'wletmethod'): power*2/srate. The wavelets
+%     have unit energy, so white noise of variance v gives expected power v
+%     at each frequency. At the sinusoid frequency, power increases with
+%     the sampling rate and the number of cycles.
 %
 % Plot description:
 %   Assuming both 'plotersp' and 'plotitc' options are 'on' (= default). 
@@ -784,23 +802,7 @@ end
 % -----------------
 % ERSP scaling unit
 % -----------------
-if strcmpi(g.scale, 'log')
-    if strcmpi(g.basenorm, 'on')
-        g.unitpower = '10*log(std.)'; % impossible
-    elseif isnan(g.baseline)
-        g.unitpower = '10*log10(\muV^{2}/Hz)';
-    else
-        g.unitpower = 'dB';
-    end
-else
-    if strcmpi(g.basenorm, 'on')
-        g.unitpower = 'std.';
-    elseif isnan(g.baseline)
-        g.unitpower = '\muV^{2}/Hz';
-    else
-        g.unitpower = '% of baseline';
-    end
-end
+g.unitpower = newtimefpowerunit(g);
 
 % Multitaper - used in timef
 % --------------------------
