@@ -103,25 +103,21 @@ if nargin < 3 % Open GUI input window
     compute_file = 0;
     if typeplot == 1 % ********** data plot
         fieldname    = 'splinefile';        
-        if isempty(EEG.splinefile) && exist(char(EEG.splinefile), 'file')          
-            if length(EEG.icachansind) == EEG.nbchan && ~isempty(EEG.icasplinefile)
+        if isempty(EEG.splinefile) || ~exist(char(EEG.splinefile), 'file')
+            if length(EEG.icachansind) == EEG.nbchan && ~isempty(EEG.icasplinefile) && exist(char(EEG.icasplinefile), 'file')
                 EEG.splinefile = EEG.icasplinefile;
             else
                 compute_file = 1;
             end
-        else
-            compute_file = 1;
         end
     else % ************* Component plot       
         fieldname    = 'icasplinefile';
-        if isempty(EEG.icasplinefile) && exist(char(EEG.icasplinefile), 'file')
-            if length(EEG.icachansind) == EEG.nbchan && ~isempty(EEG.splinefile)
+        if isempty(EEG.icasplinefile) || ~exist(char(EEG.icasplinefile), 'file')
+            if length(EEG.icachansind) == EEG.nbchan && ~isempty(EEG.splinefile) && exist(char(EEG.splinefile), 'file')
                 EEG.icasplinefile = EEG.splinefile;
             else
                 compute_file = 1;
             end
-        else
-            compute_file = 1;
         end
     end
             
