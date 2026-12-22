@@ -609,6 +609,13 @@ for s = 1:nb_subjects
    if length(sess_index) > 1
         fprintf('std_limo, computing additional between sessions contrasts for subject %s\n',uniqueSubjects{s})
         sess_name = allSessions(sess_index);
+        for iSess = 1:length(sess_index) % BIDS import stores the session rank, the file name has the real label
+            tok = regexp(STUDY.datasetinfo(sess_index(iSess)).filename, '(?:^|_)ses-([a-zA-Z0-9]+)', 'tokens', 'once');
+            if ~isempty(tok)
+                sess_name{iSess} = tok{1};
+                if all(isstrprop(tok{1}, 'digit')), sess_name{iSess} = num2str(str2double(tok{1})); end
+            end
+        end
         pairs = nchoosek(1:length(sess_index),2); % do all session pairs
         for p=1:size(pairs,1)
             strpair = [cell2mat(sess_name(pairs(p,1))) cell2mat(sess_name(pairs(p,2)))];
@@ -639,7 +646,7 @@ glm_name = [STUDY.filename(1:end-6) '_' design_name '_GLM_' model.defaults.type 
 if exist('allcon','var')
     maxcon = max(cellfun(@(x) str2double(x(strfind(x,'con_')+4:strfind(x,'sess_')-1)),allcon));
     for con=1:maxcon
-        index = find(cellfun(@(x) ~isempty(x),cellfun(@(x) strfind(x,['con_' num2str(con)]),allcon','UniformOutput',false)));
+        index = find(cellfun(@(x) ~isempty(x),cellfun(@(x) strfind(x,['con_' num2str(con) 'sess_']),allcon','UniformOutput',false)));
         cell2csv([LIMO_files.LIMO filesep 'Between_sessions_con_' num2str(con) '_' glm_name '.txt'], allcon(index)');
         if length(STUDY.group) > 1
             for g= 1:length(STUDY.group)
