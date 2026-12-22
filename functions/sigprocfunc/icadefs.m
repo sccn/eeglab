@@ -66,7 +66,7 @@ tmpComputer   = computer;
 tmpScreenSize = get(0, 'ScreenSize');
 
 % Graph Definitions
-if ismatlab && VERS > 20.01
+if exist('turbo.m', 'file') == 2 || exist('turbo', 'builtin') == 5
     DEFAULT_COLORMAP = 'turbo';
 else
     DEFAULT_COLORMAP = 'jet';
