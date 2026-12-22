@@ -110,8 +110,12 @@ regions = combineregions(regions);
 if ~isempty(EEG.event) && isfield(EEG.event, 'latency')
     allEventLatencies = [ EEG.event.latency];
     allEventFlag      = zeros(1,length(allEventLatencies));
+    rejRegions = round(regions); % limits used by eegrej and eeg_insertbound
+    rejRegions(rejRegions < 1) = 1;
+    rejRegions(rejRegions > EEG.pnts) = EEG.pnts;
     for iRegion = 1:size(regions,1)
         allEventFlag = allEventFlag | ( allEventLatencies >= regions(iRegion,1) & allEventLatencies <= regions(iRegion,2));
+        allEventFlag = allEventFlag | ( allEventLatencies >= rejRegions(iRegion,1) & allEventLatencies <= rejRegions(iRegion,2));
     end
     boundaryIndices = eeg_findboundaries(EEG);
     allEventFlag(boundaryIndices) = false; % do not remove boundary events
