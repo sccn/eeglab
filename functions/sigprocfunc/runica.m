@@ -23,6 +23,9 @@
 %               sub-Gaussian comps to -N [faster than N>0] (default|0 -> off)
 % 'pca'       = [N] decompose a principal component     (default -> 0=off)
 %               subspace of the data. Value is the number of PCs to retain.
+%               Orient each PC's first largest absolute loading positive.
+%               With 'posact' off, orient map w to positive sum if
+%               abs(sum(w)) > 0.3*sum(abs(w)), else use the same PC rule.
 % 'sphering'  = ['on'/'off'] flag sphering of data      (default -> 'on')
 % 'weights'   = [W] initial weight matrix               (default -> EYE)
 %                            (Note: if 'sphering' 'off', default -> SPHER)
@@ -663,17 +666,28 @@ if strcmp(pcaflag,'on')
     clear PCdat2;
     
     [PCV,PCD] = eig(PCout);                  % get eigenvectors/eigenvalues
+    % Discard imaginary roundoff in rank-deficient covariance matrices.
+    if ~isreal(PCV), PCV = real(PCV); end
+    if ~isreal(PCD), PCD = real(PCD); end
     [PCeigenval,PCindex] = sort(diag(PCD));
     PCindex=rot90(rot90(PCindex));
     PCEigenValues=rot90(rot90(PCeigenval))';
     PCEigenVectors=PCV(:,PCindex);
+    % Stage A: fix arbitrary eig signs before projecting the Infomax input.
+    % Make the largest absolute loading positive, using the first channel on ties.
+    for PCcol = 1:ncomps
+        [~, PCmaxidx] = max(abs(PCEigenVectors(:, PCcol)));
+        if PCEigenVectors(PCmaxidx, PCcol) < 0
+            PCEigenVectors(:, PCcol) = -PCEigenVectors(:, PCcol);
+        end
+    end
     %PCCompressed = PCEigenVectors(:,1:ncomps)'*data;
     data = PCEigenVectors(:,1:ncomps)'*data;
     
     eigenvectors=PCEigenVectors;
     eigenvalues=PCEigenValues; %#ok<NASGU>
     
-    clear PCn PCp PCout PCV PCD PCeigenval PCindex PCEigenValues PCEigenVectors
+    clear PCn PCp PCout PCV PCD PCeigenval PCindex PCEigenValues PCEigenVectors PCcol PCmaxidx
     %BLGBLGBLG replacement ends
     
 end
@@ -1554,6 +1568,28 @@ end
       % changes signs of activations (now = data) and weights 
       % to make activations (data) net rms-positive
       % can call this outside of runica() - though it is inefficient!
+  elseif strcmp(pcaflag,'on')
+      % Stage B (sccn/eegprep#1214): favor outward polarity for monopolar
+      % maps by making sum(w) positive if abs(sum(w)) > 0.3 * sum(abs(w)).
+      % For balanced maps, make the first channel maximizing abs(w) positive.
+      for r = 1:ncomps
+          w = winv(:, r);
+          polarity = sum(w);
+          if abs(polarity) <= 0.3 * sum(abs(w))
+              [~, ix] = max(abs(w));
+              polarity = w(ix);
+          end
+          if polarity < 0
+              winv(:, r) = -winv(:, r);
+              weights(r, :) = -weights(r, :);
+              if bias(r) ~= 0
+                  bias(r) = -bias(r);
+              end
+              if nargout > 6
+                  data(r, :) = -data(r, :);
+              end
+          end
+      end
   end
   % 
   %%%%%%%%%%%%%%%%%%%%% Filter data using final weights %%%%%%%%%%%%%%%%%%
