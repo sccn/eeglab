@@ -103,7 +103,7 @@ if iscell(EEG) || (~ischar(EEG) && length(EEG) > 1)
 
                 % adding boundaries
                 if ~isempty(datboundaries)
-                    boundaries = [boundaries datboundaries size(data,2)];
+                    boundaries = [boundaries size(data,2) datboundaries+size(data,2)];
                 else
                     boundaries = [boundaries size(data,2)];
                 end

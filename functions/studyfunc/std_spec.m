@@ -274,7 +274,8 @@ if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
         TMP.chanlocs = [];
         for index = 1:length(boundaries)
             TMP.event(index).type = 'boundary';
-            TMP.event(index).latency = boundaries(index);
+            TMP.event(index).latency = boundaries(index)+0.5; % back to event latency (eeg_getdatact removes 0.5)
+            TMP.event(index).duration = 1; % below 1, eeg_checkset removes a boundary that is the first event
         end
         TMP = eeg_checkset(TMP);
         if TMP.trials > 1
