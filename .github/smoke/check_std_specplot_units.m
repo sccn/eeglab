@@ -1,5 +1,7 @@
 % Exercise the STUDY plotting path with the epoched ICA sample in MATLAB.
 if ~exist('OCTAVE_VERSION', 'builtin')
+  % Limit the number of spectra computed by the slower fallback without PWELCH.
+  EEGep = pop_select(EEGep, 'trial', 1:3);
   folder = tempname;
   mkdir(folder);
   cleanup = onCleanup(@() rmdir(folder, 's'));
