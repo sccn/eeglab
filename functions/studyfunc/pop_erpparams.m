@@ -16,9 +16,11 @@
 %                  {default: the whole epoch}
 %   'ylim'       - [min max] ERP limits in microvolts {default: from data}
 %   'plotstderr' - ['on'|'off'|'diff'|'nocurve'|'diffnocurve'] shade one
-%                  standard error of the mean across subjects or cluster
-%                  components. 'nocurve' hides the curves. Difference modes
-%                  require 'plotdiff' in a direct call to std_plotcurve.
+%                  standard error of the mean across subject averages or
+%                  cluster components. With 'singletrials' set to 'on', the
+%                  error is computed across pooled trials. 'nocurve' hides
+%                  the curves. Difference modes require 'plotdiff' in a
+%                  direct call to std_plotcurve.
 %                  {default: 'off'}
 %   'plotgroups' - ['together'|'apart'] 'together' -> plot subject groups 
 %                  on the same axis in different colors, else ('apart') 

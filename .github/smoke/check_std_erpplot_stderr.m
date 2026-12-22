@@ -49,11 +49,30 @@ for ax = findobj(gcf, 'type', 'axes')'
 end
 close(gcf);
 
-std_plotcurve(EEGep.times, data, 'plotconditions', 'together', ...
-  'plotdiff', 'on', 'plotstderr', 'diffnocurve', 'legend', {'A' 'B'});
-assert(numel(findobj(gcf, 'type', 'patch')) == 1);
-assert(isempty(findobj(gcf, 'type', 'line')));
+% Use the final band after filtering or subtracting paired conditions.
+std_plotcurve(EEGep.times, data(1), 'plotstderr', 'on', 'filter', 20);
+vertices = get(findobj(gcf, 'type', 'patch'), 'vertices');
+limits = get(gca, 'ylim');
+assert(limits(1) <= min(vertices(:, 2)) && limits(2) >= max(vertices(:, 2)));
 close(gcf);
+
+for n = [4 2]
+  paired = {data{1}(:, 1:n); data{2}(:, 1:n)};
+  mode = fastif(n == 2, 'diffnocurve', 'diff');
+  std_plotcurve(EEGep.times, paired, 'plotconditions', 'together', ...
+    'plotdiff', 'on', 'plotstderr', mode, 'legend', {'A' 'B'});
+  band = findobj(gcf, 'type', 'patch');
+  assert(numel(band) == 1);
+  vertices = get(band, 'vertices');
+  delta = double(paired{2}) - double(paired{1});
+  mu = mean(delta, 2);
+  se = std(delta, [], 2) / sqrt(n);
+  assert(max(abs(vertices(:, 2) - [mu - se; flipud(mu + se)])) < 1e-4);
+  limits = get(get(band, 'parent'), 'ylim');
+  assert(limits(1) <= min(vertices(:, 2)) && limits(2) >= max(vertices(:, 2)));
+  if n == 2, assert(isempty(findobj(gcf, 'type', 'line'))); end
+  close(gcf);
+end
 
 % std_savedat uses datetime, which Octave lacks.
 if exist('OCTAVE_VERSION', 'builtin')
@@ -69,10 +88,12 @@ for k = 1:4
   name = sprintf('S%02d', k);
   subset = pop_select(EEGep, 'trial', (k-1)*20 + (1:20));
   pop_saveset(subset, 'filename', [name '.set'], 'filepath', folder);
-  commands{k} = {'index' k 'load' fullfile(folder, [name '.set']) 'subject' name};
+  commands{k} = {'index' k 'load' fullfile(folder, [name '.set']) 'subject' name 'comps' 1:3};
 end
 [STUDY, ALLEEG] = std_editset([], [], 'commands', commands, 'updatedat', 'off');
 [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {}, 'erp', 'on', 'spec', 'on');
+[STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, 'components', ...
+  'erp', 'on', 'spec', 'on', 'scalp', 'on');
 for kind = {'erp' 'spec'}
   field = [kind{1} 'params'];
   setparams = str2func(['pop_' field]);
@@ -93,5 +114,23 @@ for kind = {'erp' 'spec'}
   assert(isempty(findobj(gcf, 'type', 'patch')));
   assert(strcmp(S.etc.(field).plotstderr, 'on'));
   close(gcf);
+
+  % A scalp array draws no bands and must keep its original scale.
+  channels = {'Fz' 'Cz' 'Pz' 'C3' 'C4'};
+  plotdata(S, ALLEEG, 'channels', channels, 'plotstderr', 'off');
+  limits = get(findobj(gcf, 'type', 'axes'), 'ylim');
+  close(gcf);
+  plotdata(S, ALLEEG, 'channels', channels);
+  assert(isempty(findobj(gcf, 'type', 'patch')));
+  assert(isequal(get(findobj(gcf, 'type', 'axes'), 'ylim'), limits));
+  close(gcf);
+
+  % Component traces install callbacks on axes containing lines and a band.
+  for subjects = {'off' 'on'}
+    plotdata(S, ALLEEG, 'clusters', 1, 'plotstderr', 'on', 'plotsubjects', subjects{1});
+    assert(numel(findobj(gcf, 'type', 'patch')) == 1);
+    assert(numel(findobj(gcf, 'type', 'line')) == 1 + 3 * strcmp(subjects{1}, 'on'));
+    close(gcf);
+  end
 end
 clear cleanup
