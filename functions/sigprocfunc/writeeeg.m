@@ -186,6 +186,8 @@ HDR.NRec = size(x,3);
 x = double(x);
 x = reshape(x, [size(x,1) size(x,2)*size(x,3) ]);
 
+nbchan = size(x,1); % data channels before adding the event channel
+
 % recreate event channel
 if isempty(HDR.EVENT)
     HDR.EVENT.POS = [];
@@ -205,15 +207,6 @@ end
 % number of channels
 HDR.NS = size(x,1);
     
-% fix for BDF precision see https://sccn.ucsd.edu/bugzilla/show_bug.cgi?id=1020
-% However, likely BIOSIG takes care of that now because there is no
-% difference when the code below is added
-if strcmpi(HDR.TYPE, 'BDF')
-    % BDF uses 24 bit signed integers 
-    HDR.DigMax = repmat(2^23-1,1,HDR.NS);	
-    HDR.DigMin = repmat(-2^23,1,HDR.NS);
-end
-
 if ~isfield(HDR,'Transducer')
     HDR.Transducer = cell(1,HDR.NS);
     HDR.Transducer(:) = { '' };
@@ -246,6 +239,12 @@ else
     HDR.GDFTYP = 3*ones(1,HDR.NS);  % int16
     HDR.DigMin  = repmat(-2^15, size(HDR.PhysMin));
     HDR.DigMax  = repmat(2^15-1, size(HDR.PhysMax));
+    if strcmpi(HDR.TYPE, 'BDF')
+        % Use all 24 bits for data. Biosig reads the upper 8 bits of the
+        % Status channel as flags, so keep its 16-bit range.
+        HDR.DigMin(1:nbchan) = -2^23;
+        HDR.DigMax(1:nbchan) = 2^23-1;
+    end
 end
 
 HDR.Filter.Lowpass  = zeros(1,HDR.NS)*NaN;
