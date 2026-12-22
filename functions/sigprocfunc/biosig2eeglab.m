@@ -179,6 +179,7 @@ EEG.event = [];
 %     importevent = 0;
 % end
 
+[epochFirst, epochLast] = bdfnewepochs(dat);
 if importevent
     if isfield(dat, 'BDF')
         if dat.BDF.Status.Channel <= size(EEG.data,1)
@@ -230,6 +231,9 @@ if importevent
                 dat.EVENT = dat.out.EVENT;
             end
         end
+        if ~isempty(epochFirst)
+            dat.EVENT = rmnewepochtriggers(dat, epochFirst, epochLast);
+        end
         EEG.event = biosig2eeglabevent(dat.EVENT, interval, importannot);
 
         % recreate the epoch field if necessary
@@ -260,10 +264,67 @@ if EEG.trials == 1 && isfield(dat, 'EDF') && isfield(dat.EDF, 'Annotations') && 
     EEG = gapboundaries(EEG, dat, interval);
 end
 
+if EEG.trials == 1 && ~isempty(epochFirst)
+    EEG = newepochboundaries(EEG, epochFirst, interval);
+end
+
 % convert data to single if necessary
 % -----------------------------------
 EEG = eeg_checkset(EEG,'makeur');   % Make EEG.urevent field
 EEG = eeg_checkset(EEG);
+
+% Runs of BioSemi Status bit 16 in the whole file, excluding the initial run
+% --------------------------------------------------------------------------
+function [first, last] = bdfnewepochs(dat)
+first = [];
+last  = [];
+if ~isfield(dat, 'BDF') || ~isfield(dat.BDF, 'ANNONS') || isempty(dat.BDF.ANNONS), return; end
+newEpoch = bitand(double(dat.BDF.ANNONS(:)'), 2^16) > 0;
+edges = diff([0 newEpoch 0]);
+first = find(edges > 0);
+last  = find(edges < 0) - 1;
+last(first == 1)  = [];
+first(first == 1) = [];
+
+% BIOSIG mode 4 zeros the trigger code while bit 16 is high. Discard the
+% apparent rise just after a run unless the trigger code actually increased.
+% -------------------------------------------------------------------------
+function events = rmnewepochtriggers(dat, first, last)
+events = dat.EVENT;
+status = dat.BDF.ANNONS;
+remove = false(size(events.POS));
+for iRun = find(last < numel(status))
+    pos = last(iRun) + 1;
+    code = bitand(status(pos), 2^16-1);
+    if code <= bitand(status(first(iRun)-1), 2^16-1)
+        remove = remove | (events.POS == pos & events.TYP == code);
+    end
+end
+if ~any(remove), return; end
+fields = fieldnames(events);
+for iField = 1:length(fields)
+    if numel(events.(fields{iField})) == numel(remove)
+        events.(fields{iField})(remove) = [];
+    end
+end
+
+% Boundary just before each new BioSemi epoch in the data read
+% ------------------------------------------------------------
+function EEG = newepochboundaries(EEG, first, interval)
+latency = first - 0.5;
+if ~isempty(interval)
+    latency = latency - interval(1) + 1;
+end
+latency = latency(latency > 1 & latency < EEG.pnts);
+if isempty(latency), return; end
+fprintf('Adding %d boundary event(s) at new BioSemi epochs\n', length(latency));
+boundaryType = eeg_boundarytype(EEG);
+for iEpoch = 1:length(latency)
+    EEG.event(end+1).type   = boundaryType;
+    EEG.event(end).latency  = latency(iEpoch);
+    EEG.event(end).duration = NaN; % the pause length is unknown
+end
+EEG = eeg_checkset(EEG, 'eventconsistency');
 
 % Boundary events at the gaps of a discontinuous (EDF+D or BDF+D) file
 % --------------------------------------------------------------------

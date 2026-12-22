@@ -47,6 +47,8 @@
 % Note: BIOSIG toolbox must be installed. Download BIOSIG at 
 %       http://biosig.sourceforge.net
 %       Contact a.schloegl@ieee.org for troubleshooting using BIOSIG.
+%       For continuous BioSemi BDF data, a boundary event marks each rise
+%       of Status bit 16 (new epoch) after the first sample.
 
 % Copyright (C) 2003 Arnaud Delorme, SCCN, INC, UCSD, arno@salk.edu
 %
