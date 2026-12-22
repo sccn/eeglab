@@ -1,0 +1,10 @@
+[EEGonly, regOnly, precomp] = pop_rejcont(EEG, 'elecrange', 1:32, 'freqlimit', [20 40], 'threshold', 10, 'epochlength', 0.5, 'contiguous', 4, 'addlength', 0.1, 'taper', 'none', 'onlyreturnselection', 'on', 'verbose', 'off');
+[EEGrc1, regRm1] = pop_rejcont(EEG, 'elecrange', 1:32, 'freqlimit', [20 40], 'threshold', 10, 'epochlength', 0.5, 'contiguous', 4, 'addlength', 0.1, 'taper', 'none', 'correct', 'remove', 'precompstruct', precomp, 'verbose', 'off');
+[EEGbl1, regBl1] = pop_rejcont(EEG, 'elecrange', 1:32, 'freqlimit', [20 40], 'threshold', 10, 'epochlength', 0.5, 'contiguous', 4, 'addlength', 0.1, 'taper', 'none', 'correct', 'blank', 'precompstruct', precomp, 'verbose', 'off');
+assert(isempty(EEGonly) && isequal(size(regOnly), [5 2]) && isequal(regOnly, round(regOnly)) && isequal(regOnly(1,:), [3828 4109]) && isequal(regRm1, regOnly) && isequal(regBl1, regOnly));
+assert(all(EEGbl1.data(:, 3828) == 0) && all(EEGbl1.data(:, 4109) == 0) && any(EEGbl1.data(:, 3827) ~= 0) && any(EEGbl1.data(:, 4110) ~= 0));
+bnd1 = [EEGrc1.event(strcmpi({EEGrc1.event.type}, 'boundary')).latency];
+assert(isequal(bnd1, [3827.5 3993.5 7135.5 12069.5 25675.5]));
+[EEGrc2, regRm2] = pop_rejcont(EEGrc1, 'elecrange', 1:32, 'freqlimit', [20 40], 'threshold', 8, 'epochlength', 0.5, 'contiguous', 2, 'addlength', 0.1, 'taper', 'none', 'correct', 'remove', 'verbose', 'off');
+bnd2 = [EEGrc2.event(strcmpi({EEGrc2.event.type}, 'boundary')).latency];
+assert(isequal(size(regRm2), [10 2]) && isequal(regRm2, round(regRm2)) && isequal(regRm2(1,:), [3540 4493]) && length(bnd2) == 13 && all(mod(bnd2, 1) == 0.5));
