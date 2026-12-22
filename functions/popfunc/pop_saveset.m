@@ -274,7 +274,13 @@ try,
             end
         else
             if strcmpi(g.version, '6')
+                lastwarn('');
                 save(fullfile(EEG.filepath, EEG.filename), '-v6', '-mat', 'EEG');
+                [~, warnid] = lastwarn;
+                if strcmpi(warnid, 'MATLAB:save:sizeTooBigForMATFile')
+                    disp('Re-saving file using the 7.3 format that can handle large variables')
+                    save(fullfile(EEG.filepath, EEG.filename), '-v7.3', '-mat', 'EEG');
+                end
             elseif strcmpi(g.version, '7') 
                 save(fullfile(EEG.filepath, EEG.filename), '-v7', '-mat', 'EEG');
             else                       

@@ -46,6 +46,7 @@ function std_savedat( tmpfile, structure)
     
     eeglab_options;
     if option_saveversion6
+        lastwarn('');
         try
             save('-v6' , tmpfile, '-struct', 'structure');
         catch
@@ -54,6 +55,11 @@ function std_savedat( tmpfile, structure)
                 eval([ fields{i} '=structure.'  fields{i} ';']);
             end
             save('-mat', tmpfile, fields{:});
+        end
+        [~, warnid] = lastwarn;
+        if strcmpi(warnid, 'MATLAB:save:sizeTooBigForMATFile')
+            disp('Re-saving file using the 7.3 format that can handle large variables');
+            save('-v7.3' , tmpfile, '-struct', 'structure');
         end
     else
         save('-v7.3' , tmpfile, '-struct', 'structure');
