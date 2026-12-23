@@ -187,10 +187,12 @@ uniqueSessions = unique(allSessions);
 % -------------------------------------------------------------------------
 if strcmpi(opt.datatype, 'spec')
     corrected = false;
+    psdWithoutDC = false;
     for iSubj = 1:length(subjectList)
         datInds  = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
         fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
-        [okFile, corrFile] = std_fixfftfreqs(fileName, ALLEEG(datInds));
+        [okFile, corrFile, noDC] = std_fixfftfreqs(fileName, ALLEEG(datInds));
+        psdWithoutDC = psdWithoutDC || noDC;
         if ~okFile
             error('std_readdata: cannot identify the frequencies of the FFT spectrum file(s) of subject %s, recompute them using std_precomp with ''recompute'', ''on''', subjectList{iSubj});
         end
@@ -409,6 +411,11 @@ else
     correspInd = 1:length(dataTmp); % identity for channels 
 end
 datavals = reorganizedata(dataTmp, dim);
+
+% Use the full file grid even for a cropped frequency range or a cache hit.
+if strcmpi(opt.datatype, 'spec') && psdWithoutDC
+    params.psdWithoutDC = true;
+end
 
 % fix setinds index
 if nargout > 6

@@ -11,12 +11,6 @@
 %              range. There is also an option to specify other SPECTOPO input variables 
 %              (see >> help spectopo for details).
 %
-%              Returns the removed mean spectra of the selected ICA components in the 
-%              requested frequency range. If the spectra were computed previously but a
-%              different frequency range is selected, there is an overwrite option. 
-%              so. The function will load previously computed log spectra, if any, and 
-%              will remove the mean from the requested frequency range. The frequencies 
-%              vector is also returned. 
 % Inputs:
 %   EEG - a loaded epoched EEG dataset structure. 
 %
@@ -50,20 +44,17 @@
 %   'fileout'    - [string] name of the file to save on disk. The default
 %                  is the same name (with a different extension) as the 
 %                  dataset given as input.
-%  'savetrials'  - ['on'|'off'] save single-trials ERSP. Requires a lot of disk
-%                  space (dataset space on disk times 10) but allow for refined
-%                  single-trial statistics.
+%   'savetrials' - ['on'|'off'] return and save individual trials for 'psd',
+%                  'pmtm' and 'pburg'. Default is 'off'. The 'fft' mode
+%                  retains individual trials with either setting.
 %
 % spectrum specific optional inputs:
-%   'specmode'   - ['psd'|'fft'|'pburg'|'pmtm'] method to compute spectral 
-%                  decomposition. 'psd' uses the spectopo function (optional
-%                  parameters to this function may be given as input). 'fft' 
-%                  uses a simple fft on each trial. For continuous data
-%                  data trials are extracted automatically (see 'epochlim'
-%                  and 'epochrecur' below). Two experimental modes are 
-%                  'pmtm' and 'pbug' which use multitaper and the Burg 
-%                  method to compute spectrum respectively. NOTE THAT SOME
-%                  OF THESE OPTIONS REQUIRE THE SIGNAL PROCESSING TOOLBOX.
+%   'specmode'   - ['psd'|'fft'|'pburg'|'pmtm'|'ft_freqanalysis']
+%                  'psd' (default) uses SPECTOPO. 'fft' takes the FFT of each
+%                  epoch. See Spectrum units below. For continuous data,
+%                  see 'epochlim' and 'epochrecur'. The experimental modes
+%                  'pmtm' (multitaper) and 'pburg' (Burg) require the Signal
+%                  Processing Toolbox. 'ft_freqanalysis' uses FieldTrip.
 %   'epochlim'   - [min max] for FFT on continuous data, extract data
 %                  epochs with specific epoch limits in seconds (see also
 %                  'epochrecur' below). Default is [0 1].
@@ -88,6 +79,23 @@
 %                  method. Default is 4.
 %   'burgorder'  - [integet] order for the Burg spectral method.
 %
+% Spectrum units:
+%   'psd' uses SPECTOPO. With PWELCH, it estimates power spectral density
+%   in microvolt^2/Hz for data in microvolts, as do 'pmtm' and 'pburg'.
+%   Without PWELCH, SPECTOPO uses SPEC, which omits the zero frequency
+%   bin and does not normalize power per Hz. STUDY plots show these
+%   spectra in dB without a per-Hz unit.
+%   'fft' detrends each epoch, applies a Hamming window w and computes the
+%   squared FFT magnitude without normalizing for window power or sampling
+%   rate. STUDY plots label this power in microvolt^2. Compare 'fft' values
+%   only across data with the same epoch length and sampling rate.
+%
+%   For the same detrended samples, window, FFT length and averaging, 'fft'
+%   exceeds the one-sided Welch density at interior bins by
+%   10*log10(srate*sum(w.^2)/2) dB. For one-second Hamming windows this is
+%   35.1 dB at 128 Hz, 47.2 dB at 512 Hz and 53.0 dB at 1000 Hz. The default
+%   modes can also differ in window length, detrending and log averaging.
+%
 % Changes between EEGLAB 13 and later EEGLAB versions:
 % For the 'specmode' option 'fft', EEGLAB 14 and later version detrend the 
 % data and apply hamming taper to it. EEGLAB 13 and earlier remove the 
@@ -99,8 +107,15 @@
 %   'psd').
 %
 % Outputs:
-%   spec      - the mean spectra (in dB) of the requested ICA components in the selected 
-%               frequency range (with the mean of each spectrum removed). 
+%   spec      - channel or component spectra on the same scale as saved.
+%               With 'output' set to 'power', 'psd' and 'fft' return linear
+%               values for 'logtrials' set to 'off' and 10*log10 of each
+%               trial's power for 'on'. With 'logtrials' on, 'psd' returns
+%               the mean of the logged trials unless 'savetrials' is on.
+%               The default for 'logtrials' is 'off' for 'psd' and 'on' for
+%               'fft'. 'pmtm' and 'pburg' return linear densities
+%               and do not support 'logtrials' set to 'on'. For STUDY plots,
+%               STD_READDATA converts linear values to dB after averaging.
 %   freqs     - a vector of frequencies at which the spectra have been computed. 
 %
 % Files output or overwritten for ICA: 
