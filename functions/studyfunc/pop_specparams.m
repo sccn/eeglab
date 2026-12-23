@@ -24,11 +24,10 @@
 %   'plotgroups' - ['together'|'apart'] 'together' -> plot subject groups 
 %                  on the same figure in different colors, else ('apart') on 
 %                  different figures {default: 'apart'}
-%   'plotconditions' - ['together'|'apart'] 'together' -> plot conditions 
-%                  on the same figure in different colors, else ('apart') 
-%                  on different figures. Note: keywords 'plotgroups' and 
-%                  'plotconditions' cannot both be set to 'together'. 
-%                  {default: 'apart'}
+%   'plotconditions' - ['together'|'apart'] plot conditions on one panel
+%                  or on separate panels. With 'plotgroups' also set to
+%                  'together', unequal group sizes suppress standard error
+%                  bands on the shared panel. {default: 'apart'}
 %   'subtractsubjectmean' - ['on'|'off'] subtract individual subject mean
 %                  from each spectrum before plotting and computing
 %                  statistics. Default is 'off'.

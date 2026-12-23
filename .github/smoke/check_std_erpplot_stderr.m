@@ -49,6 +49,25 @@ for ax = findobj(gcf, 'type', 'axes')'
 end
 close(gcf);
 
+% Both factors share one panel. Only matched group sizes support shading.
+labels = {'A1' 'A2' 'B1' 'B2'};
+for last = [3 4]
+  grouped = {data{1}(:, 1:2) data{1}(:, 3:last); data{2}(:, 1:2) data{2}(:, 3:last)};
+  std_plotcurve(EEGep.times, grouped, 'plotconditions', 'together', ...
+    'plotgroups', 'together', 'legend', labels, 'plotstderr', 'on');
+  drawnow;
+  assert(numel(findobj(gca, 'type', 'line')) == 4);
+  assert(numel(findobj(gca, 'type', 'patch')) == 4 * (last == 4));
+  if exist('OCTAVE_VERSION', 'builtin')
+    key = findobj(gcf, 'tag', 'legend');
+  else
+    key = findobj(gcf, 'type', 'legend');
+  end
+  entries = get(key, 'string');
+  assert(isequal(entries(:), labels(:)));
+  close(gcf);
+end
+
 % Use the final band after filtering or subtracting paired conditions.
 std_plotcurve(EEGep.times, data(1), 'plotstderr', 'on', 'filter', 20);
 vertices = get(findobj(gcf, 'type', 'patch'), 'vertices');

@@ -41,12 +41,10 @@
 %                  for subject groups in the same figure panel in different 
 %                  colors. 'apart' -> plot group results on different figure
 %                  panels {default: 'apart'}
-%  'plotconditions' - ['together'|'apart'] 'together' -> plot mean results 
-%                  for data conditions on the same figure panel in
-%                  different 
-%                  colors. 'apart' -> plot conditions on different figure
-%                  panel. Note: 'plotgroups' and 'plotconditions' arguments 
-%                  cannot both be 'together' {default: 'apart'}
+%  'plotconditions' - ['together'|'apart'] plot conditions in different
+%                  colors on one panel or on separate panels. Set both
+%                  'plotconditions' and 'plotgroups' to 'together' to share
+%                  a panel across both variables. {default: 'apart'}
 %  'legend'      - ['on'|'off'] turn plot legend on/off {default: 'off'}
 %  'colors'      - [cell] cell array of colors
 %  'plotdiff'    - ['on'|'off'] plot difference between two groups
@@ -59,8 +57,8 @@
 %                  requires 'plotdiff' set to 'on'. 'nocurve' hides curves.
 %                  'diffnocurve' combines both options. No band is drawn
 %                  for a multichannel scalp array, a panel with a significance
-%                  mask, or conditions plotted together with unequal subject
-%                  counts. {default: 'off'}
+%                  mask, or groups or conditions with unequal subject counts
+%                  on the same panel. {default: 'off'}
 %  'figure'      - ['on'|'off'] creates a new figure ('on'). The 'off' mode
 %                  plots all of the groups and conditions on the same panel.
 % 'plotsubjects' - ['on'|'off'] overplot traces for individual components
@@ -362,8 +360,11 @@ for c = 1:ncplot
             % read all data from one condition or group
             % -----------------------------------------
             dimreduced_sizediffers = 0;
+            padded = false;
             if ncplot ~= nc && ngplot ~= ng
-                maxdim = max(max(cellfun(@(x)(size(x, ndims(x))), data)));
+                counts = cellfun('size', data, 3);
+                maxdim = max(counts(:));
+                padded = any(counts(:) ~= maxdim);
                 for cc = 1:size(data,1)
                     for gg = 1:size(data,2)
                         tmptmpdata = real(data{cc,gg});
@@ -487,7 +488,7 @@ for c = 1:ncplot
                     end
                 end
                 if ~strcmpi(opt.plotstderr, 'off') 
-                    if ~dimreduced_sizediffers
+                    if ~dimreduced_sizediffers && ~padded
                         if ~isempty(findstr(opt.plotstderr, 'diff')), begind = 3; else begind = 1; end
                         set(gcf, 'renderer', 'OpenGL')
                         tmpmean = squeeze(permute(tmpmean, [2 1 3]));
@@ -495,6 +496,9 @@ for c = 1:ncplot
                             bandLow = tmpmean(tmpi,:) - tmpstd(tmpi,:);
                             bandHigh = tmpmean(tmpi,:) + tmpstd(tmpi,:);
                             hold on; chandle = fillcurves(allx, bandLow, bandHigh, tmpcol{tmpi}); hold on;
+                            if isprop(chandle(1), 'Annotation')
+                                chandle(1).Annotation.LegendInformation.IconDisplayStyle = 'off';
+                            end
                             if autoYlim
                                 bandLimits(1) = min(bandLimits(1), double(min(bandLow)));
                                 bandLimits(2) = max(bandLimits(2), double(max(bandHigh)));

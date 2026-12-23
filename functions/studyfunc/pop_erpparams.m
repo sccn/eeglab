@@ -25,11 +25,10 @@
 %   'plotgroups' - ['together'|'apart'] 'together' -> plot subject groups 
 %                  on the same axis in different colors, else ('apart') 
 %                  on different axes. {default: 'apart'}
-%   'plotconditions' - ['together'|'apart'] 'together' -> plot conditions 
-%                  on the same axis in different colors, else ('apart') 
-%                  on different axes. Note: Keywords 'plotgroups' and 
-%                  'plotconditions' may not both be set to 'together'. 
-%                  {default: 'together'}
+%   'plotconditions' - ['together'|'apart'] plot conditions on one panel
+%                  or on separate panels. With 'plotgroups' also set to
+%                  'together', unequal group sizes suppress standard error
+%                  bands on the shared panel. {default: 'apart'}
 %   'averagechan' - ['rms'|'on'|'off'] average data channels when several are
 %                  selected ('on') or compute root mean square ('rms').
 %
