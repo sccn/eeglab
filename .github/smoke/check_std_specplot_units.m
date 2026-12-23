@@ -11,19 +11,38 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     'commands', {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S02'}});
   STUDY.filepath = folder;
 
+  channels = {'Cz', 'Pz', 'Fz'};
   modes = {'psd', 'fft'};
+  if license('checkout', 'Signal_Toolbox') && exist('pwelch', 'file')
+    psdLabel = 'Log Power Spectral Density 10*log_{10}(\muV^{2}/Hz)';
+    psdRmsLabel = 'RMS(10*log_{10}(\muV^{2}/Hz))';
+  else
+    psdLabel = 'Spectrum (dB)';
+    psdRmsLabel = 'RMS of spectrum (dB)';
+  end
   for k = 1:length(modes)
     STUDY.cache = [];
     STUDY = std_precomp(STUDY, ALLEEG, {}, 'spec', 'on', 'recompute', 'on', ...
       'specparams', {'specmode', modes{k}});
-    std_specplot(STUDY, ALLEEG, 'channels', {'Cz'});
+    % Exclude DC from the plot even when it is present in the file.
+    bandStudy = pop_specparams(STUDY, 'freqrange', [5 20]);
+    std_specplot(bandStudy, ALLEEG, 'channels', {'Cz'});
     labels{k} = get(get(gca, 'ylabel'), 'string');
     close all
+
+    [~, spectra] = std_readdata(STUDY, ALLEEG, 'datatype', 'spec', 'channels', channels);
+    rmsStudy = pop_specparams(STUDY, 'averagechan', 'rms');
+    [~, rmsData] = std_specplot(rmsStudy, ALLEEG, 'channels', channels);
+    rmsLabels{k} = get(get(gca, 'ylabel'), 'string');
+    close all
+    assert(isequal(rmsData{1}, squeeze(sqrt(mean(spectra{1}.^2, 2)))));
+
     if strcmp(modes{k}, 'psd')
-      rmsStudy = pop_specparams(STUDY, 'averagechan', 'rms');
-      std_specplot(rmsStudy, ALLEEG, 'channels', {'Cz', 'Pz', 'Fz'});
-      rmsLabel = get(get(gca, 'ylabel'), 'string');
+      centered = pop_specparams(STUDY, 'subtractsubjectmean', 'on');
+      [~, deviations] = std_specplot(centered, ALLEEG, 'channels', {'Cz'});
+      deviationLabel = get(get(gca, 'ylabel'), 'string');
       close all
+      assert(all(deviations{1}(:) == 0)); % one condition equals its subject mean
 
       mapStudy = pop_specparams(STUDY, 'averagechan', 'off', 'topofreq', 10);
       std_specplot(mapStudy, ALLEEG, 'channels', {EEGep.chanlocs.labels});
@@ -41,9 +60,18 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   clusterLabels = arrayfun(@(ax) get(get(ax, 'ylabel'), 'string'), findall(gcf, 'type', 'axes'), 'UniformOutput', false);
   close all
 
-  assert(strcmp(labels{1}, 'Log Power Spectral Density 10*log_{10}(\muV^{2}/Hz)'));
+  STUDY.cache = [];
+  STUDY = std_precomp(STUDY, ALLEEG, {}, 'erp', 'on', 'recompute', 'on');
+  std_erpplot(pop_erpparams(STUDY, 'averagechan', 'rms'), ALLEEG, 'channels', channels);
+  erpLabel = get(get(gca, 'ylabel'), 'string');
+  close all
+
+  assert(strcmp(labels{1}, psdLabel));
   assert(strcmp(labels{2}, 'Log Power 10*log_{10}(\muV^{2})'));
-  assert(contains(rmsLabel, 'RMS') && contains(rmsLabel, '/Hz'));
+  assert(strcmp(rmsLabels{1}, psdRmsLabel));
+  assert(strcmp(rmsLabels{2}, 'RMS(10*log_{10}(\muV^{2}))'));
+  assert(strcmp(deviationLabel, 'Deviation from subject mean (dB)'));
   assert(isequal(titles, {'Spectrum - 10Hz'}));
-  assert(nnz(contains(clusterLabels, '/Hz')) == 2);
+  assert(nnz(strcmp(clusterLabels, psdLabel)) == 2);
+  assert(strcmp(erpLabel, 'Potential (RMS \muV)'));
 end
