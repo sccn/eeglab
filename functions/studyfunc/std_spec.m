@@ -109,10 +109,9 @@
 %
 %   'fooof'               - full fitted model (background times peaks).
 %   'fooof_aperiodic'     - fitted background only.
-%   'fooof_peaks'         - fitted peaks only. At fitted frequencies this
-%                           is 'fooof' divided by 'fooof_aperiodic', with
-%                           1 meaning no peak. FieldTrip interpolates this
-%                           ratio across excluded frequencies.
+%   'fooof_peaks'         - fitted peaks only, 'fooof' divided by
+%                           'fooof_aperiodic' before interpolation.
+%                           A ratio of 1 means no peak.
 %   'fooof_aperiodic-pow' - measured power minus the fitted background.
 %                           This difference can be negative and has no
 %                           valid dB scale. For STUDY plots, use the
@@ -120,6 +119,15 @@
 %   'fooof_aperiodic/pow' - measured power divided by the fitted background.
 %                           A ratio of 1 (0 dB) means power equals the
 %                           background.
+%
+%   By default, FieldTrip skips frequencies less than 2 Hz away from 50,
+%   100 or 150 Hz when fitting the model. It linearly interpolates 'fooof',
+%   'fooof_aperiodic' and 'fooof_peaks' across each gap. The difference
+%   and ratio above use the interpolated background there.
+%   For 60 Hz line noise, pass this option to STD_SPEC or include it in
+%   'specparams' for STD_PRECOMP:
+%     'ft_freqanalysis_opt', {'fooof', struct('power_line', '60')}
+%   Use 'inf' instead of '60' to disable the line noise exclusions.
 %
 %   'fractal' and 'original' are IRASA outputs and require 'ft_method'
 %   set to 'irasa'.
