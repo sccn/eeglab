@@ -286,8 +286,8 @@ last  = find(edges < 0) - 1;
 last(first == 1)  = [];
 first(first == 1) = [];
 
-% BIOSIG mode 4 zeros the trigger code while bit 16 is high. Discard the
-% apparent rise just after a run unless the trigger code actually increased.
+% BIOSIG mode 4 zeros the trigger code while bit 16 is high. Keep a rise
+% across the run or from its last sample, even if the code fell during it.
 % -------------------------------------------------------------------------
 function events = rmnewepochtriggers(dat, first, last)
 events = dat.EVENT;
@@ -296,7 +296,7 @@ remove = false(size(events.POS));
 for iRun = find(last < numel(status))
     pos = last(iRun) + 1;
     code = bitand(status(pos), 2^16-1);
-    if code <= bitand(status(first(iRun)-1), 2^16-1)
+    if code <= bitand(status(first(iRun)-1), 2^16-1) && code <= bitand(status(pos-1), 2^16-1)
         remove = remove | (events.POS == pos & events.TYP == code);
     end
 end
