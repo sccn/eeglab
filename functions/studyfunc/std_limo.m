@@ -128,6 +128,7 @@ else
         'std_limo');
     if ischar(opt), error(opt); end
 end
+nogui = isfield(opt, 'verbose') && strcmpi(opt.verbose, 'noGUI');
 opt.measureori = opt.measure;
 if strcmpi(opt.measure, 'datersp')
     opt.measure = 'dattimef';
@@ -167,7 +168,7 @@ elseif exist(fullfile(STUDY.filepath, 'limo_chanlocs.mat'),'file')
 end
 
 if ~isempty(limoChanlocs)
-    if ~strcmpi(opt.ow_chanlocfile,'no') % empty or yes
+    if ~strcmpi(opt.ow_chanlocfile,'no') && ~nogui
         opt.ow_chanlocfile = questdlg2('channel location file found, do you want to overwrite','overwrite?','yes','no','no');
     end
 
@@ -178,7 +179,12 @@ end
 
 if skip_chanlocs == 0
     if ~exist('ft_prepare_neighbours','file')
-        warndlg('std_limo error: Fieldtrip extension should be installed - chanlocs NOT generated', '', 'non-modal');
+        txt = 'std_limo error: Fieldtrip extension should be installed - chanlocs NOT generated';
+        if nogui
+            disp([ 'Warning: ' txt ]);
+        else
+            warndlg(txt, '', 'non-modal');
+        end
         skip_chanlocs = 1;
     else
         if ~exist('eeglab2fieldtrip','file')
@@ -227,7 +233,11 @@ if skip_chanlocs == 0
                 chanlocname = 'limo_gp_level_chanlocs.mat';
             catch neighbors_error
                 limoChanlocs = []; chanloc_created = 0;
-                warndlg2(neighbors_error.message,'limo_gp_level_chanlocs.mat not created', 'non-modal')
+                if nogui
+                    disp([ 'Warning: ' neighbors_error.message ]);
+                else
+                    warndlg2(neighbors_error.message,'limo_gp_level_chanlocs.mat not created', 'non-modal')
+                end
             end
         else
             limoChanlocs = []; chanloc_created = 0;
