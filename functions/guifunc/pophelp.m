@@ -42,13 +42,29 @@
 function pophelp( funct, nonmatlab )
 
     if nargin <1
-	    help pophelp;
-	    return;
+      if ~iseeglabdeployed
+        help pophelp;
+      end
+      return;
     end
     if nargin <2
 	    nonmatlab = 0;
     end
     
+    if iseeglabdeployed
+      % The compiled version has no help text and cannot call doc or help.
+      [~, funcname] = fileparts(funct);
+      url = [ 'https://sccn.ucsd.edu/eeglab/locatefile.php?file=' funcname '.m' ];
+      res = questdlg2(char([ 'Function: ' funcname ], ' ', ...
+        'Help text is not included in the compiled version of EEGLAB.', ...
+        'The documentation of this function is at', url), ...
+        'Help', 'Close', 'Open in browser', 'Open in browser');
+      if strcmpi(res, 'Open in browser')
+        web(url, '-browser');
+      end
+      return;
+    end
+
     tmpvers = version;
     if str2double(tmpvers(1:2)) > 24 || ~isempty(findstr(tmpvers, 'R2024b'))
         showFunctionHelp(funct);
@@ -163,9 +179,6 @@ end
 function [doc] = readfunc(funct, nonmatlab)
     
     doc = {};
-    if iseeglabdeployed
-        warndlg2([ 'Some help menus not available in compiled version.' 10 'Look up help online.' ] );
-    end
     if nonmatlab	
 	    fid = fopen( funct, 'r');
     else
