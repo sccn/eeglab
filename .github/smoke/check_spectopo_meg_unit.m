@@ -61,4 +61,20 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   labels = arrayfun(@(ax) get(get(ax, 'ylabel'), 'string'), findall(gcf, 'type', 'axes'), 'UniformOutput', false);
   close(gcf);
   assert(any(strcmp(labels, 'Power 10*log_{10}(T^{2}/Hz)')));
+
+  % The first channel is a gradiometer, excluded from the magnetometer ICA.
+  EEG = pop_select(EEG, 'channel', 1:9);
+  EEG.chanlocs(1).type = 'megplanar';
+  EEG.chanlocs(1).unit = 'T/m';
+  [EEG.chanlocs(2:9).type] = deal('megmag');
+  [EEG.chanlocs(2:9).unit] = deal('T');
+  EEG = eeg_checkset(EEG);
+  EEG = pop_runica(EEG, 'icatype', 'jader', 'chanind', 2:9);
+  for plotchan = [1 0] % first ICA input and RMS across ICA inputs
+    figure('visible', 'off');
+    pop_spectopo(EEG, 0, [0 9000], 'EEG', 'freq', 10, 'plotchan', plotchan);
+    labels = arrayfun(@(ax) get(get(ax, 'ylabel'), 'string'), findall(gcf, 'type', 'axes'), 'UniformOutput', false);
+    close(gcf);
+    assert(any(strcmp(labels, 'Log Power Spectral Density 10*log_{10}(T^{2}/Hz)')));
+  end
 end

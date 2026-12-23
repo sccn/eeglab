@@ -571,9 +571,15 @@ if strcmpi(g.plot, 'on')
     xl=xlabel('Frequency (Hz)');
     set(xl,'fontsize',AXES_FONTSIZE_L);
     unitlocs = g.chanlocs2;
-    % Only component contributions use plotchan to select a single spectrum.
-    if ~isempty(g.weights) && isstruct(g.chanlocs) && ~isempty(g.chanlocs) && isscalar(g.plotchan) && g.plotchan > 0
-        unitlocs = g.chanlocs(g.plotchan);
+    % Component spectra use ICA input order, even when other channels remain.
+    if ~isempty(g.weights) && isstruct(g.chanlocs) && ~isempty(g.chanlocs)
+        unitlocs = g.chanlocs;
+        if ~isempty(g.icachansind)
+            unitlocs = unitlocs(g.icachansind);
+        end
+        if isscalar(g.plotchan) && g.plotchan > 0
+            unitlocs = unitlocs(g.plotchan);
+        end
     end
     yl=ylabel(['Log Power Spectral Density 10*log_{10}(' eeg_chanunit(unitlocs) '^{2}/Hz)']);
     set(yl,'fontsize',AXES_FONTSIZE_L);
