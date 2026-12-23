@@ -853,6 +853,7 @@ for inddataset = 1:length(ALLEEG)
     % --------------------
     if EEG.trials == 1 && EEG.xmin ~= 0
         EEG.xmin = 0;
+        EEG.times = []; % Rebuild below after adjusting xmax
         fprintf( 'eeg_checkset note: xmin set to 0 for continuous data\n');
         res = com;
     end
