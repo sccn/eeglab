@@ -271,7 +271,15 @@ try
     
 	%tmpy = get(gca, 'ylim');
     %set(gca, 'ylim', [max(tmpy(1),-1) tmpy(2)]);
-	set( get(h, 'ylabel'), 'string', 'Power 10*log_{10}(\muV^{2}/Hz)', 'fontsize', 14); 
+    unitlocs = [];
+    if ~isempty(EEG.chanlocs)
+        if typecomp == 1
+            unitlocs = EEG.chanlocs(chanorcomp);
+        else
+            unitlocs = EEG.chanlocs(EEG.icachansind);
+        end
+    end
+    set(get(h, 'ylabel'), 'string', ['Power 10*log_{10}(' eeg_chanunit(unitlocs) '^{2}/Hz)'], 'fontsize', 14);
 	set( get(h, 'xlabel'), 'string', 'Frequency (Hz)', 'fontsize', 14); 
 	title('Activity power spectrum', 'fontsize', 14); 
 catch err

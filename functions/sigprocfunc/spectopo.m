@@ -21,6 +21,7 @@
 %                contributions at a single channel (see also 'plotchan')
 %   'chanlocs' = [electrode locations filename or EEG.chanlocs structure]
 %                    For format, see >> topoplot example
+%                    For MEG channels, type and unit set the spectrum axis unit.
 %   'limits'   = [xmin xmax ymin ymax cmin cmax] axis limits. Sets x, y, and color 
 %                axis limits. May omit final values or use NaNs.
 %                   Ex: [0 60 NaN NaN -10 10], [0 60], ...
@@ -569,8 +570,12 @@ if strcmpi(g.plot, 'on')
     catch, disp('Could not adjust axis'); end
     xl=xlabel('Frequency (Hz)');
     set(xl,'fontsize',AXES_FONTSIZE_L);
-    % yl=ylabel('Rel. Power (dB)');
-    yl=ylabel('Log Power Spectral Density 10*log_{10}(\muV^{2}/Hz)');%yl=ylabel('Power 10*log_{10}(\muV^{2}/Hz)');
+    unitlocs = g.chanlocs2;
+    % Only component contributions use plotchan to select a single spectrum.
+    if ~isempty(g.weights) && isstruct(g.chanlocs) && ~isempty(g.chanlocs) && isscalar(g.plotchan) && g.plotchan > 0
+        unitlocs = g.chanlocs(g.plotchan);
+    end
+    yl=ylabel(['Log Power Spectral Density 10*log_{10}(' eeg_chanunit(unitlocs) '^{2}/Hz)']);
     set(yl,'fontsize',AXES_FONTSIZE_L);
     set(gca,'fontsize',AXES_FONTSIZE_L)
     box off;
