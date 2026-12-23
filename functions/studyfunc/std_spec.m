@@ -44,9 +44,9 @@
 %   'fileout'    - [string] name of the file to save on disk. The default
 %                  is the same name (with a different extension) as the 
 %                  dataset given as input.
-%  'savetrials'  - ['on'|'off'] save single-trials ERSP. Requires a lot of disk
-%                  space (dataset space on disk times 10) but allow for refined
-%                  single-trial statistics.
+%   'savetrials' - ['on'|'off'] return and save individual trials for 'psd',
+%                  'pmtm' and 'pburg'. Default is 'off'. The 'fft' mode
+%                  retains individual trials with either setting.
 %
 % spectrum specific optional inputs:
 %   'specmode'   - ['psd'|'fft'|'pburg'|'pmtm'|'ft_freqanalysis']
@@ -80,9 +80,11 @@
 %   'burgorder'  - [integet] order for the Burg spectral method.
 %
 % Spectrum units:
-%   'psd' estimates power spectral density with SPECTOPO (Welch's method
-%   when PWELCH is available). For data in microvolts, STUDY plots label
-%   'psd', 'pmtm' and 'pburg' in microvolt^2/Hz.
+%   'psd' uses SPECTOPO. With PWELCH, it estimates power spectral density
+%   in microvolt^2/Hz for data in microvolts, as do 'pmtm' and 'pburg'.
+%   Without PWELCH, SPECTOPO uses SPEC, which omits the zero frequency
+%   bin and does not normalize power per Hz. STUDY plots show these
+%   spectra in dB without a per-Hz unit.
 %   'fft' detrends each epoch, applies a Hamming window w and computes the
 %   squared FFT magnitude without normalizing for window power or sampling
 %   rate. STUDY plots label this power in microvolt^2. Compare 'fft' values
@@ -108,8 +110,10 @@
 %   spec      - channel or component spectra on the same scale as saved.
 %               With 'output' set to 'power', 'psd' and 'fft' return linear
 %               values for 'logtrials' set to 'off' and 10*log10 of each
-%               trial's power for 'on'. The default is 'off' for 'psd' and
-%               'on' for 'fft'. 'pmtm' and 'pburg' return linear densities
+%               trial's power for 'on'. With 'logtrials' on, 'psd' returns
+%               the mean of the logged trials unless 'savetrials' is on.
+%               The default for 'logtrials' is 'off' for 'psd' and 'on' for
+%               'fft'. 'pmtm' and 'pburg' return linear densities
 %               and do not support 'logtrials' set to 'on'. For STUDY plots,
 %               STD_READDATA converts linear values to dB after averaging.
 %   freqs     - a vector of frequencies at which the spectra have been computed. 
