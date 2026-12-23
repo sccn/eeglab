@@ -236,7 +236,6 @@ method   = fastif(strcmpi(stats.mode, 'eeglab'), stats.eeglab.method, ['Fieldtri
 plotcurveopt = { plotcurveopt{:} ...
    'ylim',           params.ylim, ...
    'threshold',      alpha ...
-   'unitx'           opt.unitx, ...
    'filter',         params.filter, ...
    'plotgroups',     params.plotgroups, ...
    'effect',         stats.effect, ...
@@ -259,18 +258,17 @@ if ~isempty(opt.channels)
         [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'channels', opt.channels(chaninds), 'freqrange', params.freqrange, ...
                 'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean);
     end
-    if isfield(fileparams, 'specmode') && ~strcmpi(fileparams.specmode, 'fft'), opt.unitx = [ opt.unitx 'psd' ]; end
+    unity = curveunit(opt.unitx, fileparams);
     if ~strcmpi(params.averagechan, 'off') && length(chaninds) > 1
         for index = 1:length(erpdata(:))
             if strcmpi(params.averagechan, 'on')
                 erpdata{index} = squeeze(mean(erpdata{index},2));
             else
                 erpdata{index} = squeeze(sqrt(mean(erpdata{index}.^2,2)));
-                opt.unitx = 'rmsms';
             end
         end
         if strcmpi(params.averagechan, 'rms')
-            opt.unitx = [ 'rms' opt.unitx ];
+            unity = [ 'rms' unity ];
         end
     end
     if isempty(erpdata), return; end
@@ -302,6 +300,7 @@ if ~isempty(opt.channels)
                 count = count+1;
             end
         end
+        unity = 'hzdev';
         meanspec = meanspec/count;
         erpdata  = cellfun(@(x)bsxfun(@minus, x, meanspec), erpdata, 'uniformoutput', false);
     end
@@ -358,7 +357,7 @@ if ~isempty(opt.channels)
     else
         std_plotcurve(alltimes, tmperpdata, 'groupstats', pgroup, 'legend', alllegends, 'condstats', pcond, 'interstats', pinter, ...
             'chanlocs', locs, 'titles', alltitles, 'plotsubjects', opt.plotsubjects, 'plotstderr', opt.plotstderr, ...
-            'condnames', allconditions, 'groupnames', allgroups, plotcurveopt{:});
+            'condnames', allconditions, 'groupnames', allgroups, 'unitx', unity, plotcurveopt{:});
     end
 
     set(gcf,'name',['Channel ' datatypestr ]);
@@ -385,7 +384,7 @@ else
             [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'freqrange', params.freqrange, ...
                     'component', opt.comps, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean);
         end
-        if isfield(fileparams, 'specmode') && ~strcmpi(fileparams.specmode, 'fft'), opt.unitx = [ opt.unitx 'psd' ]; end
+        unity = curveunit(opt.unitx, fileparams);
         if isempty(erpdata), return; end
 
         % plot specific component
@@ -426,7 +425,7 @@ else
         if length(opt.clusters) > 1 && index < length(opt.clusters), alllegends = {}; end
         std_plotcurve(alltimes, erpdata2, 'condnames', allconditions, 'legend', alllegends, 'groupnames', allgroups, 'plotstderr', opt.plotstderr, ...
                                           'titles', alltitles, 'groupstats', pgroup, 'condstats', pcond, 'interstats', pinter, ...
-                                          'plotsubjects', opt.plotsubjects, plotcurveopt{:});
+                                          'plotsubjects', opt.plotsubjects, 'unitx', unity, plotcurveopt{:});
 %--------------------------------------------------------------------------                                      
         if all([strcmp(opt.plotsubjects,'on') strcmp(opt.detachplots,'on')])
             
@@ -449,6 +448,15 @@ else
             axcopy(haxis(i));
         end
     end 
+end
+
+% Keep the x axis unit for figure titles. SPEC omits DC and is not per Hz.
+function unit = curveunit(unit, fileparams)
+
+if isfield(fileparams, 'psdWithoutDC') && fileparams.psdWithoutDC
+    unit = 'hzdb';
+elseif isfield(fileparams, 'specmode') && any(strcmpi(fileparams.specmode, { 'psd' 'pmtm' 'pburg' }))
+    unit = 'hzpsd';
 end
 
 % remove fields and ignore fields who are absent
