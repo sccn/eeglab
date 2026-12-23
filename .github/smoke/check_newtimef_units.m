@@ -24,6 +24,8 @@ for k = 1:size(cases, 1)
   end
 end
 
+% STUDY defaults to log power when no scale was saved.
+assert(strcmp(newtimefpowerunit(struct('baseline', NaN, 'basenorm', 'on')), '10*log10(\muV^{2})'));
 params = struct('scale', 'log', 'baseline', NaN, 'basenorm', 'off');
 assert(strcmp(newtimefpowerunit(params), '10*log10(\muV^{2})'));
 params.scale = 'abs';

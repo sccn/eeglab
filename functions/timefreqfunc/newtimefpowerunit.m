@@ -53,14 +53,12 @@ if ~isfield(tmpparams, 'trialbase'), tmpparams.trialbase = 'off'; end
 % A trial can still be normalized over all times when baseline is NaN.
 noBaseline = isscalar(tmpparams.baseline) && isnan(tmpparams.baseline);
 rawPower = noBaseline && strcmpi(tmpparams.trialbase, 'off');
-if noBaseline && strcmpi(tmpparams.basenorm, 'on')
-    tmpparams.scale = 'abs';
-end
+% Use the caller's scale. Only newtimef forces linear power for basenorm.
 if strcmpi(tmpparams.scale, 'log')
-    if strcmpi(tmpparams.basenorm, 'on')
-        unitPower = '10*log(std.)'; % impossible
-    elseif rawPower
+    if rawPower
         unitPower = '10*log10(\muV^{2})';
+    elseif strcmpi(tmpparams.basenorm, 'on')
+        unitPower = '10*log(std.)';
     else
         unitPower = 'dB';
     end
