@@ -24,9 +24,9 @@
 %  "subject"             - [edit box] subject code associated with the dataset. If no 
 %                          subject code is provided, each dataset will assumed to be from 
 %                          a different subject {default: 'S1', 'S2', ..., 'Sn'}
-%  "session"             - [edit box] dataset session. If no session information is
-%                          provided, all datasets that belong to one subject are assumed to
-%                          have been recorded within one session {default: []}
+%  "session"             - [edit box] session number or text label. If omitted, all datasets
+%                          for one subject are assumed to belong to one session
+%                          {default: []}
 %  "run"                 - [edit box] dataset run. If no run information is
 %                          provided, all datasets that belong to one subject are assumed to
 %                          have been recorded within one run {default: []}
@@ -215,7 +215,7 @@ if nargin == 0
     % check sessions
     % --------------
     allSessions = [ STUDY.datasetinfo.session ];
-    if ~isempty(allSessions)
+    if ~isempty(allSessions) && isnumeric(allSessions)
         if ~ismember(1, allSessions)
             fprintf(2, 'Sessions are usually numbered starting at 1; Do not use session to store custom information\n');
         end
@@ -268,11 +268,17 @@ elseif nargin > 1 && isa(ALLEEG, 'matlab.ui.Figure')
         case 'session'
             guiindex  = varargin{1};
             realindex = guiindex+(page-1)*10;
-            datasetinfo(realindex).session   = str2num(varargin{2});
-            if get(findobj(hdl, 'tag', 'copy_to_dataset'), 'value')
-                ALLEEG(realindex).session    = str2num(varargin{2});
+            sesval = strtrim(varargin{2});
+            if isempty(sesval)
+              sesval = [];
+            elseif all(isstrprop(sesval, 'digit'))
+              sesval = str2double(sesval);
             end
-            allcom = { allcom{:}, { 'index' realindex 'session' str2num(varargin{2}) } };
+            datasetinfo(realindex).session = sesval;
+            if get(findobj(hdl, 'tag', 'copy_to_dataset'), 'value')
+              ALLEEG(realindex).session = sesval;
+            end
+            allcom = { allcom{:}, { 'index' realindex 'session' sesval } };
             userdat{1} = ALLEEG;
             userdat{2} = datasetinfo;
             userdat{4} = allcom;
@@ -405,7 +411,7 @@ elseif nargin > 1 && isa(ALLEEG, 'matlab.ui.Figure')
                     set(tags.(['num' num2str(k)]), 'string', int2str(kk));
                     set(tags.(['set' num2str(k)]), 'string', fullfile(char(datasetinfo(kk).filepath), char(datasetinfo(kk).filename)));
                     set(tags.(['sub' num2str(k)]), 'string', char(datasetinfo(kk).subject));
-                    set(tags.(['sess' num2str(k)]), 'string', int2str(datasetinfo(kk).session));
+                    set(tags.(['sess' num2str(k)]), 'string', num2str(datasetinfo(kk).session));
                     set(tags.(['run' num2str(k)]),  'string', int2str(datasetinfo(kk).run));
                     set(tags.(['cond' num2str(k)]), 'string', char(datasetinfo(kk).condition));
                     set(tags.(['task' num2str(k)]), 'string', char(datasetinfo(kk).task));
