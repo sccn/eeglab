@@ -1647,8 +1647,10 @@ switch lower(g.plotersp)
 
         if isnan(g.baseline)              % Ramon :for bug 1657
             E = zeros(size(freqs));
+            baseunit = ''; % the zero line is a placeholder
         else
             E = mbase;
+            baseunit = basespecunit(g);
         end
 
         if ~isnan(E(1))
@@ -1705,7 +1707,7 @@ switch lower(g.plotersp)
             else
                 set(gca,'xdir','normal');
             end
-            ylabel(g.unitpower)
+            ylabel(baseunit)
             tick = get(h(5),'YTick');
             if (length(tick)>2)
                 set(h(5),'YTick',[tick(1) ; tick(end-1)])
@@ -1942,6 +1944,21 @@ if g.plot
     try, axcopy(gcf); catch, end
 end
 colormap(g.colormap);
+
+% Unit of the baseline spectrum drawn to the left of the ERSP image
+function unit = basespecunit(g)
+if strcmpi(g.trialbase, 'off') || ~isnan(g.powbase(1))
+    % Mean baseline power or the spectrum supplied in powbase
+    if strcmpi(g.scale, 'log') && strcmpi(g.trialbase, 'off')
+        unit = '10*log10(\muV^{2})';
+    else
+        unit = '\muV^{2}';
+    end
+elseif strcmpi(g.basenorm, 'on')
+    unit = 'std.';
+else
+    unit = 'power ratio';
+end
 
 % ---------------
 % Plotting curves
