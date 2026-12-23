@@ -1228,11 +1228,14 @@ else
                        'eval(char(get(findobj(''label'', ''Basic FIR filter (new, default)''), ''callback'')));' ];
             eegmenu( false,  neuro_m, 'Label', 'Basic FIR filter (new, default)', 'CallBack', cb_filter, 'separator', 'on');
         end
-        if ~exist('eegplugin_iclabel', 'file')
-            fprintf(2, 'Warning: ICLabel default plugin missing (probably due to downloading zip file from Github). Install manually.\n');
-        end
         if ~exist('eegplugin_clean_rawdata', 'file')
-            fprintf(2, 'Warning: Clean Rawdata  plugin missing (probably due to downloading zip file from Github). Install manually.\n');
+            cb_cleanraw = 'if ~plugin_askinstall(''clean_rawdata'', ''eegplugin_clean_rawdata''), return; end;';
+            eegmenu( false,  tools_m, 'Label', 'Reject data using Clean Rawdata and ASR', 'CallBack', cb_cleanraw, 'userdata', 'startup:off;epoch:off;study:on', 'position', 7);
+        end
+        if ~exist('eegplugin_iclabel', 'file')
+            cb_iclabel = 'if ~plugin_askinstall(''ICLabel'', ''eegplugin_iclabel''), return; end;';
+            iclabel_m = eegmenu( false,  tools_m, 'Label', 'Classify components using ICLabel', 'CallBack', cb_iclabel, 'userdata', ondatastudynoroi);
+            if versL, set(iclabel_m, 'position', 9); else set(iclabel_m, 'position', 12); end
         end
         if ~exist('pop_dipfit_settings', 'file')
             neuro_m = findobj(W_MAIN, 'tag', 'tools');
