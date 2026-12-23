@@ -32,3 +32,27 @@ params.baseline = 0;
 assert(strcmp(newtimefpowerunit(params), '% of baseline'));
 params.scale = 'log';
 assert(strcmp(newtimefpowerunit(params), 'dB'));
+
+% Without a baseline, multiplying the signal by 10 scales only raw power.
+% trialbase, basenorm, scale, label, expected ERSP factor
+normalization = {
+  'on',   'off', 'log', 'dB',            1
+  'full', 'off', 'log', 'dB',            1
+  'on',   'off', 'abs', '% of baseline', 1
+  'full', 'off', 'abs', '% of baseline', 1
+  'off',  'on',  'abs', '\muV^{2}',    100
+  'on',   'on',  'abs', 'std.',          1
+  'full', 'on',  'abs', 'std.',          1
+};
+for k = 1:size(normalization, 1)
+  extra = {'baseline', NaN, 'trialbase', normalization{k, 1}, ...
+    'basenorm', normalization{k, 2}, 'scale', normalization{k, 3}};
+  args = {EEGep.pnts, [EEGep.xmin EEGep.xmax]*1000, EEGep.srate, 0, ...
+    'winsize', 64, opts{:}, extra{:}};
+  ersp = newtimef(dat, args{:});
+  scaled = newtimef(10*dat, args{:});
+  expected = normalization{k, 5} * ersp;
+  assert(max(abs(scaled(:) - expected(:))) < 1e-9 * max(abs(expected(:))));
+  assert(strcmp(newtimefpowerunit(struct(extra{:})), normalization{k, 4}), ...
+    'Unexpected power unit in normalization case %d', k);
+end

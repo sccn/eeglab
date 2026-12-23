@@ -276,6 +276,8 @@
 %   in microvolts). ERSP returns this power for 'scale', 'abs' or 10*log10
 %   of it for 'scale', 'log'. On either scale, powbase is the mean linear
 %   power over all output times.
+%   In this case, 'basenorm', 'on' forces the linear scale but leaves power
+%   in squared data units because there is no baseline to normalize it.
 %   With 'baseline', NaN, 'trialbase' set to 'on' or 'full' and the default
 %   'basenorm', 'off', each trial's power is divided by its time average
 %   at each frequency. ERSP is the mean of these unitless ratios across
