@@ -118,6 +118,7 @@
 %       
 %   Optional baseline parameters:
 %       'baseline'  = Spectral baseline end-time (in ms). NaN --> no baseline is used. 
+%                     With NaN, power is not a density (see Note on power units).
 %                     A [min max] range may also be entered
 %                     You may also enter one row per region for baseline
 %                     e.g. [0 100; 300 400] considers the window 0 to 100 ms and
@@ -266,6 +267,32 @@
 %          itcboot  = (nfreqs) matrix of [upper] abs(itc) threshold.
 %           tfdata  = optional (nfreqs,timesout,trials) time/frequency decomposition 
 %                      of the single data trials. Values are complex.
+%
+% Note on power units:
+%   With the default baseline correction, ERSP is a ratio to baseline power
+%   (in dB for 'scale', 'log'), so the power scaling cancels out.
+%   With 'baseline', NaN and the default 'trialbase', 'off', linear power
+%   is mean(abs(tfdata).^2, 3) in squared data units (microvolt^2 for EEG
+%   in microvolts). ERSP returns this power for 'scale', 'abs' or 10*log10
+%   of it for 'scale', 'log'. On either scale, powbase is the mean linear
+%   power over all output times.
+%   In this case, 'basenorm', 'on' forces the linear scale but leaves power
+%   in squared data units because there is no baseline to normalize it.
+%   With 'baseline', NaN, 'trialbase' set to 'on' or 'full' and the default
+%   'basenorm', 'off', each trial's power is divided by its time average
+%   at each frequency. ERSP is the mean of these unitless ratios across
+%   trials, expressed in dB for 'scale', 'log'.
+%   These values are not a power spectral density (microvolt^2/Hz).
+%   For broadband signals, the following approximations give the one-sided
+%   density at positive frequencies below Nyquist from linear power:
+%   - FFT ('cycles', 0, Hann taper): power*3*winsize/(16*srate).
+%     Use this approximation from about 2*srate/winsize Hz upward.
+%     Removing each window's mean attenuates the lowest frequencies.
+%     A sinusoid of amplitude A gives about (4*A/3)^2 power at its FFT bin.
+%   - Morlet wavelets (default 'wletmethod'): power*2/srate. The wavelets
+%     have unit energy, so white noise of variance v gives expected power v
+%     at each frequency. For a sinusoid, power at its frequency increases
+%     with the sampling rate and the number of cycles.
 %
 % Plot description:
 %   Assuming both 'plotersp' and 'plotitc' options are 'on' (= default). 
@@ -784,23 +811,7 @@ end
 % -----------------
 % ERSP scaling unit
 % -----------------
-if strcmpi(g.scale, 'log')
-    if strcmpi(g.basenorm, 'on')
-        g.unitpower = '10*log(std.)'; % impossible
-    elseif isnan(g.baseline)
-        g.unitpower = '10*log10(\muV^{2}/Hz)';
-    else
-        g.unitpower = 'dB';
-    end
-else
-    if strcmpi(g.basenorm, 'on')
-        g.unitpower = 'std.';
-    elseif isnan(g.baseline)
-        g.unitpower = '\muV^{2}/Hz';
-    else
-        g.unitpower = '% of baseline';
-    end
-end
+g.unitpower = newtimefpowerunit(g);
 
 % Multitaper - used in timef
 % --------------------------
