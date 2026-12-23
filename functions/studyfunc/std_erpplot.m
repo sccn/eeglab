@@ -258,8 +258,7 @@ if ~isempty(opt.channels)
         [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'channels', opt.channels(chaninds), 'freqrange', params.freqrange, ...
                 'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean);
     end
-    unity = opt.unitx; % keep the x axis unit for figure titles
-    if isfield(fileparams, 'specmode') && any(strcmpi(fileparams.specmode, { 'psd' 'pmtm' 'pburg' })), unity = [ unity 'psd' ]; end
+    unity = curveunit(opt.unitx, fileparams);
     if ~strcmpi(params.averagechan, 'off') && length(chaninds) > 1
         for index = 1:length(erpdata(:))
             if strcmpi(params.averagechan, 'on')
@@ -301,6 +300,7 @@ if ~isempty(opt.channels)
                 count = count+1;
             end
         end
+        unity = 'hzdev';
         meanspec = meanspec/count;
         erpdata  = cellfun(@(x)bsxfun(@minus, x, meanspec), erpdata, 'uniformoutput', false);
     end
@@ -384,8 +384,7 @@ else
             [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'freqrange', params.freqrange, ...
                     'component', opt.comps, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean);
         end
-        unity = opt.unitx;
-        if isfield(fileparams, 'specmode') && any(strcmpi(fileparams.specmode, { 'psd' 'pmtm' 'pburg' })), unity = [ unity 'psd' ]; end
+        unity = curveunit(opt.unitx, fileparams);
         if isempty(erpdata), return; end
 
         % plot specific component
@@ -449,6 +448,15 @@ else
             axcopy(haxis(i));
         end
     end 
+end
+
+% Keep the x axis unit for figure titles. SPEC omits DC and is not per Hz.
+function unit = curveunit(unit, fileparams)
+
+if isfield(fileparams, 'psdWithoutDC') && fileparams.psdWithoutDC
+    unit = 'hzdb';
+elseif isfield(fileparams, 'specmode') && any(strcmpi(fileparams.specmode, { 'psd' 'pmtm' 'pburg' }))
+    unit = 'hzpsd';
 end
 
 % remove fields and ignore fields who are absent

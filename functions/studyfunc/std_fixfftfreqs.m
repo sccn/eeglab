@@ -6,7 +6,7 @@
 %                   the 'freqs' field is corrected and saved back to the file.
 %
 % Usage:
-%   [ok, corrected] = std_fixfftfreqs(filename, EEG);
+%   [ok, corrected, psdWithoutDC] = std_fixfftfreqs(filename, EEG);
 %
 % Inputs:
 %   filename  - [string or cell] spectrum file(s) (.datspec or .icaspec)
@@ -18,6 +18,7 @@
 %               that cannot be identified with certainty (it must then be
 %               recomputed), true otherwise
 %   corrected - true if at least one file was corrected
+%   psdWithoutDC - true if any 'psd' file lacks the zero frequency bin
 
 % Copyright (C) Arnaud Delorme, SCCN, INC, UCSD, 2026
 %
@@ -46,15 +47,17 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function [ok, corrected] = std_fixfftfreqs(filename, EEG)
+function [ok, corrected, psdWithoutDC] = std_fixfftfreqs(filename, EEG)
 
 ok        = true;
 corrected = false;
+psdWithoutDC = false;
 if iscell(filename) % one file per session
     for iFile = 1:length(filename)
-        [okFile, corrFile] = std_fixfftfreqs(filename{iFile}, EEG);
+        [okFile, corrFile, noDC] = std_fixfftfreqs(filename{iFile}, EEG);
         ok        = ok && okFile;
         corrected = corrected || corrFile;
+        psdWithoutDC = psdWithoutDC || noDC;
     end
     return;
 end
@@ -63,9 +66,12 @@ if ~exist(filename, 'file'), return; end
 warning('off', 'MATLAB:load:variableNotFound');
 spec = load('-mat', filename, 'freqs', 'parameters');
 warning('on', 'MATLAB:load:variableNotFound');
-if ~isfield(spec, 'freqs') || isempty(spec.freqs) || ~isfield(spec, 'parameters') || ~strcmpi(getparam(spec.parameters, 'specmode', ''), 'fft')
+if ~isfield(spec, 'freqs') || isempty(spec.freqs) || ~isfield(spec, 'parameters')
     return;
 end
+mode = getparam(spec.parameters, 'specmode', '');
+psdWithoutDC = strcmpi(mode, 'psd') && spec.freqs(1) > 0;
+if ~strcmpi(mode, 'fft'), return; end
 
 f     = spec.freqs(:)';
 n     = length(f);
