@@ -21,6 +21,9 @@ if ismatlab
   [message, id] = lastwarn;
   assert(strcmp(id, warningId));
   assert(contains(message, fullfile(folder, 'text.set')));
+  assert(contains(message, 'File > Save current dataset as'));
+  assert(contains(message, 'pop_saveset with a filename'));
+  assert(contains(message, '''recompute'', ''on'''));
   assert(numel(regexp(out, 'v6\s+file\s+format')) == 1);
 
   latin = EEG;
