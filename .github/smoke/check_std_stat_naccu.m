@@ -25,13 +25,17 @@ for k = 1:size(cases, 1)
   assert(actual == cases{k, 2}, 'Case %d expected %d permutations, got %d', k, cases{k, 2}, actual);
 end
 
-% For five tests at alpha 0.05 the warning threshold is 200.
+% For five tests at alpha 0.05 the first count with 2*N/n < alpha is 201.
 % Method, correction, naccu, alpha, expect warning
 cases = {
   'perm'         'bonferoni'  100  0.05  true
   'perm'         'holms'      100  0.05  true
   'permutation'  'bonferoni'  100  0.05  true
   'bootstrap'    'holms'      100  0.05  true
+  'perm'         'bonferoni'  200  0.05  true
+  'perm'         'bonferoni'  201  0.05  false
+  'perm'         'holms'      200  0.05  true
+  'perm'         'holms'      201  0.05  false
   'perm'         'bonferoni'  400  0.05  false
   'perm'         'bonferoni'   []  0.05  false
   'perm'         'fdr'        100  0.05  false
@@ -43,6 +47,10 @@ for k = 1:size(cases, 1)
   opts = {'method', cases{k, 1}, 'mcorrect', cases{k, 2}, 'naccu', cases{k, 3}, 'alpha', cases{k, 4}};
   lastwarn('');
   evalc('std_stat({a; b}, ''condstats'', ''on'', opts{:});');
-  warned = ~isempty(strfind(lastwarn, 'too few permutations'));
+  msg = lastwarn;
+  warned = ~isempty(strfind(msg, 'too few permutations'));
   assert(warned == cases{k, 5}, 'Unexpected warning status in case %d', k);
+  if warned
+    assert(~isempty(strfind(msg, 'at least 201 permutations')), 'Wrong minimum in case %d', k);
+  end
 end

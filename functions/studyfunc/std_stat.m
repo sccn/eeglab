@@ -30,7 +30,7 @@
 %                  alpha. This gives 2000 for 0.05 or no threshold and
 %                  4000 for 0.01. A user-specified count is used as is.
 %                  With 'bonferoni' or 'holms' and N tests, a count below
-%                  2*N/alpha triggers a warning. This
+%                  floor(2*N/alpha) + 1 triggers a warning. This
 %                  keyword available only from the command line {default: []}
 %  'alpha'       - [NaN|p-value] threshold for computing p-value. In this
 %                  function, it is only used to compute naccu above. NaN
@@ -178,9 +178,10 @@ if strcmpi(opt.mode, 'eeglab')
             if ~isempty(allp) && any(strcmpi(opt.eeglab.mcorrect, { 'bonferoni' 'holms' })) && ~strncmpi(opt.eeglab.method, 'param', 5)
                 ntests = numel(allp{1});
                 alpha = min(opt.eeglab.alpha);
-                if opt.eeglab.naccu < 2*ntests/alpha
-                    warning('std_stat: too few permutations (%d) for reliable %s correction of %d tests at p<%g. The two-sided p-value step is larger than alpha/N. Use at least %d permutations.', ...
-                        opt.eeglab.naccu, opt.eeglab.mcorrect, ntests, alpha, ceil(2*ntests/alpha));
+                minNaccu = floor(2*ntests/alpha) + 1;
+                if opt.eeglab.naccu < minNaccu
+                    warning('std_stat: too few permutations (%d) for reliable %s correction of %d tests at p<%g. The two-sided p-value step is greater than or equal to alpha/N. Use at least %d permutations.', ...
+                        opt.eeglab.naccu, opt.eeglab.mcorrect, ntests, alpha, minNaccu);
                 end
             end
             for ind = 1:length(pcond),  pcond{ind}  = mcorrect( pcond{ind} , opt.eeglab.mcorrect ); end

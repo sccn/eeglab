@@ -36,8 +36,8 @@
 %                  max(2000, ceil(40/alpha)) with the smallest alpha.
 %                  This gives 2000 for 0.05 or NaN and 4000 for 0.01.
 %                  A user-specified count is used as is. With 'bonferoni'
-%                  or 'holms' and N tests, a count below 2*N/alpha triggers
-%                  a warning. (This keyword is currently
+%                  or 'holms' and N tests, a count below floor(2*N/alpha) + 1
+%                  triggers a warning. (This keyword is currently
 %                  only modifiable from the command line, not from the gui).
 %  'alpha'       - [NaN|alpha] Significance threshold (0<alpha<<1). Value
 %                  NaN will plot p-values for each time and/or frequency
