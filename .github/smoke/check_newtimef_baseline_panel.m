@@ -54,4 +54,20 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     assert(isequal(label(:), cases{k, 2}(:)), 'Unexpected spectrum label in case %d', k);
     assert(bounds(1) + bounds(3) <= 1, 'Spectrum label overlaps the bottom panel in case %d', k);
   end
+
+  % Two conditions share the figure with their difference.
+  figure('Units', 'pixels', 'Position', [100 100 560 420]);
+  newtimef({dat, double(EEGep.data(2,:,:))}, args{:}, 'newfig', 'off');
+  ax = findall(gcf, 'Type', 'axes');
+  left = ax(arrayfun(@(a) strcmp(a.XLabel.String, 'Frequency (Hz)'), ax));
+  assert(numel(left) == 3);
+  for k = 1:3
+    label = left(k).YLabel;
+    assert(isequal(label.String(:), logLabel(:)));
+    label.Units = 'pixels';
+    bounds = label.Extent;
+    panel = getpixelposition(left(k));
+    assert(bounds(1) + bounds(3) <= panel(3) + 1, 'Spectrum label overlaps traces in panel %d', k);
+  end
+  close all
 end

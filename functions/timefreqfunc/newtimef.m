@@ -1716,6 +1716,16 @@ switch lower(g.plotersp)
             if (length(tick)>2)
                 set(h(5),'YTick',[tick(1) ; tick(end-1)])
             end
+            % In narrow subplots, leave room for the traces on the right
+            % and move below the unit label of the preceding subplot.
+            set(baselabel, 'Units', 'normalized')
+            labext = get(baselabel, 'Extent');
+            if labext(1) + labext(3) > 1
+                labpos = get(baselabel, 'Position');
+                labpos(1) = 0.9; % inset by one pixel even on a 12 pixel panel
+                labpos(2) = labpos(2) - labext(4)/2;
+                set(baselabel, 'HorizontalAlignment', 'right', 'Position', labpos)
+            end
         end
 end
 
