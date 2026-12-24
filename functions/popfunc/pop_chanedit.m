@@ -271,6 +271,8 @@ if isempty(chans) || all(~ishandle(chans))
     % insert "no data channels" in channel structure
     % ----------------------------------------------
     nbchan = length(chans);
+    emptychans = isempty(chans) && nargincopy < 3; % window call with no channel: placeholder channel
+    if emptychans, chans = struct('labels', 'E1'); end
     [tmp, chaninfo, chans] = eeg_checkchanlocs(chans, chaninfo);
 
     if isfield(chaninfo, 'shrink') && ~isempty(chaninfo.shrink)
@@ -298,7 +300,7 @@ if nargincopy < 3 && isstruct(chans)
     totaluserdat = {};
     % lookup channel locations if necessary
     % -------------------------------------
-    if ~all(cellfun('isempty', {chans.labels})) && all(cellfun('isempty', {chans.theta}))
+    if ~emptychans && ~all(cellfun('isempty', {chans.labels})) && all(cellfun('isempty', {chans.theta}))
         [chans chaninfo urchans com] = pop_chanedit(chans, chaninfo, 'lookupgui', []);
         for index = 1:length(chans)
             chans(index).ref       = '';
