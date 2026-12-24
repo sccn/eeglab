@@ -41,21 +41,24 @@
 %                  for subject groups in the same figure panel in different 
 %                  colors. 'apart' -> plot group results on different figure
 %                  panels {default: 'apart'}
-%  'plotconditions' - ['together'|'apart'] 'together' -> plot mean results 
-%                  for data conditions on the same figure panel in
-%                  different 
-%                  colors. 'apart' -> plot conditions on different figure
-%                  panel. Note: 'plotgroups' and 'plotconditions' arguments 
-%                  cannot both be 'together' {default: 'apart'}
+%  'plotconditions' - ['together'|'apart'] plot conditions in different
+%                  colors on one panel or on separate panels. Set both
+%                  'plotconditions' and 'plotgroups' to 'together' to share
+%                  a panel across both variables. {default: 'apart'}
 %  'legend'      - ['on'|'off'] turn plot legend on/off {default: 'off'}
 %  'colors'      - [cell] cell array of colors
 %  'plotdiff'    - ['on'|'off'] plot difference between two groups
 %                  or conditions plotted together. 
-%  'plotstderr'  - ['on'|'off'|'diff'|'nocurve'|'diffnocurve'] plots in 
-%                  a surface indicating the standard error. 'diff' only 
-%                  does it for the difference (requires 'plotdiff' 'on' 
-%                  above). 'nocurve' does not plot the mean. This functionality
-%                  does not work for all data configuration {default: 'off'}
+%  'plotstderr'  - ['on'|'off'|'diff'|'nocurve'|'diffnocurve'] shade one
+%                  standard error of the mean across subject averages or
+%                  cluster components. In single-trial mode, the input
+%                  contains pooled trials instead of subject averages.
+%                  'diff' shades only the difference and
+%                  requires 'plotdiff' set to 'on'. 'nocurve' hides curves.
+%                  'diffnocurve' combines both options. No band is drawn
+%                  for a multichannel scalp array, a panel with a significance
+%                  mask, or groups or conditions with unequal subject counts
+%                  on the same panel. {default: 'off'}
 %  'figure'      - ['on'|'off'] creates a new figure ('on'). The 'off' mode
 %                  plots all of the groups and conditions on the same panel.
 % 'plotsubjects' - ['on'|'off'] overplot traces for individual components
@@ -125,7 +128,7 @@ opt = finputcheck( varargin, { 'ylim'          'real'   []              [];
                                'figure'        'string' { 'on','off' }   'on';
                                'effect'        'string' { 'main','marginal' }   'marginal';
                                'plottopo'      'string' { 'on','off' }   'off';
-                               'plotstderr'    'string' { 'on','off','diff','nocurve' }   'off';
+                               'plotstderr'    'string' { 'on','off','diff','nocurve','diffnocurve' }   'off';
                                'plotdiff'      'string' { 'on','off' }   'off';
                                'legend'        { 'string','cell' } { { 'on','off' } {} }  'off';
                                'datatype'      'string' { 'ersp','itc','erp','spec' }    'erp';
@@ -335,12 +338,14 @@ else
     opt.subplot = 'noplot';
 end
 
-if isempty(opt.ylim)
+autoYlim = isempty(opt.ylim);
+if autoYlim
     if strcmpi(opt.plotsubjects, 'off')
         opt.ylim = [min(cellfun(@(x)single(min(min(mean(x,3)))), data(:))) max(cellfun(@(x)single(max(max(mean(x,3)))), data(:)))];
     else
         opt.ylim = [min(cellfun(@(x)single(min(x(:))), data(:))) max(cellfun(@(x)single(max(x(:))), data(:)))];
     end
+    bandLimits = double(opt.ylim);
 end
 
 colcount = 1; % only when plotting all conditions on the same figure
@@ -358,8 +363,11 @@ for c = 1:ncplot
             % read all data from one condition or group
             % -----------------------------------------
             dimreduced_sizediffers = 0;
+            padded = false;
             if ncplot ~= nc && ngplot ~= ng
-                maxdim = max(max(cellfun(@(x)(size(x, ndims(x))), data)));
+                counts = cellfun('size', data, 3);
+                maxdim = max(counts(:));
+                padded = any(counts(:) ~= maxdim);
                 for cc = 1:size(data,1)
                     for gg = 1:size(data,2)
                         tmptmpdata = real(data{cc,gg});
@@ -409,10 +417,7 @@ for c = 1:ncplot
             % ---------------
             if ~strcmpi(opt.plotdiff, 'off')
                 if ngplot ~= ng || ncplot ~= nc
-                    if size(tmpdata,3) == 2
-                        tmpdata(:,:,end+1) = tmpdata(:,:,2)-tmpdata(:,:,1);
-                        opt.legend{end+1} = [ opt.legend{2} '-' opt.legend{1} ];
-                    elseif size(tmpdata,4) == 2
+                    if size(tmpdata,4) == 2
                         tmpdata(:,:,:,end+1) = tmpdata(:,:,:,2)-tmpdata(:,:,:,1);
                         opt.legend{end+1} = [ opt.legend{2} '-' opt.legend{1} ];
                     else
@@ -433,8 +438,15 @@ for c = 1:ncplot
             % tmpdata is of size "points x channels x subject x conditions"
             % or                 "points x   1   x components x conditions"
             % -------------------------------------------------------------
-            if ~dimreduced_sizediffers && strcmpi(opt.plotsubjects, 'off') % average across subjects
-                tmpstd = squeeze(real(std(tmpdata,[],3)))/sqrt(size(tmpdata,3)); tmpstd = squeeze(permute(tmpstd, [2 1 3])); tmpdata = squeeze(real(nan_mean(tmpdata,3)));
+            if ~dimreduced_sizediffers && (strcmpi(opt.plotsubjects, 'off') || ~strcmpi(opt.plotstderr, 'off'))
+                tmpmean = squeeze(real(nan_mean(tmpdata, 3)));
+                if ~strcmpi(opt.plotstderr, 'off')
+                    sem = std(tmpdata, [], 3) / sqrt(size(tmpdata, 3));
+                    tmpstd = squeeze(permute(squeeze(sem), [2 1 3]));
+                end
+                if strcmpi(opt.plotsubjects, 'off')
+                    tmpdata = tmpmean;
+                end
             end
             tmpdata = squeeze(permute(tmpdata, [2 1 3 4]));
             % -----------------------------------------------------------------
@@ -479,11 +491,21 @@ for c = 1:ncplot
                     end
                 end
                 if ~strcmpi(opt.plotstderr, 'off') 
-                    if ~dimreduced_sizediffers
+                    if ~dimreduced_sizediffers && ~padded
                         if ~isempty(findstr(opt.plotstderr, 'diff')), begind = 3; else begind = 1; end
                         set(gcf, 'renderer', 'OpenGL')
-                        for tmpi = begind:size(tmpdata,1)
-                            hold on; chandle = fillcurves( allx, tmpdata(tmpi,:)-tmpstd(tmpi,:), tmpdata(tmpi,:)+tmpstd(tmpi,:), tmpcol{tmpi}); hold on;
+                        tmpmean = squeeze(permute(tmpmean, [2 1 3]));
+                        for tmpi = begind:size(tmpmean,1)
+                            bandLow = tmpmean(tmpi,:) - tmpstd(tmpi,:);
+                            bandHigh = tmpmean(tmpi,:) + tmpstd(tmpi,:);
+                            hold on; chandle = fillcurves(allx, bandLow, bandHigh, tmpcol{tmpi}); hold on;
+                            if isprop(chandle(1), 'Annotation')
+                                chandle(1).Annotation.LegendInformation.IconDisplayStyle = 'off';
+                            end
+                            if autoYlim
+                                bandLimits(1) = min(bandLimits(1), double(min(bandLow)));
+                                bandLimits(2) = max(bandLimits(2), double(max(bandHigh)));
+                            end
                             numfaces = size(get(chandle(1), 'Vertices'),1);
                             set(chandle(1), 'FaceVertexCData', repmat([1 1 1], [numfaces 1]), 'Cdatamapping', 'direct', 'facealpha', 0.3, 'edgecolor', 'none');
                         end
@@ -522,6 +544,11 @@ for c = 1:ncplot
             end
         end
     end
+end
+
+% Share limits across panels using only bands drawn after filtering and differencing.
+if autoYlim && ~isequaln(bandLimits, opt.ylim)
+    set(hdl(:), 'ylim', bandLimits);
 end
 
 % statistics across conditions

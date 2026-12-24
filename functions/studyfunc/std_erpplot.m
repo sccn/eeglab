@@ -156,7 +156,6 @@ options = myrmfield( options, myfieldnames(statstruct.etc.statistics));
 options = myrmfield( options, { 'threshold' 'statistics' } ); % for backward compatibility
 opt = finputcheck( options, ...
                              { 'design'      'integer' []              STUDY.currentdesign;
-                               'plotstderr'  'string'  []              'off';
                                'channels'    'cell'    []              {};
                                'clusters'    'integer' []              [];
                                'datatype'    'string'  {}              'erp';
@@ -351,7 +350,7 @@ if ~isempty(opt.channels)
                                  'mode', opt.avgmode, 'chanlocs', locs, 'threshold', alpha, 'titles', alltitles, 'topoplotopt', opt.topoplotopt, 'effect', stats.effect);
     else
         std_plotcurve(alltimes, erpdata, 'groupstats', pgroup, 'legend', alllegends, 'condstats', pcond, 'interstats', pinter, ...
-            'chanlocs', locs, 'titles', alltitles, 'plotsubjects', opt.plotsubjects, 'plotstderr', opt.plotstderr, ...
+            'chanlocs', locs, 'titles', alltitles, 'plotsubjects', opt.plotsubjects, 'plotstderr', params.plotstderr, ...
             'condnames', allconditions, 'groupnames', allgroups, 'unitx', unity, plotcurveopt{:});
     end
 
@@ -418,7 +417,7 @@ else
                                  'effect', stats.effect, 'factor1', condname, 'factor2', groupname);
         
         if length(opt.clusters) > 1 && index < length(opt.clusters), alllegends = {}; end
-        std_plotcurve(alltimes, erpdata2, 'condnames', allconditions, 'legend', alllegends, 'groupnames', allgroups, 'plotstderr', opt.plotstderr, ...
+        std_plotcurve(alltimes, erpdata2, 'condnames', allconditions, 'legend', alllegends, 'groupnames', allgroups, 'plotstderr', params.plotstderr, ...
                                           'titles', alltitles, 'groupstats', pgroup, 'condstats', pcond, 'interstats', pinter, ...
                                           'plotsubjects', opt.plotsubjects, 'unitx', unity, plotcurveopt{:});
 %--------------------------------------------------------------------------                                      

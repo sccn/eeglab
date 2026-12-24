@@ -171,8 +171,9 @@ else
             end
             % Getting timevec from handles
             if isempty(g.timevec)
-                tmp = get(get(get(handlestemp{i},'Parent'),'Children'));
-                g.timevec = tmp(i).XData; % g.timevec = handlestemp{i}.Parent.Children(i).XData;
+                lines = findobj(get(handlestemp{i}, 'Parent'), 'type', 'line');
+                if isempty(lines), continue; end
+                g.timevec = get(lines(1), 'XData');
             end
         else
             handlestemp{i} = [];
