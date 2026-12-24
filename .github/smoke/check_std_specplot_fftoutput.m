@@ -55,4 +55,36 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   [~, comp] = std_specplot(STUDY, ALLEEG, 'clusters', 2);
   assert(isreal(comp{1}) && strcmp(get(get(gca, 'ylabel'), 'string'), label));
   close all
+
+  % A condition with one trial must keep its trial dimension. S01 has one
+  % trial in condition B, S02 has one then two.
+  for lastTrials = {{5 5} {5 4:5}}
+    for s = 1:2
+      for e = 1:length(ALLEEG(s).event)
+        ALLEEG(s).event(e).cond = fastif(ismember(ALLEEG(s).event(e).epoch, lastTrials{1}{s}), 'B', 'A');
+      end
+    end
+    S = std_maketrialinfo(STUDY, ALLEEG);
+    S = std_makedesign(S, ALLEEG, 1, 'variable1', 'cond', 'values1', {'A' 'B'}, 'subjselect', {'S01' 'S02'});
+    S = std_precomp(S, ALLEEG, {}, 'spec', 'on', 'recompute', 'on', 'specparams', fftParams);
+    [~, trials] = std_readdata(S, ALLEEG, 'datatype', 'spec', 'channels', channels, 'singletrials', 'on');
+    saved = load('-mat', fullfile(folder, 'S01.datspec')); % both subjects hold the same epochs
+    trialsB = [lastTrials{1}{:}];
+    assert(isequal(size(trials{2}), [length(freqs) length(channels) length(trialsB)]));
+    for c = 1:length(channels)
+      coef = saved.(sprintf('chan%d', find(strcmpi(saved.labels, channels{c}))));
+      expected = 10*log10(abs(coef(:, trialsB)).^2);
+      assert(max(max(abs(squeeze(trials{2}(:, c, :)) - expected))) < tol);
+    end
+
+    S = std_precomp(S, ALLEEG, 'components', 'spec', 'on', 'recompute', 'on', 'specparams', fftParams);
+    [~, trials] = std_readdata(S, ALLEEG, 'datatype', 'spec', 'clusters', 1, 'singletrials', 'on');
+    saved = load('-mat', fullfile(folder, 'S01.icaspec'));
+    expected = [];
+    for c = 1:length(S.cluster(1).comps)
+      coef = saved.(sprintf('comp%d', S.cluster(1).comps(c)));
+      expected = [expected 10*log10(abs(coef(:, lastTrials{1}{S.cluster(1).sets(1, c)})).^2)]; %#ok<AGROW>
+    end
+    assert(isequal(size(trials{2}), size(expected)) && max(abs(trials{2}(:) - expected(:))) < tol);
+  end
 end

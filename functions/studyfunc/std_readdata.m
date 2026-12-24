@@ -299,7 +299,7 @@ for iSubj = 1:length(subjectList)
                 params.logtrials = 'off'; % saved in the cache, where it tells these spectra from the ones removed above
             end
             if strcmpi(opt.datatype, 'spec') && isfield(params, 'logtrials') && strcmpi(params.logtrials, 'off') % if log trial if off it means that single trials are raw power so we need to take the log of the mean
-                dataTmp{iSubj} = cellfun(@(x)squeeze(10*log10(x)), dataTmp{iSubj}, 'uniformoutput', false); % average
+                dataTmp{iSubj} = cellfun(@(x)10*log10(x), dataTmp{iSubj}, 'uniformoutput', false); % no squeeze, a condition may have one trial
             end
         elseif strcmpi(opt.datatype, 'erpim')
             %dataTmp{iSubj} = cellfun(@(x)processerpim(x, xvals, params), dataTmp{iSubj}, 'uniformoutput', false);
