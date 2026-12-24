@@ -7,6 +7,8 @@
 % Inputs:
 %   filename  - file name or matlab cell array { names x_coord y_coord }
 %   method    - [1 2, 3, 4 or 5] different import methods
+%               Method 1 reads only .asc files with a ';' header and
+%               raises an error for other files.
 %
 % Optional inputs:
 %   same as caliblocs()
@@ -84,6 +86,14 @@ end
 
 % try new method
 if method == 1
+    % Leave files without a Neuroscan .asc header to the other methods.
+    fid = fopen(filename, 'r');
+    if fid == -1, error('Cannot open file %s', filename); end
+    firstLine = fgetl(fid);
+    fclose(fid);
+    if ~ischar(firstLine) || isempty(regexp(firstLine, '^\s*;', 'once'))
+        error('Not a Neuroscan .asc file (no '';'' header)');
+    end
     locs = readtable(filename, 'filetype', 'text', 'Delimiter', { ';' ' ' '\t' }, 'ConsecutiveDelimitersRule', 'join');
     locs = table2cell(locs);
 
