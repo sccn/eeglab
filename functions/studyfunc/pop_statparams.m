@@ -126,6 +126,17 @@ if isempty(varargin) && ~isempty(STUDY)
     condstats   = fastif(strcmpi(paramstruct.condstats, 'on'), 1, 0);
     groupstats  = fastif(strcmpi(paramstruct.groupstats,'on'), 1, 0);
     statmode    = fastif(strcmpi(paramstruct.singletrials,'on'), 1, 0);
+
+    % Only offer statistics for variables with at least two values in this design.
+    enablecond  = 'on';
+    enablegroup = 'on';
+    if isfield(STUDY, 'design') && isfield(STUDY, 'currentdesign') && ...
+            STUDY.currentdesign >= 1 && STUDY.currentdesign <= length(STUDY.design)
+        tmpvar = STUDY.design(STUDY.currentdesign).variable;
+        if length(tmpvar) < 1 || length(tmpvar(1).value) < 2, enablecond  = 'off'; condstats  = 0; end
+        if length(tmpvar) < 2 || length(tmpvar(2).value) < 2, enablegroup = 'off'; groupstats = 0; end
+    end
+
     eeglabThresh    = fastif(isnan(paramstruct.eeglab.alpha),'exact', num2str(paramstruct.eeglab.alpha));
     fieldtripThresh = fastif(isnan(paramstruct.fieldtrip.alpha),'exact', num2str(paramstruct.fieldtrip.alpha));
     eeglabStat      = strmatch(paramstruct.eeglab.method, eeglabStatvalues);
@@ -216,8 +227,8 @@ if isempty(varargin) && ~isempty(STUDY)
     
     opt.uilist = { ...
         {'style' 'text'        'string' 'General statistical parameters' 'fontweight' 'bold' } ...
-        {} {'style' 'checkbox' 'string' 'Compute 1st independent variable statistics if any' 'value' condstats  'callback' cb_select_fieldtrip 'tag' 'condstats' } ...
-        {} {'style' 'checkbox' 'string' 'Compute 2nd independent variable statistics if any' 'value' groupstats 'callback' cb_select_fieldtrip 'tag' 'groupstats' } ...
+        {} {'style' 'checkbox' 'string' 'Compute 1st independent variable statistics if any' 'value' condstats  'callback' cb_select_fieldtrip 'tag' 'condstats' 'enable' enablecond } ...
+        {} {'style' 'checkbox' 'string' 'Compute 2nd independent variable statistics if any' 'value' groupstats 'callback' cb_select_fieldtrip 'tag' 'groupstats' 'enable' enablegroup } ...
         {} {'style' 'checkbox' 'string' 'Plot marginal statistics (unckeck to plot main effect)' 'value' marginal  'tag' 'marginal' } ...
         {} {'style' 'checkbox' 'string' 'Use single trials for statistics (not recommended if more than 1 subject in the study)' 'value' statmode 'tag' 'singletrials' 'enable' opt.enablesingletrials } ...
         {} ...
@@ -263,6 +274,9 @@ if isempty(varargin) && ~isempty(STUDY)
     if res.marginal,    res.effect       = 'marginal'; else res.effect = 'main';  end
     if res.groupstats,   res.groupstats   = 'on';  else res.groupstats = 'off';  end
     if res.condstats ,   res.condstats    = 'on';  else res.condstats  = 'off';  end
+    % Keep the saved settings for disabled boxes.
+    if strcmpi(enablecond , 'off'), res.condstats  = paramstruct.condstats;  end
+    if strcmpi(enablegroup, 'off'), res.groupstats = paramstruct.groupstats; end
     if res.singletrials, res.singletrials = 'on';  else res.singletrials = 'off';  end
     res.eeglabalpha    = str2num(res.eeglabalpha);
     res.fieldtripalpha = str2num(res.fieldtripalpha);
