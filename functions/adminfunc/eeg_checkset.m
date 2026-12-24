@@ -297,7 +297,7 @@ for inddataset = 1:length(ALLEEG)
                     end
                 case 'ica',
                     if isempty(EEG.icaweights)
-                        errordlg2(strvcat('Error: no ICA decomposition. use menu "Tools > Run ICA" first.'), 'Error');
+                        errordlg2(strvcat('Error: no ICA decomposition. use menu "Tools > Decompose data by ICA" first.'), 'Error');
                         return;
                     end
                 case 'epoch',
