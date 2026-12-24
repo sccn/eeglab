@@ -32,10 +32,12 @@
 %  'method'      - ['param'|'perm'|'bootstrap'] statistical 
 %                  method. See help statcond for more information.
 %  'naccu'       - [integer] Number of surrogate data averages to use in
-%                  surrogate statistics. For instance, if p<0.01,
-%                  use naccu>200. For p<0.001, naccu>2000. If a 'threshold'
-%                  (not NaN) is set below and 'naccu' is too low, it will
-%                  be automatically increased. (This keyword is currently
+%                  surrogate statistics. When empty ('auto'), use
+%                  max(2000, ceil(40/alpha)) with the smallest alpha.
+%                  This gives 2000 for 0.05 or NaN and 4000 for 0.01.
+%                  A user-specified count is used as is. With 'bonferoni'
+%                  or 'holms' and N tests, a count below 2*N/alpha triggers
+%                  a warning. (This keyword is currently
 %                  only modifiable from the command line, not from the gui).
 %  'alpha'       - [NaN|alpha] Significance threshold (0<alpha<<1). Value
 %                  NaN will plot p-values for each time and/or frequency

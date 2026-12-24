@@ -25,11 +25,13 @@
 %                  default is 'parametric'. 'perm' and 'param' legacy
 %                  abbreviations are still functional.
 %  'naccu'       - [integer] Number of surrogate averages to accumulate when
-%                  computing permutation-based statistics. For example, to
-%                  test p<0.01 use naccu>=200; for p<0.001, use naccu>=2000.
-%                  If a non-NaN 'threshold' is set (see below) and 'naccu'
-%                  is too low, it will be automatically increased. This
-%                  keyword available only from the command line {default:500}
+%                  computing permutation-based statistics. When empty
+%                  ('auto'), use max(2000, ceil(40/alpha)) with the smallest
+%                  alpha. This gives 2000 for 0.05 or no threshold and
+%                  4000 for 0.01. A user-specified count is used as is.
+%                  With 'bonferoni' or 'holms' and N tests, a count below
+%                  2*N/alpha triggers a warning. This
+%                  keyword available only from the command line {default: []}
 %  'alpha'       - [NaN|p-value] threshold for computing p-value. In this
 %                  function, it is only used to compute naccu above. NaN
 %                  means that no threshold has been set.
@@ -122,10 +124,10 @@ end
 
 if ~isfield(opt, 'paired'), opt.paired = { 'off' 'off' }; end
 if isfield(opt, 'cluster'), error('Unknown parameter ''cluster'''); end
-if ~isnan(opt.eeglab.alpha(1)) && isempty(opt.eeglab.naccu), opt.eeglab.naccu = 1/opt.eeglab.alpha(end)*2; end
 if any(any(cellfun('size', data, 2)==1)), opt.groupstats = 'off'; opt.condstats = 'off'; end
-if strcmpi(opt.eeglab.mcorrect, 'fdr'), opt.eeglab.naccu = opt.eeglab.naccu*20; end
-if isempty(opt.eeglab.naccu), opt.eeglab.naccu = 2000; end
+if isempty(opt.eeglab.naccu)
+    opt.eeglab.naccu = max(2000, ceil(40/min(opt.eeglab.alpha))); % max ignores NaN (no threshold)
+end
 if ~isreal(data{1})
     fprintf('*** ITC significance - converting complex values to absolute amplitude ***\n');
     for ind = 1:length(data(:))
@@ -172,6 +174,15 @@ if strcmpi(opt.mode, 'eeglab')
     if ~isempty(opt.groupstats) || ~isempty(opt.condstats)
         if ~strcmpi(opt.eeglab.mcorrect, 'none'),
             disp([ 'Applying ' upper(opt.eeglab.mcorrect) ' correction for multiple comparisons' ]);
+            allp = [ pcond pgroup pinter ];
+            if ~isempty(allp) && any(strcmpi(opt.eeglab.mcorrect, { 'bonferoni' 'holms' })) && ~strncmpi(opt.eeglab.method, 'param', 5)
+                ntests = numel(allp{1});
+                alpha = min(opt.eeglab.alpha);
+                if opt.eeglab.naccu < 2*ntests/alpha
+                    warning('std_stat: too few permutations (%d) for reliable %s correction of %d tests at p<%g. The two-sided p-value step is larger than alpha/N. Use at least %d permutations.', ...
+                        opt.eeglab.naccu, opt.eeglab.mcorrect, ntests, alpha, ceil(2*ntests/alpha));
+                end
+            end
             for ind = 1:length(pcond),  pcond{ind}  = mcorrect( pcond{ind} , opt.eeglab.mcorrect ); end
             for ind = 1:length(pgroup), pgroup{ind} = mcorrect( pgroup{ind}, opt.eeglab.mcorrect ); end
             if ~isempty(pinter),
