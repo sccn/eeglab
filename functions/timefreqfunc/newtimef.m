@@ -1707,7 +1707,11 @@ switch lower(g.plotersp)
             else
                 set(gca,'xdir','normal');
             end
-            ylabel(baseunit)
+            baselabel = ylabel(baseunit);
+            if iscell(baseunit)
+                % Keep both lines clear of the ERSP traces in a 560 pixel figure.
+                set(baselabel, 'FontSize', 7)
+            end
             tick = get(h(5),'YTick');
             if (length(tick)>2)
                 set(h(5),'YTick',[tick(1) ; tick(end-1)])
@@ -1950,14 +1954,14 @@ function unit = basespecunit(g)
 if strcmpi(g.trialbase, 'off') || ~isnan(g.powbase(1))
     % Mean baseline power or the spectrum supplied in powbase
     if strcmpi(g.scale, 'log') && strcmpi(g.trialbase, 'off')
-        unit = '10*log10(\muV^{2})';
+        unit = {'10*log10', '(\muV^{2})'};
     else
         unit = '\muV^{2}';
     end
 elseif strcmpi(g.basenorm, 'on')
     unit = 'std.';
 else
-    unit = 'power ratio';
+    unit = {'power', 'ratio'};
 end
 
 % ---------------

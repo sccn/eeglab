@@ -3,15 +3,17 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   dat = double(EEGep.data(1,:,:));
   args = {EEGep.pnts, [EEGep.xmin EEGep.xmax]*1000, EEGep.srate, [3 0.5], ...
     'plotitc', 'off', 'verbose', 'off'};
+  logLabel = {'10*log10', '(\muV^{2})'};
+  ratioLabel = {'power', 'ratio'};
   % Options, spectrum label, powbase(5) from develop, ERSP unit.
   cases = {
-    {},                                      '10*log10(\muV^{2})', 30.4559508633, 'dB'
-    {'baseline', [-500 0]},                  '10*log10(\muV^{2})', 30.1263737687, 'dB'
+    {},                                      logLabel, 30.4559508633, 'dB'
+    {'baseline', [-500 0]},                  logLabel, 30.1263737687, 'dB'
     {'scale', 'abs'},                        '\muV^{2}', 1110.69568928, '% of baseline'
     {'basenorm', 'on'},                      '\muV^{2}', 1110.69568928, 'std.'
-    {'trialbase', 'on'},                     'power ratio', 1, 'dB'
-    {'trialbase', 'full'},                   'power ratio', 1.06363874297, 'dB'
-    {'trialbase', 'full', 'scale', 'abs'},    'power ratio', 1.06363874297, '% of baseline'
+    {'trialbase', 'on'},                     ratioLabel, 1, 'dB'
+    {'trialbase', 'full'},                   ratioLabel, 1.06363874297, 'dB'
+    {'trialbase', 'full', 'scale', 'abs'},    ratioLabel, 1.06363874297, '% of baseline'
     {'trialbase', 'full', 'basenorm', 'on'}, 'std.', 0.00556043687513, 'std.'
     {'baseline', NaN},                       '', 1011.47858365, ''
     {'baseline', NaN, 'scale', 'abs'},       '', 1011.47858365, ''
@@ -19,6 +21,7 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   };
   for k = 1:size(cases, 1)
     extra = cases{k, 1};
+    figure('Units', 'pixels', 'Position', [100 100 560 420]);
     [~, ~, powbase] = newtimef(dat, args{:}, extra{:});
     if k == 1
       % Supply the default log spectrum to the last case as an external baseline.
@@ -33,6 +36,8 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     assert(isscalar(left) && isscalar(bottom) && isscalar(imageAxes));
     curve = get(findobj(left, 'Type', 'line'), 'YData');
     label = left.YLabel.String;
+    left.YLabel.Units = 'normalized';
+    bounds = left.YLabel.Extent;
     bottomLabel = bottom.YLabel.String;
     erspTitle = imageAxes.Title.String;
     close all
@@ -46,6 +51,7 @@ if ~exist('OCTAVE_VERSION', 'builtin')
       assert(strcmp(bottomLabel, cases{k, 4}));
       assert(strcmp(erspTitle, ['ERSP(' cases{k, 4} ')']));
     end
-    assert(strcmp(label, cases{k, 2}), 'Unexpected spectrum label "%s" in case %d', label, k);
+    assert(isequal(label(:), cases{k, 2}(:)), 'Unexpected spectrum label in case %d', k);
+    assert(bounds(1) + bounds(3) <= 1, 'Spectrum label overlaps the bottom panel in case %d', k);
   end
 end
