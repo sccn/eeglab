@@ -2035,9 +2035,9 @@ else
 	set( g.mainwin8, 'String', '- Filter data: "Tools > Filter the data"');
 	set( g.mainwin9, 'String', '- Reject: "Tools > Inspect/reject data by eye"');
 	set( g.mainwin10,'String', '- Run ICA: "Tools > Decompose data by ICA"');
-	set( g.mainwin11,'String', '- ICA reject: "Tools > Remove components from data"');
+	set( g.mainwin11,'String', '- Remove: "Tools > Remove components from data"');
 	set( g.mainwin12,'String', '- Epoch data: "Tools > Extract epochs"');
-	set( g.mainwin13,'String', '- ERP: "Plot > Channel ERPs > In scalp/rect. array"');
+	set( g.mainwin13,'String', '- "Plot > Channel ERPs > In scalp/rect. array"');
 end
 
 % ERPLAB 
