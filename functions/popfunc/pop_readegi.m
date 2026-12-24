@@ -93,9 +93,6 @@ if nargin < 1
         uigeomvert = [1 1 1.5 3];
         result = inputgui('uilist', uilist, 'geometry', uigeometry, 'geomvert', uigeomvert);
 
-        %         promptstr    = { sprintf('Segment/frame number (default: 1:%d)', head.segments) 'Channel location file (in eeglab/sample_locs)' };
-        %         inistr       = { '' fileloc(res{2})};
-        result = inputdlg2(promptstr, 'Import EGI file -- POP_READEGI', 1, inistr, 'pop_readegi');
         if isempty(result)
             return;
         end
