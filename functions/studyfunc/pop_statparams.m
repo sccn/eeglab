@@ -35,8 +35,9 @@
 %                  surrogate statistics. For instance, if p<0.01,
 %                  use naccu>200. For p<0.001, naccu>2000. If a 'threshold'
 %                  (not NaN) is set below and 'naccu' is too low, it will
-%                  be automatically increased. (This keyword is currently
-%                  only modifiable from the command line, not from the gui).
+%                  be automatically increased. In the statistics window,
+%                  this is the 'Randomization (n)' box. 'auto' in that box
+%                  (or [] from the command line) lets EEGLAB choose.
 %  'alpha'       - [NaN|alpha] Significance threshold (0<alpha<<1). Value
 %                  NaN will plot p-values for each time and/or frequency
 %                  on a different axis. If alpha is used, significant time
