@@ -1039,6 +1039,7 @@ else
         end
     end
     
+    fieldtripFolder = '';
     for index = 1:length(dircontent)
 
         % find function
@@ -1061,6 +1062,7 @@ else
                 if ~isempty(findstr(lower(dircontent(index).name), 'bids-matlab-tools'))
                     fprintf(2, 'Warning: The bids-matlab-tools plugin is obsolete, uninstall and install EEG-BIDS instead\n');
                 elseif ~isempty(findstr(lower(dircontent(index).name), 'fieldtrip')) && isempty(findstr(lower(dircontent(index).name), 'rest'))
+                    fieldtripFolder = fullfile(dircontent(index).folder, dircontent(index).name);
                     addpathifnotexist( fullfile(dircontent(index).folder, dircontent(index).name, 'compat') , 'electrodenormalize' );
                     addpathifnotexist( fullfile(dircontent(index).folder, dircontent(index).name, 'forward'), 'ft_sourcedepth.m');
                     addpathifnotexist( fullfile(dircontent(index).folder, dircontent(index).name, 'utilities'), 'ft_datatype.m');
@@ -1200,6 +1202,16 @@ else
                 pluginlist(plugincount).status       = status;
                 plugincount = plugincount+1;
             end
+        end
+    end
+
+    % FieldTrip looks for inverse and external/mne next to ft_defaults.m.
+    % If Fileio shadows it, restore Fieldtrip-lite and its matching reader.
+    if ~isempty(fieldtripFolder)
+        [~, ftdefFolder] = fileparts(fileparts(mywhich('ft_defaults')));
+        if ~isempty(strfind(lower(ftdefFolder), 'fileio'))
+            disp('EEGLAB: Fileio and Fieldtrip-lite both installed, using the file reader of Fieldtrip-lite');
+            addpath(fieldtripFolder, fullfile(fieldtripFolder, 'fileio'));
         end
     end
     global PLUGINLIST;
