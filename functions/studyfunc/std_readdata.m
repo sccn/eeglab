@@ -200,11 +200,13 @@ if strcmpi(opt.datatype, 'spec')
     end
     if corrected, STUDY.cache = []; end
 
-    % remove the spectra cached before issue 1021 was fixed (a saved STUDY
-    % keeps its cache): they are in linear power and hold no 'logtrials'
+    % A saved STUDY may cache linear power without 'logtrials' (issue 1021)
+    % or complex FFT coefficients instead of log power (issue 1138).
     if ~isempty(STUDY.cache)
         legacy = cellfun(@(x)iscell(x) && length(x) > 4 && isfield(x{5}, 'specmode') && ~strcmpi(x{5}.specmode, 'fft') && (~isfield(x{5}, 'logtrials') || strcmpi(x{5}.logtrials, 'notset')), { STUDY.cache.data });
-        STUDY.cache(legacy) = [];
+        legacyFFT = cellfun(@(x)iscell(x) && length(x) > 4 && isfftoutput(x{5}) && ...
+            any(cellfun(@(y)~isreal(y), x{1}(:))), { STUDY.cache.data });
+        STUDY.cache(legacy | legacyFFT) = [];
     end
 end
 
@@ -282,6 +284,11 @@ for iSubj = 1:length(subjectList)
             if strcmpi(opt.datatype, 'erp') && ~isempty(opt.clusters) && strcmpi(opt.componentpol, 'on')
                 polList = reshape(polList,[1 1 length(polList)]); % components are in the 3rd dim
                 dataTmp{iSubj} = cellfun(@(x)bsxfun(@times, x, fastif(isempty(x), [], polList)), dataTmp{iSubj}, 'uniformoutput', false);
+            end
+            % Take power before averaging complex FFT trials, then log below.
+            if strcmpi(opt.datatype, 'spec') && isfftoutput(params)
+                dataTmp{iSubj} = cellfun(@(x)x.*conj(x), dataTmp{iSubj}, 'uniformoutput', false);
+                params.logtrials = 'off';
             end
             if strcmpi(opt.singletrials, 'off')
                 dataTmp{iSubj} = cellfun(@(x)squeeze(mean(x,2)), dataTmp{iSubj}, 'uniformoutput', false); % average
@@ -426,6 +433,10 @@ if nargout > 6
         error('Error generating dataset indices, either remove the setinds output or recompute your measures')
     end
 end
+
+function res = isfftoutput(params)
+    res = isfield(params, 'specmode') && strcmpi(params.specmode, 'fft') && ...
+          isfield(params, 'output') && strcmpi(params.output, 'fft');
 
 % reorganize data
 % ---------------

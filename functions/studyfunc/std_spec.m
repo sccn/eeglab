@@ -39,8 +39,12 @@
 %   'interp'     - [struct] channel location structure containing electrode
 %                  to interpolate ((this entry is ignored when plotting 
 %                  components). Default is no interpolation.
-%   'output'     - ['power'|'fft'] compute power of keep single complex
-%                  'fft' estimate. Default is 'power'.
+%   'output'     - ['power'|'fft'] default is 'power'. With 'specmode' set
+%                  to 'fft', 'fft' saves each trial's complex Fourier
+%                  coefficients and ignores 'logtrials'. STUDY functions
+%                  convert each trial to power and return 10*log10 of the
+%                  mean power across trials, as for 'output' set to 'power'
+%                  with 'logtrials' off. Use STD_READFILE for complex values.
 %   'fileout'    - [string] name of the file to save on disk. The default
 %                  is the same name (with a different extension) as the 
 %                  dataset given as input.
@@ -66,8 +70,7 @@
 %                  period.
 %   'logtrials'  - ['on'|'off'] compute single-trial log transform before
 %                  averaging them. Default is 'off' for 'psd' specmode and
-%                  'on' for 'fft' specmode. Ignored when output is set to
-%                  other options.
+%                  'on' for 'fft' specmode. Ignored for 'output' set to 'fft'.
 %   'continuous' - ['on'|'off'] force epoch data to be treated as
 %                  continuous so small data epochs can be extracted for the
 %                  'fft' specmode option. Default is 'off'.
