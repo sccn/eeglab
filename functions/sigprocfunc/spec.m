@@ -23,9 +23,8 @@
 % Known problems: 
 %  1) normalization formula was determined manually by comparing
 %     with the output of the psd function on about 100 examples.
-%  2) In case only one time window is necessary, the overlapping factor 
-%     will be increased so that at least 2 windows are presents (the 
-%     timef function cannot use a single time window).
+%  2) When the window spans the data and has at least 4 samples, the
+%     window and overlap are halved so timef has at least 2 window positions.
 %  3) FOR FILTERED DATA, THE POWER OVER THE FILTERED REGION IS WRONG
 %     (TOO HIGH)
 %  4) the result of this function differs (in scale) from the pwelch 
@@ -91,6 +90,10 @@ if log2(win) ~= round(log2(win))
 end
 if nargin < 5
     overlap = 0;
+end
+if win >= length(X) && win >= 4
+    win = win/2; % timef needs at least 2 window positions (winsize < frames)
+    overlap = floor(overlap/2); % keep the same overlap fraction
 end
 
 % compute corresponding parameters for timef
