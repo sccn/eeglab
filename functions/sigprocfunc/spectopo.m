@@ -31,8 +31,11 @@
 %   'nfft'     = [integer] Data points to zero-pad data windows to (overwrites 'freqfac')
 %   'winsize'  = [integer] window size in data points {default: Sampling Rate}
 %   'overlap'  = [integer] window overlap in data points {default: 0}
-%   'percent'  = [float 0 to 100] percent of the data to sample for computing the 
-%                spectra. Values < 100 speed up the computation. {default: 100}
+%   'percent'  = [float 0 to 100] percent of the data used to compute the spectra.
+%                For one epoch (continuous data or an ERP), the percentage is
+%                taken from the start of the time range. For multiple epochs,
+%                epochs are selected at random, so results may vary between calls.
+%                Values < 100 speed up the computation. {default: 100}
 %   'freqrange' = [min max] frequency range to plot. Changes x-axis limits {default: 
 %                1 Hz for the min and Nyquist (srate/2) for the max. If specified 
 %                power distribution maps are plotted, the highest mapped frequency 
