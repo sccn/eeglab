@@ -68,6 +68,6 @@ else
     elseif strcmpi(tmpparams.basenorm, 'on')
         unitPower = 'std.';
     else
-        unitPower = '% of baseline';
+        unitPower = 'ratio to baseline';
     end
 end
