@@ -27,7 +27,7 @@
 %
 % Author: Arnaud Delorme, SCCN, INC, UCSD, 2008-
 %
-% Note: FILEIO toolbox must be installed. 
+% Note: FILE-IO or Fieldtrip-lite must be installed.
 
 % Copyright (C) 2008 Arnaud Delorme, SCCN, INC, UCSD, arno@salk.edu
 %
@@ -60,6 +60,9 @@ function [EEG, command] = pop_fileio(filename, varargin)
 EEG = [];
 command = '';
 
+if ~exist('ft_read_data', 'file') && exist('ft_defaults', 'file')
+    ft_defaults; % Fieldtrip-lite has the same reader in its subfolder fileio
+end
 if exist('plugin_askinstall')
     if ~plugin_askinstall('Fileio', 'ft_read_data'), return; end
 end
