@@ -14,6 +14,10 @@ assert(stat_surrogate_pvals([Inf 0 0 0], Inf, 'one') == 2/5);
 assert(isnan(stat_surrogate_pvals([1 2 3 4], NaN, 'both')));
 
 % Five pairs have 32 sign flips, so an exact two-sided p is at least 2/32
+if ~exist('OCTAVE_VERSION', 'builtin')
+  savedRng = rng;
+  restoreRng = onCleanup(@() rng(savedRng));
+end
 rand('seed', 1); randn('seed', 1);
 a = randn(200, 5) + 2;
 b = randn(200, 5);
@@ -29,3 +33,6 @@ mask = std_stat({a; b}, opts{:}, 'mcorrect', 'bonferoni');
 assert(~any(mask{1}(:)));
 mask = std_stat({a; b}, opts{:}, 'mcorrect', 'none');
 assert(~mask{1}(1) && all(mask{1}(2:end)));
+if ~exist('OCTAVE_VERSION', 'builtin')
+  clear restoreRng savedRng;
+end
