@@ -14,10 +14,6 @@
 %
 % Graphic interface buttons:
 %  "STUDY set name"      - [edit box] name for the STUDY structure {default: ''}   
-%  "STUDY set task name" - [edit box] name for the task performed by the subject {default: ''}   
-%  "STUDY set notes"     - [edit box] notes about the experiment, the datasets, the STUDY, 
-%                          or anything else to store with the rest of the STUDY information 
-%                          {default: ''}   
 %  "dataset filename/browse" - Load dataset from specified filename. It may be 
 %                          an EEGLAB dataset or any file supported by File-IO (if 
 %                          it is installed from the plugin manager).
@@ -103,6 +99,7 @@ if nargin == 0
 	
 	guispec = { ...
         {'style' 'text' 'string' 'Select datasets' 'FontWeight' 'Bold' 'HorizontalAlignment' 'center'} ...
+        {} {'style' 'text' 'string' 'STUDY set name:'} {'style' 'edit' 'string' '' 'tag' 'study_name'} ...
         {},{}, ...
         {'style' 'text' 'string' 'Raw dataset filename' 'userdata' 'addt'} {'style' 'text' 'string' 'browse' 'userdata' 'addt'} ...
         {'style' 'text' 'string' 'subject'    'userdata' 'addt'} ...
@@ -112,9 +109,9 @@ if nargin == 0
         {'style' 'text' 'string' 'group'      'userdata' 'addt'} ...
         {'style' 'text' 'string' 'task'       'userdata' 'addt'} ...
         {} };
-    geomUnit  = [0.2 1 3.5];
+    geomUnit  = [0.2 1.05 3.25];
     geomUnit2 = [0.2 1.05 0.35 0.4 0.35 0.25 0.6 0.4 0.6 0.3];
-	guigeom = { 1 1 geomUnit2 };
+	guigeom = { 1 geomUnit 1 geomUnit2 };
 	
     % create edit boxes
     % -----------------
@@ -186,6 +183,7 @@ if nargin == 0
     % --------------------------------
     allcom = simplifycom(userdat2{4});
     options = {};
+    if ~isempty(outstruct.study_name), options = { options{:} 'name' outstruct.study_name }; end
     if ~isempty(allcom),                 options = { options{:} 'commands'    allcom    }; end
     options = { options{:} 'updatedat' 'on' };
     
