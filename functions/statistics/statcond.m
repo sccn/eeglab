@@ -353,8 +353,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                     if strcmpi(g.arraycomp, 'on')
                         try
                             myfprintf(verb,'...');
-                            res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                            surrogval = ttest_cell_select( res, g.paired, g.variance);
+                            surrogval = surrogate_stats(@(x) ttest_cell_select(x, g.paired, g.variance), data, g);
                         catch
                            lasterr
                            myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computation');
@@ -385,8 +384,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                     if strcmpi(g.arraycomp, 'on')
                         try
                             myfprintf(verb,'...');                        
-                            res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                            surrogval = anova1_cell_select( res, g.paired );
+                            surrogval = surrogate_stats(@(x) anova1_cell_select(x, g.paired), data, g);
                         catch,
                             myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computing');
                             g.arraycomp = 'off';
@@ -422,8 +420,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                 if strcmpi(g.arraycomp, 'on')
                     try
                         myfprintf(verb,'...');
-                        res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                        [ surrogval{1}, surrogval{2}, surrogval{3} ] = anova2_cell_select( res, g.paired );
+                        [ surrogval{1}, surrogval{2}, surrogval{3} ] = surrogate_stats(@(x) anova2_cell_select(x, g.paired), data, g);
                     catch
                         myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computing');
                         g.arraycomp = 'off';
@@ -560,6 +557,32 @@ function [t, df] = ttest_cell_select( res, paired, homogenous)
         [t, df] = ttest_cell( res{1}, res{2});
     else
         [t, df] = ttest2_cell( res{1}, res{2}, homogenous);
+    end
+
+% compute surrogate statistics, in blocks of draws when the data are large
+% ------------------------------------------------------------------------
+function varargout = surrogate_stats(statfun, data, g)
+    maxBlockBytes = 8*1024^2; % shuffled data per block (as double), small enough for the processor cache
+    npts    = size(data{1},1);  % data is [points x cases] here
+    ncases  = sum(cellfun('size', data(:), 2));
+    nblocks = min(g.naccu, ceil(npts*ncases*g.naccu*8/maxBlockBytes));
+    opt     = { 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu };
+    if nblocks <= 1
+        [varargout{1:nargout}] = statfun(surrogdistrib(data, opt{:}));
+        return;
+    end
+
+    % draw all indices at once so that the random stream does not depend on the blocks
+    [indices, precomp] = surrogdistrib(data, opt{:}, 'output', 'indices');
+    edges = round(linspace(0, g.naccu, nblocks+1));
+    tmp   = cell(1, nargout);
+    for iBlock = 1:nblocks
+        draws = edges(iBlock)+1:edges(iBlock+1);
+        [tmp{:}] = statfun(surrogdistrib({}, 'precomp', precomp, 'indices', indices(draws,:)));
+        for iOut = 1:nargout
+            if iBlock == 1, varargout{iOut} = zeros(npts, g.naccu, class(tmp{iOut})); end
+            varargout{iOut}(:,draws) = tmp{iOut};
+        end
     end
 
 % function to compute the number of dimensions
