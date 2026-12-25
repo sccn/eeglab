@@ -311,7 +311,7 @@ for g = 1:ng
                 metaplottopo(permute(pcondplot{g}, [3 1 2]), 'chanlocs', opt.chanlocs, 'plotfunc', 'tftopo', 'squeeze', 'on', ...
                     'plotargs', { timevals, freqs, tmpOptions{:} }, 'title', opt.titles{nc+1,g});
             else
-                tftopo( pcondplot{g}, timevals, freqs, 'title', opt.titles{nc+1,g}, options{:});
+                tftopo( pcondplot{g}, timevals, freqs, 'title', opt.titles{nc+1,g}, tmpOptions{:});
             end
         end
     end
