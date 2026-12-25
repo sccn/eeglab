@@ -1438,8 +1438,9 @@ end
 
 % convert to log if necessary
 % ---------------------------
+mbaseindb = false; % true when mbase is converted to dB below
 if strcmpi(g.scale, 'log')
-    if ~isnan( g.baseline(1) ) && ~isnan( mbase(1) ) && ~strcmpi(g.trialbase, 'on'), mbase = log10(mbase)*10; end
+    if ~isnan( g.baseline(1) ) && ~isnan( mbase(1) ) && ~strcmpi(g.trialbase, 'on'), mbase = log10(mbase)*10; mbaseindb = true; end
     P = 10 * log10(P);
     if ~isempty(Pboot)
         Pboot = 10 * log10(Pboot);
@@ -1487,7 +1488,7 @@ end
 % --------------
 if strcmpi(g.outputformat, 'old')
     R = abs(R); % convert coherence vector to magnitude
-    if strcmpi(g.scale, 'log'), mbase = 10.^(mbase/10); end
+    if mbaseindb, mbase = 10.^(mbase/10); end
 end
 if strcmpi(g.verbose, 'on')
     disp('Note: Add output variables to command line call in history to');
