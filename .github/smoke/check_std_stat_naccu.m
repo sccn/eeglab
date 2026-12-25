@@ -25,17 +25,17 @@ for k = 1:size(cases, 1)
   assert(actual == cases{k, 2}, 'Case %d expected %d permutations, got %d', k, cases{k, 2}, actual);
 end
 
-% For five tests at alpha 0.05 the first count with 2*N/n < alpha is 201.
+% For five tests at alpha 0.05 the first count with 2*N/(n+1) < alpha is 200.
 % Method, correction, naccu, alpha, expect warning
 cases = {
   'perm'         'bonferoni'  100  0.05  true
   'perm'         'holms'      100  0.05  true
   'permutation'  'bonferoni'  100  0.05  true
   'bootstrap'    'holms'      100  0.05  true
-  'perm'         'bonferoni'  200  0.05  true
-  'perm'         'bonferoni'  201  0.05  false
-  'perm'         'holms'      200  0.05  true
-  'perm'         'holms'      201  0.05  false
+  'perm'         'bonferoni'  199  0.05  true
+  'perm'         'bonferoni'  200  0.05  false
+  'perm'         'holms'      199  0.05  true
+  'perm'         'holms'      200  0.05  false
   'perm'         'bonferoni'  400  0.05  false
   'perm'         'bonferoni'   []  0.05  false
   'perm'         'fdr'        100  0.05  false
@@ -51,6 +51,16 @@ for k = 1:size(cases, 1)
   warned = ~isempty(strfind(msg, 'too few permutations'));
   assert(warned == cases{k, 5}, 'Unexpected warning status in case %d', k);
   if warned
-    assert(~isempty(strfind(msg, 'at least 201 permutations')), 'Wrong minimum in case %d', k);
+    assert(~isempty(strfind(msg, 'at least 200 permutations')), 'Wrong minimum in case %d', k);
+  end
+end
+
+% With a very large effect no test passes at 199 and all pass at 200.
+a = squeeze(EEGep.data(1:5, 1, 1:20));
+b = squeeze(EEGep.data(1:5, 1, 21:40)) + 1000;
+for method = {'bonferoni', 'holms'}
+  for n = [199 200]
+    mask = std_stat({a; b}, 'condstats', 'on', 'method', 'perm', 'mcorrect', method{1}, 'naccu', n, 'alpha', 0.05);
+    assert(all((mask{1}(:) > 0) == (n == 200)), 'Wrong %s mask at %d permutations', method{1}, n);
   end
 end

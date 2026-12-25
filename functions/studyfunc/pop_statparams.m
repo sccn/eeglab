@@ -36,10 +36,11 @@
 %                  max(2000, ceil(40/alpha)) with the smallest alpha.
 %                  This gives 2000 for 0.05 or NaN and 4000 for 0.01.
 %                  A user-specified count is used as is. With 'bonferoni'
-%                  or 'holms' and N tests, a count below floor(2*N/alpha) + 1
-%                  triggers a warning. In the statistics window, this is
-%                  the 'Randomization (n)' box. 'auto' in that box (or []
-%                  from the command line) lets EEGLAB choose.
+%                  or 'holms' and N tests, a count below floor(2*N/alpha)
+%                  triggers a warning, since no two-sided test can then
+%                  pass. In the statistics window, this is the
+%                  'Randomization (n)' box. 'auto' in that box (or [] from
+%                  the command line) lets EEGLAB choose.
 %  'alpha'       - [NaN|alpha] Significance threshold (0<alpha<<1). Value
 %                  NaN will plot p-values for each time and/or frequency
 %                  on a different axis. If alpha is used, significant time
