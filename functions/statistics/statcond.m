@@ -66,10 +66,15 @@
 %                intervals.
 %   'cluster'  = ['on'|'off'] cluster correction for multiple comparison.
 %                Only functional when alpha is set (if alpha is NaN, it
-%                sets it to 0.05) and for 1-way Anova or t-test. Note that
-%                this type of cluster correction only work for matrices,
-%                not for channels. When correcting in channel space, use
-%                the statcondfieldtrip function instead.
+%                sets it to 0.05) and for 1-way Anova or t-test. Returned
+%                pvals hold the cluster p value, (1 + number of surrogates
+%                whose longest cluster is at least as long) / (1 + naccu),
+%                and 1 outside clusters. Because mask uses a strict <,
+%                naccu must be at least 1/alpha for anything to be
+%                significant. Note that this type of cluster correction
+%                only work for matrices, not for channels. When correcting
+%                in channel space, use the statcondfieldtrip function
+%                instead.
 %
 % Legacy parameters:
 %   'threshold' - now 'alpha'
@@ -461,40 +466,31 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                 end
                 if size(surrogval,3) > 1 || size(surrogval,4) > 1 || isnan(g.alpha)
                     error('Cluster method not implemented for alpha NaN or for more than 2 dims');
-                else                    
-                    tmpPvals = 2*tcdf(-abs(surrogval), size(surrogval,1)) < g.alpha;
+                else
+                    % cluster-forming cutoff: same fixed value for observed and surrogate data
+                    nCond  = size(data,2);
+                    nCases = cellfun('size', data, 2); % data is [points x cases] here
+                    df1    = nCond-1;
+                    if strcmpi(g.paired, 'on'), df2 = df1*(nCases(1)-1);
+                    else                        df2 = sum(nCases)-nCond;
+                    end
+                    x      = betaincinv(g.alpha, df2/2, df1/2);
+                    cutoff = df2*(1-x)/(df1*x); % critical F value
+                    if nCond == 2 && strcmpi(g.forceanova, 'off'), cutoff = sqrt(cutoff); end % critical abs(t)
+
+                    % null distribution of the longest cluster
                     largestCluster = zeros(1, size(surrogval,2));
-                    signifPos = zeros(1, size(surrogval,1));
                     for iSurog = 1:size(surrogval,2)
-                        signifPos = tmpPvals(:,iSurog);
-                        while any(signifPos)
-                            tmpInd = find(signifPos);
-                            currentInd = tmpInd(1);
-                            currentCount = 0;
-                            while currentInd+currentCount <= length(signifPos) && signifPos(currentInd+currentCount) == 1
-                                signifPos(currentInd+currentCount) = 0;
-                                currentCount = currentCount+1;
-                            end
-                            if currentCount > largestCluster(iSurog), largestCluster(iSurog) = currentCount; end
-                        end
+                        [~, lens] = find_runs(abs(surrogval(:,iSurog)) > cutoff);
+                        largestCluster(iSurog) = max([0; lens]);
                     end
-                    largestCluster = sort(largestCluster);
-                    thresholdVal = largestCluster(round(length(largestCluster)*(1-g.alpha)));
-                    
-                    % assign p-val status
-                    signifPos = 2*tcdf(-abs(ori_vals), length(ori_vals)) < g.alpha;
-                    pvals     = ones(size(signifPos));
-                    while any(signifPos)
-                        tmpInd = find(signifPos);
-                        currentInd = tmpInd(1);
-                        currentCount = 0;
-                        while currentInd+currentCount <= length(signifPos) && signifPos(currentInd+currentCount) == 1
-                            signifPos(currentInd+currentCount) = 0;
-                            currentCount = currentCount+1;
-                        end
-                        if currentCount >= thresholdVal, pvals(currentInd:currentInd+currentCount-1) = 0; end
+
+                    % p-value of each observed cluster, counting the observed data
+                    [starts, lens] = find_runs(abs(ori_vals) > cutoff);
+                    pvals = ones(size(ori_vals));
+                    for iClust = 1:length(starts)
+                        pvals(starts(iClust)+(0:lens(iClust)-1)) = (1+sum(largestCluster >= lens(iClust)))/(1+length(largestCluster));
                     end
-                    
                 end
             else
                 pvals = stat_surrogate_pvals(surrogval, ori_vals, tail);
@@ -578,6 +574,13 @@ function val = myndims(a)
             val = 2;
         end
     end
+
+% find runs of consecutive true values
+% ------------------------------------
+function [starts, lens] = find_runs(mask)
+    edges  = diff([0; double(mask(:)); 0]);
+    starts = find(edges == 1);
+    lens   = find(edges == -1) - starts;
 
 % function for verbose messages
 % -----------------------------

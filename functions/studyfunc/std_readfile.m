@@ -231,6 +231,7 @@ if v6Flag
     if length(opt.channels) > 2 && isfield(fileData, 'chanall')
         chanlocsforinterp = fileData.chanlocsforinterp;
         tmpX = eval( fileData.chanall );
+        checktrialinfo(size(tmpX, 3), fileData.trialinfo);
         for iChan = 1:size(tmpX,1)
             fileData.(sprintf('chan%d', iChan)) = squeeze(tmpX(iChan,:,:));
         end
@@ -406,13 +407,14 @@ for index = 1:length(chan)
             try, stampKey = fileData.datastamp; catch, end
         end
         cacheKey = [ fileData.(fieldToRead) 10 stampKey ];
-        if isequal(hashcode, cacheKey)
+        if isequal(hashcode, cacheKey) && size(tmpcache, 2) == length(fileData.trialinfo)
             tmpFieldData = tmpcache;
         else
             tmpFieldData = eval( fileData.(fieldToRead) );
             tmpcache = tmpFieldData;
             hashcode = cacheKey;
         end
+        checktrialinfo(size(tmpFieldData, 2), fileData.trialinfo);
         tmpFieldData = tmpFieldData(indBegin1:indEnd1,trials);
         if ~isempty(subTrials)
             tmpFieldData = tmpFieldData(:, subTrials); 
@@ -427,6 +429,7 @@ for index = 1:length(chan)
             tmpFieldData = fileData.(fieldToRead)(indBegin1:indEnd1,trials);
             if ~isempty(subTrials), tmpFieldData = tmpFieldData(:, subTrials); end
         else
+            checktrialinfo(size(fileData.(fieldToRead), 3), fileData.trialinfo);
             tmpFieldData = fileData.(fieldToRead)(indBegin2:indEnd2,indBegin1:indEnd1,trials); % frequencies first here
             if ~isempty(subTrials), tmpFieldData = tmpFieldData(:, :, subTrials); end
         end
@@ -446,10 +449,15 @@ for index = 1:length(chan)
     if index == 1 && length(chan) == 1
         fieldData = tmpFieldData;
     else
+        % a time-frequency array keeps its trial dimension even with one trial
+        flag3D = ~ischar(fileData.(fieldToRead)) && ndims(fileData.(fieldToRead)) == 3;
         if index == 1
-            fieldData = zeros([ size(tmpFieldData) length(chan) ]);
+            if flag3D
+                 fieldData = zeros([ size(tmpFieldData,1) size(tmpFieldData,2) size(tmpFieldData,3) length(chan) ]);
+            else fieldData = zeros([ size(tmpFieldData) length(chan) ]);
+            end
         end
-        if ndims(tmpFieldData) == 2
+        if ~flag3D
             fieldData(:,:,index) = tmpFieldData;
         else
             fieldData(:,:,:,index) = tmpFieldData;
@@ -504,5 +512,13 @@ for k = 1:numel(relPaths)
             fileData.(fn) = strrep(fileData.(fn), oldLit, newLit);
         end
     end
+end
+
+function checktrialinfo(nTrials, trialinfo)
+
+if length(trialinfo) ~= nTrials
+    error(['STUDY measure file has %d trial labels for %d trials. ' ...
+        'Recompute the measure with "Overwrite files on disk" checked or ''recompute'',''on''.'], ...
+        length(trialinfo), nTrials);
 end
 
