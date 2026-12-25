@@ -467,7 +467,7 @@ elseif strcmpi(g.specmode, 'pmtm')
     for cind = 1:size(X,1)
         fprintf('.');
         for tind = 1:size(X,3)
-            [tmpdat f] = pmtm(X(cind,:,tind), g.nw, g.nfft, EEG.srate);
+            [tmpdat f] = pmtm(X(cind,:,tind), g.nw, g.nfft, EEG(1).srate);
             if cind == 1 && tind == 1
                 X2 = zeros(size(X,1), length(tmpdat), size(X,3));
             end
@@ -486,7 +486,7 @@ elseif strcmpi(g.specmode, 'pburg')
     for cind = 1:size(X,1)
         fprintf('.');
         for tind = 1:size(X,3)
-            [tmpdat f] = pburg(X(cind,:,tind), g.burgorder, g.nfft, EEG.srate);
+            [tmpdat f] = pburg(X(cind,:,tind), g.burgorder, g.nfft, EEG(1).srate);
             if cind == 1 && tind == 1
                 X2 = zeros(size(X,1), length(tmpdat), size(X,3));
             end
