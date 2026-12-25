@@ -211,8 +211,22 @@ if strcmpi(dataType, 'chan') && (strcmpi(opt.measure, 'timef') || strcmpi(opt.me
     if isfield(fileData, 'labels')
         fileVars = whos('-file', [ fileBaseName fileExt ]);
         expectedVars = arrayfun(@(k) sprintf('chan%d', k), 1:length(fileData.labels), 'UniformOutput', false);
-        if ~all(ismember(expectedVars, { fileVars.name }))
-            error('std_readfile: file %s was saved for some channels by an older version and must be computed again using std_precomp with ''recompute'', ''on''.', [ fileBaseName fileExt ]);
+        labelsOk = all(ismember(expectedVars, { fileVars.name }));
+        if labelsOk && ismember('chanall', { fileVars.name })
+            % older ERP image files (no channels in chanall) hold the first channels of the
+            % montage, but have their labels in the order asked
+            oldFile = load('-mat', [ fileBaseName fileExt ], 'chanall', 'chanlocsforinterp', 'datafiles');
+            if isempty(strfind(oldFile.chanall, '''channel'''))
+                montage = oldFile.chanlocsforinterp;
+                if isempty(montage)
+                    tmpEEG  = pop_loadset('filename', oldFile.datafiles{1}, 'loadmode', 'info');
+                    montage = tmpEEG.chanlocs;
+                end
+                labelsOk = isequal(lower(fileData.labels(:)'), lower({ montage(1:length(fileData.labels)).labels }));
+            end
+        end
+        if ~labelsOk
+            error('std_readfile: the channels of file %s, saved by an older version, do not match their labels. Compute them again using std_precomp with ''recompute'', ''on''.', [ fileBaseName fileExt ]);
         end
     end
 end

@@ -238,7 +238,7 @@ else
         allerpimage = setfield(allerpimage, [ prefix int2str(num) ], com);
     end
     if ~isempty(opt.channels)
-        com = sprintf('squeeze(eeg_getdatact(%s, ''interp'', chanlocsforinterp));', vararg2str( { filenames 'channel', opt.indices, 'rmcomps', opt.rmcomps, 'trialindices', opt.trialindices } ));
+        com = sprintf('eeg_getdatact(%s, ''interp'', chanlocsforinterp);', vararg2str( { filenames 'channel', opt.indices, 'rmcomps', opt.rmcomps, 'trialindices', opt.trialindices } ));
         allerpimage = setfield(allerpimage, [ prefix 'all' ], com);
     end
     allerpimage = setfield(allerpimage, 'chanlocsforinterp', opt.interp);

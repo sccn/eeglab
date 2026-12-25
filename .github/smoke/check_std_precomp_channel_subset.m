@@ -378,6 +378,38 @@ catch ME
 end
 assert(failedOldErsp, 'Expected error for old dattimef file');
 
+% Error 4: develop named the ERP image fields after the first channels of the dataset (or of the
+% interpolation montage) but saved the labels in the order asked. Its command chanall had no channels.
+for interpOpt = {'off', 'on'}
+  delete(fullfile(constDir, '*.dat*'));
+  STUDYc.cache = [];
+  [STUDYc, ALLEEGc] = std_precomp(STUDYc, ALLEEGc, 'channels', ...
+    'interp', interpOpt{1}, 'recompute', 'on', 'erpim', 'on', 'erpimparams', erpimParams);
+  oldName = fullfile(constDir, 'S01.daterpim');
+  sOld = rmfield(load('-mat', oldName), {'chan3', 'chan4', 'chan5', 'chan6'});
+  sOld.chanall = regexprep(sOld.chanall, '''channel'',\s*\[[^\]]*\]\s*,', '');
+  assert(isempty(strfind(sOld.chanall, '''channel''')));
+  firstTwo = sOld.labels(1:2);
+  for order = {[1 2], [2 1]}
+    sOld.labels = firstTwo(order{1});
+    save('-v6', oldName, '-struct', 'sOld');
+    for c = 1:2
+      failedOrder = false;
+      try
+        dOld = std_readfile(oldName, 'channels', firstTwo(c));
+      catch ME
+        failedOrder = ~isempty(strfind(ME.message, 'recompute'));
+      end
+      if order{1}(1) == 1
+        expVal = levels{1}(strcmp(chanNames, firstTwo{c}));
+        assert(~failedOrder && max(abs(double(dOld{1}(:)) - expVal)) < 1e-4, 'Old file in order must be read');
+      else
+        assert(failedOrder, 'Expected error for an old file with labels in another order');
+      end
+    end
+  end
+end
+
 % STUDY where Subject 2 lacks Pz: error when asking only {'Pz'} with interp off,
 % and reading {'Pz'} alone returns Subject 1 when {'Cz', 'Pz'} or all channels were computed.
 noPzDir = fullfile(folder, 'nopz');
@@ -417,6 +449,25 @@ for subSet = {'channels', {'Cz', 'Pz'}}
 
   [~, dErsp1] = std_readdata(STUDYn, ALLEEGn, 'datatype', 'ersp', 'channels', {'Pz'});
   assert(size(dErsp1{1}, 3) == 1);
+end
+
+% Subject 2 has only one of the channels computed, and none of the three channels read together.
+noneDir = fullfile(folder, 'none');
+mkdir(noneDir);
+E1o = pop_saveset(ALLEEGc(1), 'filename', 'S01.set', 'filepath', noneDir);
+E2o = pop_select(ALLEEGc(2), 'channel', {'Fz', 'C3', 'C4'});
+E2o = pop_saveset(E2o, 'filename', 'S02.set', 'filepath', noneDir);
+ALLEEGo = [E1o E2o];
+[STUDYo, ALLEEGo] = std_editset([], ALLEEGo, 'name', 'none', 'updatedat', 'off', ...
+  'commands', {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S02'}});
+STUDYo.filepath = noneDir;
+[STUDYo, ALLEEGo] = std_precomp(STUDYo, ALLEEGo, {'Fz', 'Cz', 'Pz', 'Oz'}, ...
+  'interp', 'off', 'recompute', 'on', 'erpim', 'on', 'erpimparams', erpimParams);
+STUDYo = pop_erpimparams(STUDYo, 'default');
+[~, dNone] = std_readdata(STUDYo, ALLEEGo, 'datatype', 'erpim', 'channels', {'Cz', 'Pz', 'Oz'});
+for c = 1:3
+  got = double(dNone{1}(:, :, c, :));
+  assert(max(abs(got(:) - levels{1}(c + 1))) < 1e-4, 'Subject 1 alone expected for Cz, Pz and Oz');
 end
 
 % Unlocated channel EXG1 absent from Subject 2 with interp on:
