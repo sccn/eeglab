@@ -295,10 +295,16 @@ else
     end
     
     if ~isempty(opt.interp)
+        origLabels = { EEG.chanlocs.labels };
         EEG.data   = data;
         EEG.event  = [];
         EEG.epoch  = [];
         EEG = eeg_interp(EEG, opt.interp, 'spherical');
+        if size(EEG.data, 1) < length(EEG.chanlocs)
+            tmpdata = zeros(length(EEG.chanlocs), size(EEG.data, 2), size(EEG.data, 3), class(EEG.data));
+            tmpdata(ismember({ EEG.chanlocs.labels }, origLabels), :, :) = EEG.data;
+            EEG.data = tmpdata;
+        end
         [~, loc] = ismember(lower({ opt.interp.labels }), lower({ EEG.chanlocs.labels }));
         data = EEG.data(loc, :, :);
         EEG.nbchan = size(data, 1);

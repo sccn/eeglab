@@ -38,6 +38,25 @@ gotInterp = eeg_getdatact(E2, 'channel', [2 3], 'rmcomps', 1, 'interp', allocs);
 expectedInterp = clean2(locAllocs([2 3]));
 assert(max(abs(double(gotInterp(:, 1, 1)) - expectedInterp)) < 1e-4);
 
+% Unlocated channel absent from Subject 2 (placed second or last in merged montage).
+exgLoc = allocs(1);
+fn = fieldnames(exgLoc);
+for iFn = 1:length(fn), exgLoc.(fn{iFn}) = []; end
+exgLoc.labels = 'EXG1';
+for exgPos = [2 7]
+  if exgPos == 2
+    allocsExg = [allocs(1) exgLoc allocs(2:end)];
+  else
+    allocsExg = [allocs exgLoc];
+  end
+  gotExgAll = eeg_getdatact(E2, 'rmcomps', 1, 'interp', allocsExg);
+  assert(size(gotExgAll, 1) == 7 && all(gotExgAll(exgPos, :) == 0));
+  [~, locExg] = ismember(lower(chanNames), lower({allocsExg.labels}));
+  assert(max(abs(double(gotExgAll(locExg, 1, 1)) - clean2)) < 1e-4);
+  gotExgSub = eeg_getdatact(E2, 'channel', locExg([2 3]), 'rmcomps', 1, 'interp', allocsExg);
+  assert(max(abs(double(gotExgSub(:, 1, 1)) - clean2([2 3]))) < 1e-4);
+end
+
 gotSub = eeg_getdatact(E2, 'channel', [2 3], 'rmcomps', 1);
 expectedSub = clean2(perm([2 3]));
 assert(max(abs(double(gotSub(:, 1, 1)) - expectedSub)) < 1e-4);
@@ -395,4 +414,92 @@ for subSet = {'channels', {'Cz', 'Pz'}}
 
   [~, dErsp1] = std_readdata(STUDYn, ALLEEGn, 'datatype', 'ersp', 'channels', {'Pz'});
   assert(size(dErsp1{1}, 3) == 1);
+end
+
+% Unlocated channel EXG1 absent from Subject 2 with interp on:
+% 2 places of EXG1 (second and last) x 2 channel sets (all and {'Cz', 'Pz'}) x 4 measures = 16 cases.
+exgBase = pop_select(EEGep, 'trial', 1:20);
+exgBase.chanlocs = exgBase.chanlocs(srcInds);
+exgBase.data = repmat(single(10:10:60)', [1 exgBase.pnts exgBase.trials]);
+exgBase.nbchan = 6;
+exgBase.icasphere = [];
+exgBase.icaweights = [];
+exgBase.icawinv = [];
+exgBase.icachansind = [];
+exgBase.icaact = [];
+exgBase = eeg_checkset(exgBase);
+
+for exgPos = [2 7]
+  exgDir = fullfile(folder, sprintf('exg_%d', exgPos));
+  mkdir(exgDir);
+  E1x = exgBase;
+  exgCh = E1x.chanlocs(1);
+  fn = fieldnames(exgCh);
+  for iFn = 1:length(fn), exgCh.(fn{iFn}) = []; end
+  exgCh.labels = 'EXG1';
+  exgRow = repmat(single(70), [1 E1x.pnts E1x.trials]);
+  if exgPos == 2
+    E1x.chanlocs = [E1x.chanlocs(1) exgCh E1x.chanlocs(2:end)];
+    E1x.data = cat(1, E1x.data(1, :, :), exgRow, E1x.data(2:end, :, :));
+  else
+    E1x.chanlocs = [E1x.chanlocs exgCh];
+    E1x.data = cat(1, E1x.data, exgRow);
+  end
+  E1x.nbchan = 7;
+  E1x = eeg_checkset(E1x);
+  E1x = pop_saveset(E1x, 'filename', 'S01.set', 'filepath', exgDir);
+
+  E2x = exgBase;
+  E2x.chanlocs = E2x.chanlocs(perm);
+  E2x.data = E2x.data(perm, :, :);
+  E2x = eeg_checkset(E2x);
+  E2x = pop_saveset(E2x, 'filename', 'S02.set', 'filepath', exgDir);
+
+  ALLEEGx = [E1x E2x];
+  [STUDYx, ALLEEGx] = std_editset([], ALLEEGx, 'name', 'exg_study', 'updatedat', 'off', ...
+    'commands', {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S02'}});
+  STUDYx.filepath = exgDir;
+
+  refExg = struct();
+  for subSet = {'channels', {'Cz', 'Pz'}}
+    delete(fullfile(exgDir, '*.dat*'));
+    STUDYx.cache = [];
+    [STUDYx, ALLEEGx] = std_precomp(STUDYx, ALLEEGx, subSet{1}, ...
+      'interp', 'on', 'recompute', 'on', ...
+      'erp', 'on', 'spec', 'on', 'specparams', {'specmode', 'fft'}, ...
+      'erpim', 'on', 'erpimparams', erpimParams, ...
+      'ersp', 'on', 'erspparams', erspParams);
+    STUDYx = pop_erpimparams(STUDYx, 'default');
+
+    for chCheck = {{'Cz', 20}, {'Pz', 30}}
+      chName = chCheck{1}(1);
+      chVal = chCheck{1}{2};
+      STUDYx.cache = [];
+      [~, xErp] = std_readdata(STUDYx, ALLEEGx, 'datatype', 'erp', 'channels', chName);
+      STUDYx.cache = [];
+      [~, xSpec] = std_readdata(STUDYx, ALLEEGx, 'datatype', 'spec', 'channels', chName);
+      STUDYx.cache = [];
+      [~, xErpim] = std_readdata(STUDYx, ALLEEGx, 'datatype', 'erpim', 'channels', chName);
+      STUDYx.cache = [];
+      [~, xErsp] = std_readdata(STUDYx, ALLEEGx, 'datatype', 'ersp', 'channels', chName);
+
+      assert(size(xErp{1}, 2) == 2 && max(abs(double(xErp{1}(:)) - chVal)) < 1e-4);
+      assert(size(xSpec{1}, 2) == 2);
+      assert(size(xErpim{1}, 3) == 2 && max(abs(double(xErpim{1}(:)) - chVal)) < 1e-4);
+      assert(size(xErsp{1}, 3) == 2);
+
+      key = lower(chName{1});
+      if ischar(subSet{1})
+        refExg.erp.(key) = xErp{1};
+        refExg.spec.(key) = xSpec{1};
+        refExg.erpim.(key) = xErpim{1};
+        refExg.ersp.(key) = xErsp{1};
+      else
+        assert(isequaln(xErp{1}, refExg.erp.(key)));
+        assert(isequaln(xSpec{1}, refExg.spec.(key)));
+        assert(isequaln(xErpim{1}, refExg.erpim.(key)));
+        assert(isequaln(xErsp{1}, refExg.ersp.(key)));
+      end
+    end
+  end
 end
