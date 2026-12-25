@@ -1,6 +1,7 @@
 % BH adjusted p-values, compared with known values and with the direct mask.
 tol = 1e-12;
 assert(max(abs(fdr([0.024995 0.20]) - [0.04999 0.20])) < tol);
+assert(max(abs(fdr([0.02476 0.20]) - [0.04952 0.20])) < tol);  % inside (0.04951, 0.05) old grid drop
 assert(max(abs(fdr([0.04 0.01 0.03 0.02]) - 0.04)) < tol);  % monotonicity and order
 assert(max(abs(fdr([0.6 0.9]) - [0.9 0.9])) < tol);         % no upper limit at 0.1
 assert(max(abs(fdr([1e-9 0.5]) - [2e-9 0.5])) < 1e-15);    % no lower limit at 1e-6
