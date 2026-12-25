@@ -324,6 +324,11 @@ for iSubj = 1:length(subjectList)
 end
 if strcmpi(opt.datatype, 'erpim')
     yvals = yvalsERPim;
+    if strcmpi(opt.singletrials, 'off')
+        for iSubj = 1:length(dataTmpSubj)
+            for iCond = 1:length(dataTmpSubj{iSubj}(:)), if ~isempty(dataTmpSubj{iSubj}{iCond}), dataTmpSubj{iSubj}{iCond} = dataTmpSubj{iSubj}{iCond}(1); end; end
+        end
+    end
 end
 fprintf('\n');
 

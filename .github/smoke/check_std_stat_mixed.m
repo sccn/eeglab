@@ -309,7 +309,7 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     subjEEG = eeg_checkset(subjEEG);
     for cIdx = 1:2
       dsIdx = dsIdx + 1;
-      tr = (dsIdx - 1) * 3 + (1:3);
+      tr = mod((dsIdx - 1) * 5 + (0:9), EEGep.trials) + 1;
       fname = sprintf('%s_%s.set', subjName, condLabels{cIdx});
       tmpEEG = pop_saveset(pop_select(subjEEG, 'trial', tr), 'filename', fname, 'filepath', folder);
       if isempty(ALLEEG)
@@ -328,7 +328,9 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   STUDY = std_makedesign(STUDY, ALLEEG, 1, 'name', 'CondGroup', ...
     'variable1', 'condition', 'values1', condLabels, ...
     'variable2', 'group', 'values2', {'g1', 'g2'});
-  [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {}, 'erp', 'on', 'recompute', 'on');
+  erpimOpts = {'nlines', 5, 'smoothing', 1};
+  [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {}, 'erp', 'on', ...
+    'erpim', 'on', 'erpimparams', erpimOpts, 'recompute', 'on');
   STUDY = pop_statparams(STUDY, 'mode', 'eeglab', 'condstats', 'on', ...
     'groupstats', 'on', 'method', 'param', 'effect', 'main');
 
@@ -344,12 +346,49 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     assert(max(abs(pgroupH{idx}(:) - pgroupRef{idx}(:))) < tol);
   end
 
-  [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, 'components', 'erp', 'on', 'scalp', 'on', 'recompute', 'on');
+  [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, 'components', 'erp', 'on', ...
+    'scalp', 'on', 'erpim', 'on', 'erpimparams', erpimOpts, 'recompute', 'on');
   [~, erpClust, ~, ~, ~, pinterClust] = std_erpplot(STUDY, ALLEEG, 'clusters', 1, 'noplot', 'on');
   [~, ~, pinterClustRef] = std_stat(erpClust, 'mode', 'eeglab', ...
     'paired', {'on', 'off'}, 'condstats', 'on', 'groupstats', 'on', 'method', 'param');
   for idx = 1:3
     assert(max(abs(pinterClust{idx}(:) - pinterClustRef{idx}(:))) < tol);
+  end
+
+  % Channel and cluster ERP images under main and marginal effects.
+  for eff = {'main', 'marginal'}
+    STUDYIm = pop_statparams(STUDY, 'mode', 'eeglab', 'condstats', 'on', ...
+      'groupstats', 'on', 'method', 'param', 'effect', eff{1});
+    lastwarn('');
+
+    [~, erpimCh, ~, ~, pgImCh, pcImCh, piImCh] = std_erpimageplot(STUDYIm, ALLEEG, ...
+      'channels', {'Cz'}, 'noplot', 'on');
+    [pcImChRef, pgImChRef, piImChRef] = std_stat(erpimCh, 'mode', 'eeglab', ...
+      'paired', {'on', 'off'}, 'condstats', 'on', 'groupstats', 'on', 'method', 'param');
+    assert(numel(piImCh) == 3 && numel(pcImCh) == 2 && numel(pgImCh) == 2);
+    for idx = 1:3
+      assert(max(abs(piImCh{idx}(:) - piImChRef{idx}(:))) < tol);
+    end
+    for idx = 1:2
+      assert(max(abs(pcImCh{idx}(:) - pcImChRef{idx}(:))) < tol);
+      assert(max(abs(pgImCh{idx}(:) - pgImChRef{idx}(:))) < tol);
+    end
+
+    [~, erpimCl, ~, ~, pgImCl, pcImCl, piImCl] = std_erpimageplot(STUDYIm, ALLEEG, ...
+      'clusters', 1, 'noplot', 'on');
+    [pcImClRef, pgImClRef, piImClRef] = std_stat(erpimCl, 'mode', 'eeglab', ...
+      'paired', {'on', 'off'}, 'condstats', 'on', 'groupstats', 'on', 'method', 'param');
+    assert(numel(piImCl) == 3 && numel(pcImCl) == 2 && numel(pgImCl) == 2);
+    for idx = 1:3
+      assert(max(abs(piImCl{idx}(:) - piImClRef{idx}(:))) < tol);
+    end
+    for idx = 1:2
+      assert(max(abs(pcImCl{idx}(:) - pcImClRef{idx}(:))) < tol);
+      assert(max(abs(pgImCl{idx}(:) - pgImClRef{idx}(:))) < tol);
+    end
+
+    [~, warnId] = lastwarn;
+    assert(~any(strcmp(warnId, {'statcondmixed:incomplete', 'statcondmixed:ambiguous', 'statcondmixed:bootstrap'})));
   end
 
   % Reverse design variable order (group first, condition second).
@@ -384,9 +423,11 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     'variable2', 'group', 'values2', {'g1', 'g2'});
   tfOpts = {'cycles', [3 0.5], 'nfreqs', 8, 'ntimesout', 12};
   [STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, {}, 'erp', 'on', ...
-    'ersp', 'on', 'itc', 'on', 'erspparams', tfOpts, 'recompute', 'on');
+    'ersp', 'on', 'itc', 'on', 'erspparams', tfOpts, ...
+    'erpim', 'on', 'erpimparams', erpimOpts, 'recompute', 'on');
   [STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, 'components', 'erp', 'on', ...
-    'scalp', 'on', 'ersp', 'on', 'itc', 'on', 'erspparams', tfOpts, 'recompute', 'on');
+    'scalp', 'on', 'ersp', 'on', 'itc', 'on', 'erspparams', tfOpts, ...
+    'erpim', 'on', 'erpimparams', erpimOpts, 'recompute', 'on');
   sixChans = {ALLEEG1(1).chanlocs(1:6).labels};
 
   for eff = {'main', 'marginal'}
@@ -408,11 +449,17 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     [~, itc1, ~, ~, pgI, pcI, piI] = std_erspplot(STUDY1, ALLEEG1, 'channels', {'Cz'}, 'datatype', 'itc', 'noplot', 'on');
     assert(isequal(size(itc1), [2, 2]) && isempty(pgI) && isempty(pcI) && isempty(piI));
 
+    [~, erpim1, ~, ~, pgIm1, pcIm1, piIm1] = std_erpimageplot(STUDY1, ALLEEG1, 'channels', {'Cz'}, 'noplot', 'on');
+    assert(isequal(size(erpim1), [2, 2]) && isempty(pgIm1) && isempty(pcIm1) && isempty(piIm1));
+
     [~, erpC1, ~, pgCE, pcCE, piCE] = std_erpplot(STUDY1, ALLEEG1, 'clusters', 1, 'noplot', 'on');
     assert(isequal(size(erpC1), [2, 2]) && isempty(pgCE) && isempty(pcCE) && isempty(piCE));
 
     [~, erspC1, ~, ~, pgCT, pcCT, piCT] = std_erspplot(STUDY1, ALLEEG1, 'clusters', 1, 'noplot', 'on');
     assert(isequal(size(erspC1), [2, 2]) && isempty(pgCT) && isempty(pcCT) && isempty(piCT));
+
+    [~, erpimC1, ~, ~, pgCIm, pcCIm, piCIm] = std_erpimageplot(STUDY1, ALLEEG1, 'clusters', 1, 'noplot', 'on');
+    assert(isequal(size(erpimC1), [2, 2]) && isempty(pgCIm) && isempty(pcCIm) && isempty(piCIm));
 
     [~, warnId] = lastwarn;
     assert(~any(strcmp(warnId, {'statcondmixed:incomplete', 'statcondmixed:ambiguous', 'statcondmixed:bootstrap'})));
