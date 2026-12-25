@@ -543,7 +543,7 @@ function [f1, f2, f3, df1, df2, df3] = anova2_cell_select( res, paired)
     if strcmpi(paired,'on')
         [f1, f2, f3, df1, df2, df3] = anova2rm_cell( res );
     else
-        [f1, f2, f3, df1, df2, df3] = anova2_cell( res );
+        [f2, f1, f3, df2, df1, df3] = anova2_cell( res ); % anova2_cell returns columns first
     end
     
 % compute ANOVA 1-way

@@ -200,11 +200,13 @@ if strcmpi(opt.datatype, 'spec')
     end
     if corrected, STUDY.cache = []; end
 
-    % remove the spectra cached before issue 1021 was fixed (a saved STUDY
-    % keeps its cache): they are in linear power and hold no 'logtrials'
+    % A saved STUDY may cache linear power without 'logtrials' (issue 1021)
+    % or complex FFT coefficients instead of log power (issue 1138).
     if ~isempty(STUDY.cache)
         legacy = cellfun(@(x)iscell(x) && length(x) > 4 && isfield(x{5}, 'specmode') && ~strcmpi(x{5}.specmode, 'fft') && (~isfield(x{5}, 'logtrials') || strcmpi(x{5}.logtrials, 'notset')), { STUDY.cache.data });
-        STUDY.cache(legacy) = [];
+        legacyFFT = cellfun(@(x)iscell(x) && length(x) > 4 && isfftoutput(x{5}) && ...
+            any(cellfun(@(y)~isreal(y), x{1}(:))), { STUDY.cache.data });
+        STUDY.cache(legacy | legacyFFT) = [];
     end
 end
 
@@ -283,6 +285,11 @@ for iSubj = 1:length(subjectList)
                 polList = reshape(polList,[1 1 length(polList)]); % components are in the 3rd dim
                 dataTmp{iSubj} = cellfun(@(x)bsxfun(@times, x, fastif(isempty(x), [], polList)), dataTmp{iSubj}, 'uniformoutput', false);
             end
+            % Take power before averaging complex FFT trials, then log below.
+            if strcmpi(opt.datatype, 'spec') && isfftoutput(params)
+                dataTmp{iSubj} = cellfun(@(x)x.*conj(x), dataTmp{iSubj}, 'uniformoutput', false);
+                params.logtrials = 'off';
+            end
             if strcmpi(opt.singletrials, 'off')
                 dataTmp{iSubj} = cellfun(@(x)squeeze(mean(x,2)), dataTmp{iSubj}, 'uniformoutput', false); % average
                 for iCond = 1:length(dataTmpSubj{iSubj}(:)), if ~isempty(dataTmpSubj{iSubj}{iCond}), dataTmpSubj{iSubj}{iCond} = dataTmpSubj{iSubj}{iCond}(1); end; end
@@ -292,7 +299,7 @@ for iSubj = 1:length(subjectList)
                 params.logtrials = 'off'; % saved in the cache, where it tells these spectra from the ones removed above
             end
             if strcmpi(opt.datatype, 'spec') && isfield(params, 'logtrials') && strcmpi(params.logtrials, 'off') % if log trial if off it means that single trials are raw power so we need to take the log of the mean
-                dataTmp{iSubj} = cellfun(@(x)squeeze(10*log10(x)), dataTmp{iSubj}, 'uniformoutput', false); % average
+                dataTmp{iSubj} = cellfun(@(x)10*log10(x), dataTmp{iSubj}, 'uniformoutput', false); % no squeeze, a condition may have one trial
             end
         elseif strcmpi(opt.datatype, 'erpim')
             %dataTmp{iSubj} = cellfun(@(x)processerpim(x, xvals, params), dataTmp{iSubj}, 'uniformoutput', false);
@@ -426,6 +433,10 @@ if nargout > 6
         error('Error generating dataset indices, either remove the setinds output or recompute your measures')
     end
 end
+
+function res = isfftoutput(params)
+    res = isfield(params, 'specmode') && strcmpi(params.specmode, 'fft') && ...
+          isfield(params, 'output') && strcmpi(params.output, 'fft');
 
 % reorganize data
 % ---------------
@@ -645,12 +656,7 @@ if isempty(sess)
     sess = { '1' };
 end
 for iSess = 1:length(sess)
-    if isnumeric(sess{iSess})
-        sesStr   = [ '0' num2str(sess{iSess}) ];
-    else
-        sesStr   = [ '0' sess{iSess} ];
-    end
-    filebase{iSess} = fullfile(filepath{iSess}, [ subj '_ses-' sesStr(end-1:end) fileSuffix ] );
+    filebase{iSess} = fullfile(filepath{iSess}, [ subj '_ses-' std_sessionstr(sess{iSess}) fileSuffix ] );
 end
 if length(unique(filebase)) < length(filebase)
     filebase = unique(filebase); % order is not important

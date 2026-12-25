@@ -106,7 +106,7 @@ for ind = 1:length(PP(:))
     % -----------------------
     if isnan(g.powbase(1))
         verboseprintf(g.verbose, 'Computing the mean baseline spectrum\n');
-        if strcmpi(g.singletrials, 'on') && strcmpi(g.trialbase, 'off')
+        if strcmpi(g.singletrials, 'on') && ~strcmpi(g.trialbase, 'on')
             if ndims(P) == 4, Pmean  = mean(P, 4); % average power over trials (channels x freq x time x trials)
             else              Pmean  = mean(P, 3); % average power over trials (freq x time x trials)
             end

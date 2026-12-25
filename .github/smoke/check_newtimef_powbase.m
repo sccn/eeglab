@@ -20,11 +20,12 @@ assert(max(abs(powbase - 1)) < 1e-9);
 [~, ~, powbase] = newtimef(dat, args{:}, 'trialbase', 'on', 'basenorm', 'on');
 assert(max(abs(powbase)) < 1e-9);
 
-% 'full': mean over trials of baseline power over whole-trial power, not dB
+% 'full': mean over trials of baseline power over whole-trial power,
+% 10*log10 for 'scale', 'log' with a baseline
 ratio = mean(mean(power(:,base,:), 2) ./ mean(power, 2), 3)';
 [~, ~, powbase] = newtimef(dat, args{:}, 'trialbase', 'full');
-assert(max(abs(powbase - ratio)) < 1e-9);
-assert(abs(powbase(5) - 1.06363874297) < 1e-6);
+assert(max(abs(powbase - 10*log10(ratio))) < 1e-9);
+assert(abs(ratio(5) - 1.06363874297) < 1e-6);
 [~, ~, powbase] = newtimef(dat, args{:}, 'trialbase', 'full', 'scale', 'abs');
 assert(max(abs(powbase - ratio)) < 1e-9);
 [~, ~, powbase] = newtimef(dat, args{:}, 'trialbase', 'full', 'baseline', NaN);
