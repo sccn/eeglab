@@ -69,6 +69,10 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     assert(max(abs(got(:) - ref(:))) <= 1e-6 * max(abs(ref(:))));
   end
 
+  [~, dFz] = std_readdata(studies{2}, alleegs{2}, 'channels', {'Fz'}, 'datatype', 'erp', 'design', 1);
+  [~, bins] = max(abs(fft(reshape(double(dFz{1}), 128, 2))), [], 1);
+  assert(isequal(bins - 1, [6 6]));
+
   measures = {'erp', 'spec', 'erpim', 'ersp', 'itc'};
   pairs = [1 2; 3 4];
   for ip = 1:size(pairs, 1)
