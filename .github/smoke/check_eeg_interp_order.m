@@ -86,3 +86,25 @@ assert(isequal({EEGint2.chanlocs.labels}, {EEGep.chanlocs.labels}));
 scale = max(abs(double(EEGint1.data(:))));
 assert(scale > 0);
 assert(max(abs(double(EEGint1.data(:)) - double(EEGint2.data(:)))) <= 1e-5 * scale);
+
+EEG6 = pop_select(EEGep, 'channel', 1:6, 'trial', 1:2);
+EEG6.icachansind = [5 2 6];
+EEG6.chaninfo.icachansind = EEG6.icachansind;
+EEG6.icasphere = EEGep.icasphere(1:3, 1:3);
+EEG6.icaweights = EEGep.icaweights(1:3, 1:3);
+EEG6.icawinv = EEGep.icawinv(1:3, 1:3);
+EEG6.icaact = [];
+EEG6.dipfit = struct('chansel', [6; 2]);
+ref6IcaData = EEG6.data(EEG6.icachansind, :, :);
+ref6IcaLabels = {EEG6.chanlocs(EEG6.icachansind).labels};
+ref6DipData = EEG6.data(EEG6.dipfit.chansel, :, :);
+allOrders6 = perms(1:6);
+for k = 1:size(allOrders6, 1)
+  p = allOrders6(k, :);
+  EEGout6 = eeg_interp(EEG6, EEG6.chanlocs(p), 'spherical');
+  assert(isequal(EEGout6.data, EEG6.data(p, :, :)));
+  assert(isequal({EEGout6.chanlocs.labels}, {EEG6.chanlocs(p).labels}));
+  assert(isequal(EEGout6.data(EEGout6.icachansind, :, :), ref6IcaData));
+  assert(isequal({EEGout6.chanlocs(EEGout6.icachansind).labels}, ref6IcaLabels));
+  assert(isequal(EEGout6.data(EEGout6.dipfit.chansel, :, :), ref6DipData));
+end
