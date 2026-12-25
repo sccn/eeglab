@@ -1,24 +1,24 @@
-% Compute empirical p-vals under the null hypothesis that observed samples
-% come from a given surrogate distribution. P-values for Type I error in
-% rejecting the null hypothesis are obtained by finding the proportion of
-% samples in the distribution that
-% (a) are larger than the observed sample (one-sided test)
-% (b) are larger or smaller than the observed sample (two-sided test).
+% Compute empirical p values under the null hypothesis that observed samples
+% come from a given surrogate distribution. The observed value is counted as
+% one of the n permutations so that p is (1 + count)/(n + 1) and never zero
+% (Phipson and Smyth, 2010, https://doi.org/10.2202/1544-6115.1585). Ties
+% with the observed value are counted within a small tolerance, and a NaN
+% statistic gives NaN.
 %
 % This function is based on Arnaud Delorme's statcond:COMPUTE_PVALS
 % function from EEGLAB
 % 
 % Inputs:
 %
-%   distribution:   [d1 x d2 x ... x dM x N] matrix of surrogate samples. 
-%                   distribution(i,j,k,...,:) is a collection of N samples
+%   distribution:   [d1 x d2 x ... x dM x n] matrix of surrogate samples. 
+%                   distribution(i,j,k,...,:) is a collection of n samples
 %                   from a surrogate distribution.
 %   observed:       [d1 x d2 x ... x dM] matrix of observations.
-%   tail:           can be 'one' or 'both' indicating a one-tailed or
-%                   two-tailed test
+%   tail:           'one' or 'right' (right tail), 'left' (left tail), or
+%                   'both' (two sided test, twice the smaller tail capped at 1)
 % Outputs:
 %   
-%   pvals:          [d1 x d2 x ... x dM] matrix of p-values specifying
+%   pvals:          [d1 x d2 x ... x dM] matrix of p values specifying
 %                   probability of Type I error in rejecting the null 
 %                   hypothesis
 % 
@@ -58,23 +58,24 @@ if iscolumn(distribution)
 end
 
 n = size(distribution, numDims);
-% once support for matlab <= R2016b is dropped:
-% pvals = sum(distribution >= observed, numDims) / n;
-pvals = sum(bsxfun(@ge, distribution, observed), numDims) / n;
+
+% rounding can make a permutation that ties with the observed value look smaller
+tol = 100*eps('single')*abs(observed);
+tol(isinf(tol)) = 0;
+
+% count the observed value as one of the permutations (Phipson & Smyth, 2010)
+p_right = (1 + sum(bsxfun(@ge, distribution, observed-tol), numDims)) / (n+1);
+p_left  = (1 + sum(bsxfun(@le, distribution, observed+tol), numDims)) / (n+1);
 
 if any(strcmpi(tail, {'right', 'one'}))
-	% nothing to be done
-	return;
-end
-
-p_left = 1 - pvals + sum(bsxfun(@eq, distribution, observed), numDims) / n;
-
-if strcmpi(tail, 'both')
-	pvals = 2 * min(pvals, p_left);
+	pvals = p_right;
 elseif strcmpi(tail, 'left')
 	pvals = p_left;
+elseif strcmpi(tail, 'both')
+	pvals = min(1, 2*min(p_right, p_left));
 else
 	error('invalid value for tail: "%s", should be left, right, one or both', tail);
 end
+pvals(isnan(observed)) = NaN; % undefined statistic, for example identical conditions
 
 end

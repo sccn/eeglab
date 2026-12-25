@@ -154,6 +154,16 @@ function [ STUDY, ALLEEG ] = std_preclust(STUDY, ALLEEG, cluster_ind, varargin)
         error('Only one cluster can be sub-clustered. To sub-cluster multiple clusters, first merge them.');
     end
     
+    % Rebuild the empty parent cluster if ICA was computed after STUDY creation
+    % ------------------------------------------------------------------------
+    if cluster_ind == 1 && (isempty(STUDY.cluster) || isempty(STUDY.cluster(1).sets))
+        disp('std_preclust: the parent cluster is empty, rebuilding it from the ICA decompositions (std_checkset)');
+        [STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);
+        if isempty(STUDY.cluster(1).sets)
+            error('No ICA components found in the STUDY. Run ICA on all datasets first.');
+        end
+    end
+
     % Decode input arguments
     % ----------------------
     update_flag  = 0;
@@ -237,14 +247,16 @@ function [ STUDY, ALLEEG ] = std_preclust(STUDY, ALLEEG, cluster_ind, varargin)
         else                                   scalpmodif = 'gradient';
         end
         
-        % check that all datasets are in preclustering for current design
-        % ---------------------------------------------------------------
+        % check that all datasets have components in the parent cluster
+        % -------------------------------------------------------------
         alldatasets = unique_bc(STUDY.cluster(cluster_ind).sets(:));
         
         if length(alldatasets) < length(STUDY.datasetinfo) && cluster_ind == 1
-            error( [ 'Some datasets not included in preclustering' 10 ... 
-                     'because of partial STUDY design. You need to' 10 ...
-                     'use a STUDY design that includes all datasets.' ]);
+            nocomps = setdiff(1:length(STUDY.datasetinfo), alldatasets);
+            error([ 'Dataset(s) ' int2str(nocomps) ' have no ICA components in the parent cluster.' 10 ...
+                    'Run ICA on them. If ICA was run after the STUDY was created, rebuild the clusters with' 10 ...
+                    'STUDY.cluster = []; [STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);' 10 ...
+                    '(this removes the existing clusters).' ]);
         end
         
         switch strcom

@@ -7,6 +7,8 @@
 % Inputs:
 %   filename  - file name or matlab cell array { names x_coord y_coord }
 %   method    - [1 2, 3, 4 or 5] different import methods
+%               Method 1 reads only .asc files with '#' name rows or a
+%               ';' header and raises an error for other files.
 %
 % Optional inputs:
 %   same as caliblocs()
@@ -84,6 +86,55 @@ end
 
 % try new method
 if method == 1
+    % .asc files: '#<number> <label>' rows hold the names and
+    % '<page> <number> <x0> <y0> <x1> <y1>' rows hold the positions.
+    % Display pages above 0 repeat channels of page 0, so only page 0 is read.
+    fid = fopen(filename, 'r');
+    if fid == -1, error('Cannot open file'); end
+    closeFile = onCleanup(@() fclose(fid));
+    chanNum = []; chanLab = {}; posNum = []; posXY = [];
+    while true
+        tline = fgetl(fid);
+        if ~ischar(tline), break; end
+        tline = strtrim(tline);
+        if isempty(tline) || tline(1) == ';', continue; end
+        if tline(1) == '#'
+            tok = strsplit(strtrim(tline(2:end)));
+            chanNum(end+1) = str2double(tok{1});
+            chanLab{end+1} = tok{2};
+        else
+            val = sscanf(tline, '%f')';
+            if length(val) >= 4 && val(1) == 0
+                posNum(end+1)  = val(2);
+                posXY(end+1,:) = val(3:4);
+            end
+        end
+    end
+    clear closeFile
+    if ~isempty(chanNum)
+        [found, posInd] = ismember(chanNum, posNum);
+        if ~all(found), error('Channel without position on display page 0'); end
+        x = posXY(posInd,1) - 0.5;
+        y = 0.5 - posXY(posInd,2); % y grows downward in the file and the nose is at the top
+        for iChan = 1:length(chanNum)
+            chanlocs(iChan).labels = chanLab{iChan};
+            chanlocs(iChan).theta  = atan2d(x(iChan), y(iChan));
+            chanlocs(iChan).radius = sqrt(x(iChan)^2 + y(iChan)^2);
+        end
+        chanlocs = convertlocs( chanlocs, 'topo2all');
+        return
+    end
+
+    % Leave files without a Neuroscan .asc header to the other methods.
+    fid = fopen(filename, 'r');
+    if fid == -1, error('Cannot open file %s', filename); end
+    firstLine = fgetl(fid);
+    fclose(fid);
+    if ~ischar(firstLine) || isempty(regexp(firstLine, '^\s*;', 'once'))
+        error('Not a Neuroscan .asc file (no '';'' header)');
+    end
+
+    % Keep the existing reader for files without '#' name rows.
     locs = readtable(filename, 'filetype', 'text', 'Delimiter', { ';' ' ' '\t' }, 'ConsecutiveDelimitersRule', 'join');
     locs = table2cell(locs);
 

@@ -60,4 +60,7 @@ if ~isempty(EEG.event) && isfield(EEG.event, 'epoch')
     EEG.event = rmfield(EEG.event, 'epoch');
 end
 
+if isfield(EEG, 'etc') && isfield(EEG.etc, 'oneepoch')
+    EEG.etc = rmfield(EEG.etc, 'oneepoch');
+end
 EEG = eeg_checkset(EEG);

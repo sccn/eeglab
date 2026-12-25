@@ -28,8 +28,10 @@
 %                  computing permutation-based statistics. For example, to
 %                  test p<0.01 use naccu>=200; for p<0.001, use naccu>=2000.
 %                  If a non-NaN 'threshold' is set (see below) and 'naccu'
-%                  is too low, it will be automatically increased. This
-%                  keyword available only from the command line {default:500}
+%                  is too low, it will be automatically increased. In the
+%                  statistics window (pop_statparams), this is the
+%                  'Randomization (n)' box. 'auto' in that box (or [] from
+%                  the command line) lets EEGLAB choose {default:500}
 %  'alpha'       - [NaN|p-value] threshold for computing p-value. In this
 %                  function, it is only used to compute naccu above. NaN
 %                  means that no threshold has been set.
@@ -293,7 +295,12 @@ function pvals = mcorrect(pvals, method);
 switch method
     case {'no' 'none'}, return;
     case 'bonferoni', pvals = pvals*prod(size(pvals));
-    case 'holms',     [tmp ind] = sort(pvals(:)); [tmp ind2] = sort(ind); pvals(:) = pvals(:).*(prod(size(pvals))-ind2+1);
+    case 'holms'
+        [sorted, ind] = sort(pvals(:));
+        n   = numel(pvals);
+        adj = min(cummax(sorted.*(n:-1:1)'), 1);
+        adj(isnan(sorted)) = NaN; % cummax skips NaN
+        pvals(ind) = adj;
     case 'fdr',       pvals = fdr(pvals);
     otherwise error(['Unknown method ''' method ''' for correction for multiple comparisons' ]);
 end        
