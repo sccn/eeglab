@@ -261,6 +261,11 @@ if ~isempty(opt.channels)
     if needSubjects
         [STUDY, erpdata, alltimes, ~, ~, fileparams, ~, datainfo] = std_readdata(STUDY, ALLEEG, readArgs{:});
         stats.subjects = extractsubjects(datainfo);
+        if all(cellfun(@numel, stats.subjects(:)) <= 1)
+            stats.condstats  = 'off';
+            stats.groupstats = 'off';
+            disp('No statistics possible for single subject STUDY');
+        end
     else
         [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, readArgs{:});
     end
@@ -424,8 +429,14 @@ else
             end
         end
         sbtitles = reshape(sbtitles, size(erpdata2));
-        if needSubjects && any(cellfun(@(c) numel(unique(c)) < numel(c), stats.subjects(:)))
-            fprintf('Multiple components per subject in cluster: treating components as independent cases.\n');
+        if needSubjects
+            if all(cellfun(@numel, stats.subjects(:)) <= 1)
+                stats.condstats  = 'off';
+                stats.groupstats = 'off';
+                disp('No statistics possible for single subject STUDY');
+            elseif any(cellfun(@(c) numel(unique(c)) < numel(c), stats.subjects(:)))
+                fprintf('Multiple components per subject in cluster: treating components as independent cases.\n');
+            end
         end
         
         [pcond, pgroup, pinter] = std_stat(erpdata2, stats);

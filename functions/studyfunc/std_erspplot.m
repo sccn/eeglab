@@ -258,6 +258,11 @@ if ~isempty(opt.channels)
     if needSubjects
         [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo] = std_readdata(STUDY, ALLEEG, readArgs{:});
         stats.subjects = extractsubjects(datainfo);
+        if all(cellfun(@numel, stats.subjects(:)) <= 1)
+            stats.condstats  = 'off';
+            stats.groupstats = 'off';
+            disp('No statistics possible for single subject STUDY');
+        end
     else
         [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, readArgs{:});
     end
@@ -456,7 +461,11 @@ else
         if needSubjects
             [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo] = std_readdata(STUDY, ALLEEG, readArgs{:});
             stats.subjects = extractsubjects(datainfo);
-            if any(cellfun(@(c) numel(unique(c)) < numel(c), stats.subjects(:)))
+            if all(cellfun(@numel, stats.subjects(:)) <= 1)
+                stats.condstats  = 'off';
+                stats.groupstats = 'off';
+                disp('No statistics possible for single subject STUDY');
+            elseif any(cellfun(@(c) numel(unique(c)) < numel(c), stats.subjects(:)))
                 fprintf('Multiple components per subject in cluster: treating components as independent cases.\n');
             end
         else

@@ -183,7 +183,7 @@ for k = 1:size(errCases, 1)
   end
   assert(strcmp(caughtId, expId), 'Expected %s, got %s', expId, caughtId);
   if strcmp(expId, 'statcondmixed:ambiguous')
-    assert(~isempty(strfind(caughtMsg, 'on'))); %#ok<STREMP>
+    assert(~isempty(strfind(caughtMsg, 'STUDY.design(d).variable(v).pairing'))); %#ok<STREMP>
   end
 
   ws = warning('off', expId);
@@ -326,8 +326,8 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     'updatedat', 'off', 'commands', commands);
   STUDY.filepath = folder;
   STUDY = std_makedesign(STUDY, ALLEEG, 1, 'name', 'CondGroup', ...
-    'variable1', 'condition', 'values1', condLabels, 'pairing1', 'on', ...
-    'variable2', 'group', 'values2', {'g1', 'g2'}, 'pairing2', 'off');
+    'variable1', 'condition', 'values1', condLabels, ...
+    'variable2', 'group', 'values2', {'g1', 'g2'});
   [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {}, 'erp', 'on', 'recompute', 'on');
   STUDY = pop_statparams(STUDY, 'mode', 'eeglab', 'condstats', 'on', ...
     'groupstats', 'on', 'method', 'param', 'effect', 'main');
@@ -354,12 +354,67 @@ if ~exist('OCTAVE_VERSION', 'builtin')
 
   % Reverse design variable order (group first, condition second).
   STUDY = std_makedesign(STUDY, ALLEEG, 1, 'name', 'GroupCond', ...
-    'variable1', 'group', 'values1', {'g1', 'g2'}, 'pairing1', 'off', ...
-    'variable2', 'condition', 'values2', condLabels, 'pairing2', 'on');
+    'variable1', 'group', 'values1', {'g1', 'g2'}, ...
+    'variable2', 'condition', 'values2', condLabels);
   [~, erpdataRev, ~, ~, ~, pinterRev] = std_erpplot(STUDY, ALLEEG, ...
     'channels', {'Cz'}, 'noplot', 'on');
   assert(isequal(size(erpdataRev), [2, 2]));
   assert(max(abs(pinterRev{1}(:) - pinterRef{2}(:))) < tol);
   assert(max(abs(pinterRev{2}(:) - pinterRef{1}(:))) < tol);
   assert(max(abs(pinterRev{3}(:) - pinterRef{3}(:))) < tol);
+
+  % Single subject per group (S01 in g1, S04 in g2): clear stats without error or warning.
+  folder1 = fullfile(folder, 'single_per_group');
+  mkdir(folder1);
+  keepSets = [1 2 7 8];
+  ALLEEG1 = ALLEEG(keepSets);
+  cmds1 = {};
+  for k = 1:numel(keepSets)
+    fname1 = sprintf('sub1_%d.set', k);
+    ALLEEG1(k) = pop_saveset(ALLEEG1(k), 'filename', fname1, 'filepath', folder1);
+    if k <= 2, sName = 'S01'; gName = 'g1'; else sName = 'S04'; gName = 'g2'; end
+    cmds1{k} = {'index', k, 'subject', sName, 'condition', condLabels{2 - mod(k, 2)}, ...
+      'group', gName, 'comps', 1}; %#ok<AGROW>
+  end
+  [STUDY1, ALLEEG1] = std_editset([], ALLEEG1, 'name', 'mixed_single', ...
+    'updatedat', 'off', 'commands', cmds1);
+  STUDY1.filepath = folder1;
+  STUDY1 = std_makedesign(STUDY1, ALLEEG1, 1, 'name', 'CondGroup1', ...
+    'variable1', 'condition', 'values1', condLabels, ...
+    'variable2', 'group', 'values2', {'g1', 'g2'});
+  tfOpts = {'cycles', [3 0.5], 'nfreqs', 8, 'ntimesout', 12};
+  [STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, {}, 'erp', 'on', ...
+    'ersp', 'on', 'itc', 'on', 'erspparams', tfOpts, 'recompute', 'on');
+  [STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, 'components', 'erp', 'on', ...
+    'scalp', 'on', 'ersp', 'on', 'itc', 'on', 'erspparams', tfOpts, 'recompute', 'on');
+  sixChans = {ALLEEG1(1).chanlocs(1:6).labels};
+
+  for eff = {'main', 'marginal'}
+    STUDY1 = pop_statparams(STUDY1, 'mode', 'eeglab', 'condstats', 'on', ...
+      'groupstats', 'on', 'method', 'param', 'effect', eff{1});
+    STUDY1 = pop_erpparams(STUDY1, 'topotime', []);
+    lastwarn('');
+
+    [~, erp6, ~, pg1, pc1, pi1] = std_erpplot(STUDY1, ALLEEG1, 'channels', sixChans, 'noplot', 'on');
+    assert(isequal(size(erp6), [2, 2]) && isempty(pg1) && isempty(pc1) && isempty(pi1));
+
+    STUDY1Topo = pop_erpparams(STUDY1, 'topotime', 100);
+    [~, erpTopo, ~, pgT, pcT, piT] = std_erpplot(STUDY1Topo, ALLEEG1, 'channels', sixChans, 'noplot', 'on');
+    assert(isequal(size(erpTopo), [2, 2]) && isempty(pgT) && isempty(pcT) && isempty(piT));
+
+    [~, ersp1, ~, ~, pgE, pcE, piE] = std_erspplot(STUDY1, ALLEEG1, 'channels', {'Cz'}, 'noplot', 'on');
+    assert(isequal(size(ersp1), [2, 2]) && isempty(pgE) && isempty(pcE) && isempty(piE));
+
+    [~, itc1, ~, ~, pgI, pcI, piI] = std_erspplot(STUDY1, ALLEEG1, 'channels', {'Cz'}, 'datatype', 'itc', 'noplot', 'on');
+    assert(isequal(size(itc1), [2, 2]) && isempty(pgI) && isempty(pcI) && isempty(piI));
+
+    [~, erpC1, ~, pgCE, pcCE, piCE] = std_erpplot(STUDY1, ALLEEG1, 'clusters', 1, 'noplot', 'on');
+    assert(isequal(size(erpC1), [2, 2]) && isempty(pgCE) && isempty(pcCE) && isempty(piCE));
+
+    [~, erspC1, ~, ~, pgCT, pcCT, piCT] = std_erspplot(STUDY1, ALLEEG1, 'clusters', 1, 'noplot', 'on');
+    assert(isequal(size(erspC1), [2, 2]) && isempty(pgCT) && isempty(pcCT) && isempty(piCT));
+
+    [~, warnId] = lastwarn;
+    assert(~any(strcmp(warnId, {'statcondmixed:incomplete', 'statcondmixed:ambiguous', 'statcondmixed:bootstrap'})));
+  end
 end
