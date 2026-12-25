@@ -21,6 +21,7 @@
 %                contributions at a single channel (see also 'plotchan')
 %   'chanlocs' = [electrode locations filename or EEG.chanlocs structure]
 %                    For format, see >> topoplot example
+%                    For MEG channels, type and unit set the spectrum axis unit.
 %   'limits'   = [xmin xmax ymin ymax cmin cmax] axis limits. Sets x, y, and color 
 %                axis limits. May omit final values or use NaNs.
 %                   Ex: [0 60 NaN NaN -10 10], [0 60], ...
@@ -31,8 +32,11 @@
 %   'nfft'     = [integer] Data points to zero-pad data windows to (overwrites 'freqfac')
 %   'winsize'  = [integer] window size in data points {default: Sampling Rate}
 %   'overlap'  = [integer] window overlap in data points {default: 0}
-%   'percent'  = [float 0 to 100] percent of the data to sample for computing the 
-%                spectra. Values < 100 speed up the computation. {default: 100}
+%   'percent'  = [float 0 to 100] percent of the data used to compute the spectra.
+%                For one epoch (continuous data or an ERP), the percentage is
+%                taken from the start of the time range. For multiple epochs,
+%                epochs are selected at random, so results may vary between calls.
+%                Values < 100 speed up the computation. {default: 100}
 %   'freqrange' = [min max] frequency range to plot. Changes x-axis limits {default: 
 %                1 Hz for the min and Nyquist (srate/2) for the max. If specified 
 %                power distribution maps are plotted, the highest mapped frequency 
@@ -569,8 +573,18 @@ if strcmpi(g.plot, 'on')
     catch, disp('Could not adjust axis'); end
     xl=xlabel('Frequency (Hz)');
     set(xl,'fontsize',AXES_FONTSIZE_L);
-    % yl=ylabel('Rel. Power (dB)');
-    yl=ylabel('Log Power Spectral Density 10*log_{10}(\muV^{2}/Hz)');%yl=ylabel('Power 10*log_{10}(\muV^{2}/Hz)');
+    unitlocs = g.chanlocs2;
+    % Component spectra use ICA input order, even when other channels remain.
+    if ~isempty(g.weights) && isstruct(g.chanlocs) && ~isempty(g.chanlocs)
+        unitlocs = g.chanlocs;
+        if ~isempty(g.icachansind)
+            unitlocs = unitlocs(g.icachansind);
+        end
+        if isscalar(g.plotchan) && g.plotchan > 0
+            unitlocs = unitlocs(g.plotchan);
+        end
+    end
+    yl=ylabel(['Log Power Spectral Density 10*log_{10}(' eeg_chanunit(unitlocs) '^{2}/Hz)']);
     set(yl,'fontsize',AXES_FONTSIZE_L);
     set(gca,'fontsize',AXES_FONTSIZE_L)
     box off;

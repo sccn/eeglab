@@ -12,10 +12,11 @@
 %   ALLEEG      - a vector of loaded EEG dataset structures of all sets in the STUDY set.
 %
 % Optional Inputs:
-%   'algorithm' - ['kmeans'|'kmeanscluster'|'Neural Network'] algorithm to be used for 
-%                 clustering. The 'kmeans' options requires the statistical toolbox. The
-%                 'kmeanscluster' option is included in EEGLAB. The 'Neural Network' 
-%                  option requires the Matlab Neural Net toolbox {default: 'kmeans'} 
+%   'algorithm' - ['kmeans'|'kmeanscluster'|'Neural Network'|'Affinity Propagation']
+%                 Clustering algorithm {default: 'kmeans'}. 'kmeans' requires the
+%                 statistical toolbox. 'kmeanscluster' is included in EEGLAB.
+%                 'Neural Network' requires the Matlab Neural Net toolbox.
+%                 'Affinity Propagation' requires the LIMO extension.
 %   'clus_num'  - [integer] the number of desired clusters (must be > 1)
 %                 {default: 20}. Not necessary when using Affinity Propagation algorithm 
 %   'maxiter'   - maximum number of iterations when using Affinity Propagation algorithm 
@@ -168,6 +169,13 @@ clust_param = inputgui( { [1] [1] [1 1] [1 0.5 0.5 ] [ 1 0.5 0.5 ] }, ...
                             'pophelp(''pop_clust'')', 'Set clustering algorithm -- pop_clust()' , [] , 'normal', [ 1 .5 1 1 1]);
 
 	if ~isempty(clust_param)
+        % Check before removing previous clusters so declining leaves STUDY intact.
+        if strcmpi(alg_options{clust_param{1}}, 'Affinity Propagation') && ~clust_apclusterfound
+            if ~plugin_askinstall('LIMO', 'apcluster'), return; end
+            if ~clust_apclusterfound
+                error('The LIMO extension was installed but apcluster was not found. Restart EEGLAB.');
+            end
+        end
         
         % removing previous cluster information
         % -------------------------------------
@@ -231,7 +239,6 @@ clust_param = inputgui( { [1] [1] [1 1] [1 0.5 0.5 ] [ 1 0.5 0.5 ] }, ...
              
          case 'Affinity Propagation'
              command = sprintf('%s %s%s%s %d %s', command, '''algorithm'',''Affinity Propagation'',');
-             plugin_askinstall('limo_eeg', 'apcluster');
              [IDX,C,sumd] = std_apcluster(clustdata,'maxits',200);
              [STUDY]      = std_createclust(STUDY, ALLEEG, 'clusterind', IDX, 'algorithm', {'Affinity Propagation',size(C,1)});
         end
@@ -340,6 +347,11 @@ else %command line call
             [IDX,C] = neural_net(clustdata,clus_num);
             [STUDY] = std_createclust(STUDY, ALLEEG, 'clusterind', IDX, 'algorithm',  {'Neural Network', clus_num});
         case 'affinity propagation'           
+             if ~clust_apclusterfound
+                 if ~plugin_askinstall('LIMO', 'apcluster') || ~clust_apclusterfound
+                     error('Affinity Propagation requires the LIMO extension. Use the EEGLAB Extension Manager to install it.');
+                 end
+             end
              [IDX,C,sumd] = std_apcluster(clustdata,'maxits',maxiter);
              [STUDY]      = std_createclust(STUDY, ALLEEG, 'clusterind', IDX, 'algorithm', {'Affinity Propagation',size(C,1)});
         case 'optimal_kmeans'
@@ -360,6 +372,12 @@ else %command line call
 end
 STUDY.saved = 'no';
 
+% EEGLAB in 'nogui' mode does not run eegplugin_limo to add this folder.
+function found = clust_apclusterfound()
+if ~exist('apcluster', 'file') && exist('eegplugin_limo', 'file')
+    addpath(fullfile(fileparts(which('eegplugin_limo')), 'external'));
+end
+found = exist('apcluster', 'file') > 0;
 
 % IDX - index of cluster for each component. Ex: 63 components and 2
 % clusters: IDX will be a 61x1 vector of 1 and 2 (and 0=outlisers)

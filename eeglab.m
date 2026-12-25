@@ -953,7 +953,7 @@ if ~nouiflag
         eegmenu( false,  help_m, 'Label', 'Email the EEGLAB team'                      , 'userdata', on, 'CallBack', 'web(''mailto:eeglab@sccn.ucsd.edu'');');
     else
         eegmenu( false,  help_m, 'Label', 'About EEGLAB'                           , 'userdata', on, 'CallBack', 'abouteeglab;');
-        eegmenu( false,  help_m, 'Label', 'EEGLAB license'                         , 'userdata', on, 'CallBack', 'pophelp(''eeglablicense.txt'', 1);');
+        eegmenu( false,  help_m, 'Label', 'EEGLAB license'                         , 'userdata', on, 'CallBack', 'web(''https://github.com/sccn/eeglab/blob/develop/LICENSE'', ''-browser'');');
         eegmenu( false,  help_m, 'Label', 'EEGLAB tutorial'                            , 'userdata', on, 'CallBack', 'tutorial;', 'Separator', 'on');
      end
 
@@ -1039,6 +1039,7 @@ else
         end
     end
     
+    fieldtripFolder = '';
     for index = 1:length(dircontent)
 
         % find function
@@ -1061,6 +1062,7 @@ else
                 if ~isempty(findstr(lower(dircontent(index).name), 'bids-matlab-tools'))
                     fprintf(2, 'Warning: The bids-matlab-tools plugin is obsolete, uninstall and install EEG-BIDS instead\n');
                 elseif ~isempty(findstr(lower(dircontent(index).name), 'fieldtrip')) && isempty(findstr(lower(dircontent(index).name), 'rest'))
+                    fieldtripFolder = fullfile(dircontent(index).folder, dircontent(index).name);
                     addpathifnotexist( fullfile(dircontent(index).folder, dircontent(index).name, 'compat') , 'electrodenormalize' );
                     addpathifnotexist( fullfile(dircontent(index).folder, dircontent(index).name, 'forward'), 'ft_sourcedepth.m');
                     addpathifnotexist( fullfile(dircontent(index).folder, dircontent(index).name, 'utilities'), 'ft_datatype.m');
@@ -1202,6 +1204,16 @@ else
             end
         end
     end
+
+    % FieldTrip looks for inverse and external/mne next to ft_defaults.m.
+    % If Fileio shadows it, restore Fieldtrip-lite and its matching reader.
+    if ~isempty(fieldtripFolder)
+        [~, ftdefFolder] = fileparts(fileparts(mywhich('ft_defaults')));
+        if ~isempty(strfind(lower(ftdefFolder), 'fileio'))
+            disp('EEGLAB: Fileio and Fieldtrip-lite both installed, using the file reader of Fieldtrip-lite');
+            addpath(fieldtripFolder, fullfile(fieldtripFolder, 'fileio'));
+        end
+    end
     global PLUGINLIST;
     PLUGINLIST = pluginlist;
     
@@ -1228,11 +1240,14 @@ else
                        'eval(char(get(findobj(''label'', ''Basic FIR filter (new, default)''), ''callback'')));' ];
             eegmenu( false,  neuro_m, 'Label', 'Basic FIR filter (new, default)', 'CallBack', cb_filter, 'separator', 'on');
         end
-        if ~exist('eegplugin_iclabel', 'file')
-            fprintf(2, 'Warning: ICLabel default plugin missing (probably due to downloading zip file from Github). Install manually.\n');
-        end
         if ~exist('eegplugin_clean_rawdata', 'file')
-            fprintf(2, 'Warning: Clean Rawdata  plugin missing (probably due to downloading zip file from Github). Install manually.\n');
+            cb_cleanraw = 'if ~plugin_askinstall(''clean_rawdata'', ''eegplugin_clean_rawdata''), return; end;';
+            eegmenu( false,  tools_m, 'Label', 'Reject data using Clean Rawdata and ASR', 'CallBack', cb_cleanraw, 'userdata', 'startup:off;epoch:off;study:on', 'position', 7);
+        end
+        if ~exist('eegplugin_iclabel', 'file')
+            cb_iclabel = 'if ~plugin_askinstall(''ICLabel'', ''eegplugin_iclabel''), return; end;';
+            iclabel_m = eegmenu( false,  tools_m, 'Label', 'Classify components using ICLabel', 'CallBack', cb_iclabel, 'userdata', ondatastudynoroi);
+            if versL, set(iclabel_m, 'position', 9); else set(iclabel_m, 'position', 12); end
         end
         if ~exist('pop_dipfit_settings', 'file')
             neuro_m = findobj(W_MAIN, 'tag', 'tools');
@@ -2032,12 +2047,12 @@ else
 	set( g.mainwin5, 'String', '- If newly imported raw dataset');
 	set( g.mainwin6, 'String', '  "Edit > Channel locations" (look up locations)');
 	set( g.mainwin7, 'String', '  "File > Import event info" (for continuous data)');
-	set( g.mainwin8, 'String', '- Filter data: "Tools > Filter data"');
-	set( g.mainwin9, 'String', '- Reject data: "Tools > Reject data by eye"');
-	set( g.mainwin10,'String', '- Run ICA: "Tools > Run ICA" (can take time)');
-	set( g.mainwin11,'String', '- Reject by ICA: "Tools > Reject data using ICA"');
+	set( g.mainwin8, 'String', '- Filter data: "Tools > Filter the data"');
+	set( g.mainwin9, 'String', '- Reject: "Tools > Inspect/reject data by eye"');
+	set( g.mainwin10,'String', '- Run ICA: "Tools > Decompose data by ICA"');
+	set( g.mainwin11,'String', '- Remove: "Tools > Remove components from data"');
 	set( g.mainwin12,'String', '- Epoch data: "Tools > Extract epochs"');
-	set( g.mainwin13,'String', '- Plot ERP: "Plot > Channel ERP > In scalp array"');
+	set( g.mainwin13,'String', '- "Plot > Channel ERPs > In scalp/rect. array"');
 end
 
 % ERPLAB 

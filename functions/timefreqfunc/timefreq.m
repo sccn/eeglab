@@ -609,7 +609,7 @@ if isempty(timevar) % no pre-defined time points
         if (ntimevar > frames-winsize)
             ntimevar = frames-winsize;
             if ntimevar < 0
-                error('Not enough data points, reduce the window size or lowest frequency');
+                error('Not enough data points, reduce the window size or raise the lowest frequency');
             end
             verboseprintf(verbose, ['Value of ''timesout'' must be <= frame-winsize, ''timesout'' adjusted to ' int2str(ntimevar) '\n']);
         end
@@ -642,7 +642,7 @@ else
     end
     % 0.0001 account for numerical inaccuracies on opteron computers
     if isempty(tmpind)
-        error('No time points. Reduce time window or minimum frequency.');
+        error('No time points. Reduce time window or raise the minimum frequency.');
     end
     if  length(timevals) ~= length(tmpind)
         verboseprintf(verbose, 'Warning: %d out of %d time values were removed (now %3.2f to %3.2f ms) so the lowest\n', ...
@@ -655,9 +655,8 @@ end
 % find closet points in data
 % --------------------------
 timeindices = round(eeg_lat2point(timevals, 1, srate, tlimits, 1E-3));
-if length(timeindices) < length(unique(timeindices))
-    timeindices = unique_bc(timeindices)
-    verboseprintf(verbose, 'Warning: duplicate times, reduce the number of output times\n');
+if length(timeindices) > length(unique(timeindices))
+    verboseprintf(verbose, 'Warning: duplicate output times are kept, reduce the number of output times\n');
 end
 if length(unique(timeindices(2:end)-timeindices(1:end-1))) > 1
     verboseprintf(verbose, 'Finding closest points for time variable\n');

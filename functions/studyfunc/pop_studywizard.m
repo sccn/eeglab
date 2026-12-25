@@ -14,19 +14,15 @@
 %
 % Graphic interface buttons:
 %  "STUDY set name"      - [edit box] name for the STUDY structure {default: ''}   
-%  "STUDY set task name" - [edit box] name for the task performed by the subject {default: ''}   
-%  "STUDY set notes"     - [edit box] notes about the experiment, the datasets, the STUDY, 
-%                          or anything else to store with the rest of the STUDY information 
-%                          {default: ''}   
 %  "dataset filename/browse" - Load dataset from specified filename. It may be 
 %                          an EEGLAB dataset or any file supported by File-IO (if 
 %                          it is installed from the plugin manager).
 %  "subject"             - [edit box] subject code associated with the dataset. If no 
 %                          subject code is provided, each dataset will assumed to be from 
 %                          a different subject {default: 'S1', 'S2', ..., 'Sn'}
-%  "session"             - [edit box] dataset session. If no session information is
-%                          provided, all datasets that belong to one subject are assumed to
-%                          have been recorded within one session {default: []}
+%  "session"             - [edit box] session number or text label. If omitted, all datasets
+%                          for one subject are assumed to belong to one session
+%                          {default: []}
 %  "run"                 - [edit box] dataset run. If no run information is
 %                          provided, all datasets that belong to one subject are assumed to
 %                          have been recorded within one run {default: []}
@@ -103,6 +99,7 @@ if nargin == 0
 	
 	guispec = { ...
         {'style' 'text' 'string' 'Select datasets' 'FontWeight' 'Bold' 'HorizontalAlignment' 'center'} ...
+        {} {'style' 'text' 'string' 'STUDY set name:'} {'style' 'edit' 'string' '' 'tag' 'study_name'} ...
         {},{}, ...
         {'style' 'text' 'string' 'Raw dataset filename' 'userdata' 'addt'} {'style' 'text' 'string' 'browse' 'userdata' 'addt'} ...
         {'style' 'text' 'string' 'subject'    'userdata' 'addt'} ...
@@ -112,9 +109,9 @@ if nargin == 0
         {'style' 'text' 'string' 'group'      'userdata' 'addt'} ...
         {'style' 'text' 'string' 'task'       'userdata' 'addt'} ...
         {} };
-    geomUnit  = [0.2 1 3.5];
+    geomUnit  = [0.2 1.05 3.25];
     geomUnit2 = [0.2 1.05 0.35 0.4 0.35 0.25 0.6 0.4 0.6 0.3];
-	guigeom = { 1 1 geomUnit2 };
+	guigeom = { 1 geomUnit 1 geomUnit2 };
 	
     % create edit boxes
     % -----------------
@@ -138,7 +135,7 @@ if nargin == 0
         {'style' 'edit'       'string' ''      'tag' [ 'cond'  int2str(index) ] 'userdata' index 'Callback' condcom}, ...
         {'style' 'edit'       'string' ''      'tag' [ 'group' int2str(index) ] 'userdata' index 'Callback' grpcom}, ...
         {'style' 'edit'       'string' ''      'tag' [ 'task' int2str(index) ]  'userdata' index 'Callback' taskcom}, ...
-        {'style' 'pushbutton' 'string' 'CLear' 'tag' [ 'clear' int2str(index) ] 'userdata' index 'callback' delset} };
+        {'style' 'pushbutton' 'string' 'Clear' 'tag' [ 'clear' int2str(index) ] 'userdata' index 'callback' delset} };
     end
     
     guispec = { guispec{:}, ...
@@ -186,6 +183,7 @@ if nargin == 0
     % --------------------------------
     allcom = simplifycom(userdat2{4});
     options = {};
+    if ~isempty(outstruct.study_name), options = { options{:} 'name' outstruct.study_name }; end
     if ~isempty(allcom),                 options = { options{:} 'commands'    allcom    }; end
     options = { options{:} 'updatedat' 'on' };
     
@@ -215,7 +213,7 @@ if nargin == 0
     % check sessions
     % --------------
     allSessions = [ STUDY.datasetinfo.session ];
-    if ~isempty(allSessions)
+    if ~isempty(allSessions) && isnumeric(allSessions)
         if ~ismember(1, allSessions)
             fprintf(2, 'Sessions are usually numbered starting at 1; Do not use session to store custom information\n');
         end
@@ -268,11 +266,17 @@ elseif nargin > 1 && isa(ALLEEG, 'matlab.ui.Figure')
         case 'session'
             guiindex  = varargin{1};
             realindex = guiindex+(page-1)*10;
-            datasetinfo(realindex).session   = str2num(varargin{2});
-            if get(findobj(hdl, 'tag', 'copy_to_dataset'), 'value')
-                ALLEEG(realindex).session    = str2num(varargin{2});
+            sesval = strtrim(varargin{2});
+            if isempty(sesval)
+              sesval = [];
+            elseif all(isstrprop(sesval, 'digit'))
+              sesval = str2double(sesval);
             end
-            allcom = { allcom{:}, { 'index' realindex 'session' str2num(varargin{2}) } };
+            datasetinfo(realindex).session = sesval;
+            if get(findobj(hdl, 'tag', 'copy_to_dataset'), 'value')
+              ALLEEG(realindex).session = sesval;
+            end
+            allcom = { allcom{:}, { 'index' realindex 'session' sesval } };
             userdat{1} = ALLEEG;
             userdat{2} = datasetinfo;
             userdat{4} = allcom;
@@ -405,7 +409,7 @@ elseif nargin > 1 && isa(ALLEEG, 'matlab.ui.Figure')
                     set(tags.(['num' num2str(k)]), 'string', int2str(kk));
                     set(tags.(['set' num2str(k)]), 'string', fullfile(char(datasetinfo(kk).filepath), char(datasetinfo(kk).filename)));
                     set(tags.(['sub' num2str(k)]), 'string', char(datasetinfo(kk).subject));
-                    set(tags.(['sess' num2str(k)]), 'string', int2str(datasetinfo(kk).session));
+                    set(tags.(['sess' num2str(k)]), 'string', num2str(datasetinfo(kk).session));
                     set(tags.(['run' num2str(k)]),  'string', int2str(datasetinfo(kk).run));
                     set(tags.(['cond' num2str(k)]), 'string', char(datasetinfo(kk).condition));
                     set(tags.(['task' num2str(k)]), 'string', char(datasetinfo(kk).task));

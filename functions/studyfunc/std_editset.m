@@ -40,7 +40,7 @@
 %                 single dataset at index 1.
 %   'subject'   - [string] subject code.
 %   'condition' - [string] dataset condition. 
-%   'session '  - [integer] dataset session number.
+%   'session'   - [integer|string] dataset session number or label.
 %   'group'     - [string] dataset group.
 %   'task'      - [string] dataset task.
 %   'load'      - [filename] load dataset from specified filename. Can be 
