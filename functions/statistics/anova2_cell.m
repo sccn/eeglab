@@ -4,7 +4,7 @@
 %    >> [FC FR FI dfc dfr dfi] = anova2_cell( data );
 %
 % Inputs:
-%   data       = data consisting of PAIRED arrays to be compared. The last 
+%   data       = data consisting of UNPAIRED arrays to be compared. The last 
 %                dimension of the data array is used to compute ANOVA.
 % Outputs:
 %   FC   - F-value for columns.

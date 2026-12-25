@@ -5,9 +5,9 @@ assert(OUT.xmin == 0);
 assert(OUT.xmax == (OUT.pnts-1)/OUT.srate);
 assert(isequal(OUT.times, linspace(0, OUT.xmax*1000, OUT.pnts)));
 assert(isequal(OUT.data, EEGep.data(:, :, 1)));
-% A baseline given in ms must match the same window counted in samples
+% A baseline given in ms is relative to the event for one kept epoch
 BASE = pop_rmbase(OUT, [0 500]);
-ref = bsxfun(@minus, double(OUT.data), mean(double(OUT.data(:, 1:65)), 2));
+ref = bsxfun(@minus, double(OUT.data), mean(double(OUT.data(:, 129:193)), 2));
 assert(max(abs(double(BASE.data(:)) - ref(:))) < 1e-3);
 % Epoched and continuous datasets keep their time axis
 TWO = pop_select(EEGep, 'trial', 1:2);

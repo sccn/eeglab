@@ -162,9 +162,10 @@ end
 % check HED field with unicode characters
 % ---------------------------------------
 if isfield(STUDY.datasetinfo, 'trialinfo')
-    if isfield(STUDY.datasetinfo(1).trialinfo(1), 'HED')
+    hasHED = cellfun(@(x)isfield(x, 'HED'), { STUDY.datasetinfo.trialinfo });
+    if any(hasHED)
         changeUnicode = false;
-        for iDat = 1:length(STUDY.datasetinfo)
+        for iDat = find(hasHED)
             for iTrial = 1:length(STUDY.datasetinfo(iDat).trialinfo)
                 STUDY.datasetinfo(iDat).trialinfo(iTrial).HED(STUDY.datasetinfo(iDat).trialinfo(iTrial).HED > 255) = 32;
                 changeUnicode = true;

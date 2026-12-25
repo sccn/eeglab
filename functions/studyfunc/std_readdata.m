@@ -228,6 +228,9 @@ for iSubj = 1:length(subjectList)
          bigstruct.design.variable = struct([]);
     else bigstruct.design.variable = STUDY.design(opt.design).variable;
     end
+    if (strcmpi(opt.datatype, 'ersp') || strcmpi(opt.datatype, 'itc')) && (length(opt.channels) > 1 || ~isempty(opt.clusters))
+        bigstruct.tfdims = 4; % entries cached before issue 1163 may have lost the channel dimension
+    end
 
     % find component indices
     % ----------------------
@@ -570,7 +573,10 @@ function [dataout,erspbase] = processtf(dataSubject, xvals, datatype, singletria
     % compute ITC or ERSP
     if strcmpi(datatype, 'ersp')
         P = dataSubject .* conj(dataSubject);
-        dataout = newtimeftrialbaseln(P, xvals, g);
+        dataout = P;
+        for iChan = 1:size(P,4) % newtimeftrialbaseln expects the times in dimension 2
+            dataout(:,:,:,iChan) = newtimeftrialbaseln(P(:,:,:,iChan), xvals, g);
+        end
         % common baseline is removed in std_erspplot
         if strcmpi(singletrials, 'off')
             dataout = squeeze(mean(dataout, 3));
@@ -580,9 +586,10 @@ function [dataout,erspbase] = processtf(dataSubject, xvals, datatype, singletria
         if strcmpi(singletrials, 'off')
             if ~isfield(g, 'itctype'), g.itctype = 'phasecoher'; end
             if ndims(dataSubject) == 4
-                dataSubject = permute(dataSubject, [4 1 2 3]);
-                dataout = newtimefitc(dataSubject, g.itctype);
-                dataout = permute(dataout, [2 3 1]);
+                dataout = zeros(size(dataSubject,1), size(dataSubject,2), size(dataSubject,4));
+                for iChan = 1:size(dataSubject,4) % the trials stay in the 3rd dimension, even when there is only one
+                    dataout(:,:,iChan) = newtimefitc(dataSubject(:,:,:,iChan), g.itctype);
+                end
             else
                 dataout = newtimefitc(dataSubject, g.itctype);
             end

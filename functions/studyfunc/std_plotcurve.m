@@ -600,7 +600,11 @@ if ~isempty(opt.groupstats) && ~isempty(opt.condstats) && ng > 1 && nc > 1
              end
         end
     else
-        text(0,0.6, [ 'Plot main effect ' 10 'to see interaction' 10 '("Stat" button option)']);
+        if strcmpi(opt.effect, 'main')
+            text(0, 0.6, [ 'Interaction not' 10 'available with' 10 'FieldTrip statistics' ]);
+        else
+            text(0,0.6, [ 'Plot main effect ' 10 'to see interaction' 10 '("Stat" button option)']);
+        end
         axis off;
     end
 end
