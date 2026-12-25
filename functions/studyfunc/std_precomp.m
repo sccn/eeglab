@@ -396,7 +396,7 @@ if strcmpi(g.erpim, 'on')
 
             if ~isempty(inds)
                 filepath = STUDY.datasetinfo(inds(1)).filepath;
-                trialinfo = std_combtrialinfo(STUDY.datasetinfo, inds);
+                trialinfo = std_combtrialinfo(STUDY.datasetinfo, inds, [ALLEEG.trials]);
                 filebase = getfilename(filepath, uniqueSubjects{iSubj}, uniqueSessions{iSess}, fileSuffix, length(uniqueSessions) == 1);
     
                 addopts = { 'savetrials' g.savetrials 'recompute' g.recompute 'fileout' filebase 'trialinfo' trialinfo tmpparams{:} };
@@ -454,7 +454,7 @@ if strcmpi(g.ersp, 'on') || strcmpi(g.itc, 'on')
 
             if ~isempty(inds)
                 filepath = STUDY.datasetinfo(inds(1)).filepath;
-                trialinfo = std_combtrialinfo(STUDY.datasetinfo, inds);
+                trialinfo = std_combtrialinfo(STUDY.datasetinfo, inds, [ALLEEG.trials]);
                 filebase = getfilename(filepath, uniqueSubjects{iSubj}, uniqueSessions{iSess}, fileSuffix, length(uniqueSessions) == 1);
     
                 addopts = { 'savetrials' g.savetrials 'recompute' g.recompute 'fileout' filebase 'trialinfo' trialinfo tmpparams{:} };

@@ -230,6 +230,7 @@ if v6Flag
     if length(opt.channels) > 2 && isfield(fileData, 'chanall')
         chanlocsforinterp = fileData.chanlocsforinterp;
         tmpX = eval( fileData.chanall );
+        checktrialinfo(size(tmpX, 3), fileData.trialinfo);
         for iChan = 1:size(tmpX,1)
             fileData.(sprintf('chan%d', iChan)) = squeeze(tmpX(iChan,:,:));
         end
@@ -403,6 +404,7 @@ for index = 1:length(chan)
             tmpcache = tmpFieldData;
             hashcode = fileData.(fieldToRead);
         end
+        checktrialinfo(size(tmpFieldData, 2), fileData.trialinfo);
         tmpFieldData = tmpFieldData(indBegin1:indEnd1,trials);
         if ~isempty(subTrials)
             tmpFieldData = tmpFieldData(:, subTrials); 
@@ -417,6 +419,7 @@ for index = 1:length(chan)
             tmpFieldData = fileData.(fieldToRead)(indBegin1:indEnd1,trials);
             if ~isempty(subTrials), tmpFieldData = tmpFieldData(:, subTrials); end
         else
+            checktrialinfo(size(fileData.(fieldToRead), 3), fileData.trialinfo);
             tmpFieldData = fileData.(fieldToRead)(indBegin2:indEnd2,indBegin1:indEnd1,trials); % frequencies first here
             if ~isempty(subTrials), tmpFieldData = tmpFieldData(:, :, subTrials); end
         end
@@ -459,4 +462,12 @@ tmp = fclose(fid);
 txt=[txt,char(0)];
 txt=txt(1:find(txt==0,1,'first')-1);
 if ~isempty(strfind(txt, 'MATLAB 5.0')), v6 = true; else v6 = false; end
+
+function checktrialinfo(nTrials, trialinfo)
+
+if length(trialinfo) ~= nTrials
+    error(['STUDY measure file has %d trial labels for %d trials. ' ...
+        'Recompute the measure with "Overwrite files on disk" checked or ''recompute'',''on''.'], ...
+        length(trialinfo), nTrials);
+end
 
