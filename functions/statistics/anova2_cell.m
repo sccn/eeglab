@@ -231,6 +231,7 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
 
 function SS = contrastss(m, n, L, sz)
     if isempty(L), SS = zeros(sz); return; end
+    if any(n(:) == 0), SS = nan(sz); return; end
     q  = reshape(m, [], numel(n))*L';
     SS = reshape(sum( (q/(L*diag(1./n(:))*L')).*q, 2 ), sz);
 
