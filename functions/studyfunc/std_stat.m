@@ -34,6 +34,14 @@
 %                  function, it is only used to compute naccu above. NaN
 %                  means that no threshold has been set.
 %  'mcorrect'    - ['none'|'fdr'] apply correcting for multiple comparisons.
+%  'sphericity'  - ['assumed'|'gg'] sphericity assumption for repeated
+%                  factors in mixed designs ('gg' uses Greenhouse-Geisser).
+%                  {default: 'assumed'}
+%  'subjects'    - [cell array] cell array of subject ID cell arrays with
+%                  the same dimensions as 'data', used to match repeated
+%                  measurements in mixed designs. When absent or empty,
+%                  column i in every row of the paired variable within each
+%                  group is assumed to belong to the same subject.
 %  'mode'        - ['eeglab'|'fieldtrip'] statistical framework to use. 
 %                  'eeglab' uses EEGLAB statistical functions and 'fieldtrip'
 %                  uses Fieldtrip statistical functions. Default is 'eeglab'.
@@ -161,11 +169,56 @@ if strcmpi(opt.mode, 'eeglab')
         end
     end
     if ( strcmpi(opt.groupstats, 'on') || strcmpi(opt.condstats, 'on') ) && ng > 1 && nc > 1
-        opt.paired = sort(opt.paired); % put 'off' first if present
-        [F, df, pval] = statcond(data, 'method', opt.eeglab.method, 'naccu', opt.eeglab.naccu, 'paired', opt.paired{1});
-        for index = 1:length(pval)
-            pinter{index} = squeeze(pval{index});
-            statsinter{index} = squeeze(F{index});
+        isMixed = length(opt.paired) == 2 && ...
+            ((strcmpi(opt.paired{1}, 'on') && strcmpi(opt.paired{2}, 'off')) || ...
+             (strcmpi(opt.paired{1}, 'off') && strcmpi(opt.paired{2}, 'on')));
+        if isMixed && isfield(opt, 'singletrials') && strcmpi(opt.singletrials, 'on')
+            fprintf('Single-trial mixed design: treating trials as independent observations.\n');
+            [F, df, pval] = statcond(data, 'method', opt.eeglab.method, 'naccu', opt.eeglab.naccu, 'paired', 'off');
+            for index = 1:length(pval)
+                pinter{index} = squeeze(pval{index});
+                statsinter{index} = squeeze(F{index});
+            end
+        elseif isMixed
+            dataMixed = data;
+            if isfield(opt, 'subjects'), subjMixed = opt.subjects; else subjMixed = {}; end
+            swapFactors = strcmpi(opt.paired{1}, 'off') && strcmpi(opt.paired{2}, 'on');
+            if swapFactors
+                dataMixed = dataMixed.';
+                if ~isempty(subjMixed), subjMixed = subjMixed.'; end
+            end
+            if isfield(opt.eeglab, 'sphericity') && ~isempty(opt.eeglab.sphericity)
+                sphericity = opt.eeglab.sphericity;
+            else
+                sphericity = 'assumed';
+            end
+            try
+                [F, df, pval] = statcondmixed(dataMixed, 'method', opt.eeglab.method, ...
+                    'naccu', opt.eeglab.naccu, 'subjects', subjMixed, 'sphericity', sphericity);
+                if swapFactors
+                    pval([1 2]) = pval([2 1]);
+                    F([1 2])    = F([2 1]);
+                end
+                for index = 1:length(pval)
+                    pinter{index} = squeeze(pval{index});
+                    statsinter{index} = squeeze(F{index});
+                end
+            catch err
+                if any(strcmp(err.identifier, {'statcondmixed:incomplete', 'statcondmixed:ambiguous', 'statcondmixed:bootstrap'})) && ...
+                        isfield(opt, 'effect') && strcmpi(opt.effect, 'marginal')
+                    warning(err.identifier, '%s', err.message);
+                    pinter = {};
+                    statsinter = {};
+                else
+                    rethrow(err);
+                end
+            end
+        else
+            [F, df, pval] = statcond(data, 'method', opt.eeglab.method, 'naccu', opt.eeglab.naccu, 'paired', opt.paired{1});
+            for index = 1:length(pval)
+                pinter{index} = squeeze(pval{index});
+                statsinter{index} = squeeze(F{index});
+            end
         end
     end
     

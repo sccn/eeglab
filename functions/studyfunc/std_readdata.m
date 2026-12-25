@@ -428,7 +428,12 @@ end
 if nargout > 6
     datainfo = reorganizedatastruct(dataTmpSubj);
     try
-        setinds = cellfun(@(x)[x.index], datainfo, 'UniformOutput', false);
+        setinds = cell(size(datainfo));
+        for iCell = 1:numel(datainfo)
+            if ~isempty(datainfo{iCell})
+                setinds{iCell} = [datainfo{iCell}.index];
+            end
+        end
     catch
         error('Error generating dataset indices, either remove the setinds output or recompute your measures')
     end

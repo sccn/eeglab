@@ -47,6 +47,9 @@
 %                  comparisons. 'fdr' uses false discovery rate. See the fdr 
 %                  function for more information. Default is
 %                  none'.
+%  'sphericity'  - ['assumed'|'gg'] sphericity assumption for repeated
+%                  factors in mixed designs ('gg' uses Greenhouse-Geisser)
+%                  {default: 'assumed'}
 %
 % Fieldtrip statistics:
 %  'fieldtripmethod' - ['analytic'|'montecarlo'] statistical 
@@ -323,7 +326,7 @@ else
             if strcmpi(v, 'statistics'), v = 'method'; end % backward compatibility
             if strcmpi(v, 'threshold' ), v = 'alpha';  end % backward compatibility
             
-            if strcmpi(v, 'alpha') || strcmpi(v, 'method') || strcmpi(v, 'naccu') || strcmpi(v, 'mcorrect') 
+            if strcmpi(v, 'alpha') || strcmpi(v, 'method') || strcmpi(v, 'naccu') || strcmpi(v, 'mcorrect') || strcmpi(v, 'sphericity')
                 paramstruct = setfield(paramstruct, 'eeglab', v, varargin{index+1});
             elseif ~isempty(findstr('fieldtrip', v))
                 v2 = v(10:end);
@@ -361,6 +364,7 @@ if ~isfield(paramstruct.eeglab, 'naccu'),    paramstruct.eeglab.naccu = []; end
 if ~isfield(paramstruct.eeglab, 'alpha' ),   paramstruct.eeglab.alpha = NaN; end
 if ~isfield(paramstruct.eeglab, 'method'),   paramstruct.eeglab.method = 'param'; end
 if ~isfield(paramstruct.eeglab, 'mcorrect'), paramstruct.eeglab.mcorrect = 'none'; end
+if ~isfield(paramstruct.eeglab, 'sphericity'), paramstruct.eeglab.sphericity = 'assumed'; end
 if ~isfield(paramstruct.fieldtrip, 'naccu'),  paramstruct.fieldtrip.naccu = []; end
 if ~isfield(paramstruct.fieldtrip, 'method'), paramstruct.fieldtrip.method = 'analytic'; end
 if ~isfield(paramstruct.fieldtrip, 'alpha'),  paramstruct.fieldtrip.alpha  = NaN; end

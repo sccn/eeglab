@@ -252,8 +252,15 @@ if ~isempty(opt.channels)
         error('Cannot plot several channels on the same figure when using single trial statistics');
     end
 
-    [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, 'channels', opt.channels, 'timerange', params.timerange, ...
-        'freqrange', params.freqrange, 'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', opt.datatype, 'subbaseline', params.subbaseline);
+    needSubjects = ismixedstats(stats);
+    readArgs = { 'channels', opt.channels, 'timerange', params.timerange, ...
+        'freqrange', params.freqrange, 'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', opt.datatype, 'subbaseline', params.subbaseline };
+    if needSubjects
+        [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo] = std_readdata(STUDY, ALLEEG, readArgs{:});
+        stats.subjects = extractsubjects(datainfo);
+    else
+        [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, readArgs{:});
+    end
     % 'concatenate', params.concatenate NOT TAKEN INTO ACCOUNT
     paramsersp = zscorescale(paramsersp);
     unitPower = newtimefpowerunit(paramsersp);
@@ -441,10 +448,20 @@ else
         stats.condstats = 'off'; stats.groupstats = 'off';
     end
     
+    needSubjects = ismixedstats(stats);
     for index = 1:length(opt.clusters)
 
-        [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'datatype', opt.datatype, ...
-            'component', opt.comps, 'singletrials', stats.singletrials, 'subbaseline', params.subbaseline, 'timerange', params.timerange, 'freqrange', params.freqrange, 'design', opt.design, 'concatenate', params.concatenate);
+        readArgs = { 'clusters', opt.clusters(index), 'datatype', opt.datatype, ...
+            'component', opt.comps, 'singletrials', stats.singletrials, 'subbaseline', params.subbaseline, 'timerange', params.timerange, 'freqrange', params.freqrange, 'design', opt.design, 'concatenate', params.concatenate };
+        if needSubjects
+            [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo] = std_readdata(STUDY, ALLEEG, readArgs{:});
+            stats.subjects = extractsubjects(datainfo);
+            if any(cellfun(@(c) numel(unique(c)) < numel(c), stats.subjects(:)))
+                fprintf('Multiple components per subject in cluster: treating components as independent cases.\n');
+            end
+        else
+            [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, readArgs{:});
+        end
         if length(opt.clusters) > 1, try, subplot(nr,nc,index, 'align'); catch, subplot(nr,nc,index); end; end
         paramsersp = zscorescale(paramsersp);
         unitPower = newtimefpowerunit(paramsersp);
@@ -571,5 +588,22 @@ if isfield(params, 'basenorm') && strcmpi(params.basenorm, 'on')
     notrialbase = ~isfield(params, 'trialbase') || strcmpi(params.trialbase, 'off');
     if ~(nobaseline && notrialbase)
         params.scale = 'abs';
+    end
+end
+
+function tf = ismixedstats(stats)
+tf = isfield(stats, 'paired') && length(stats.paired) == 2 && ...
+     ((strcmpi(stats.paired{1}, 'on') && strcmpi(stats.paired{2}, 'off')) || ...
+      (strcmpi(stats.paired{1}, 'off') && strcmpi(stats.paired{2}, 'on'))) && ...
+     strcmpi(stats.singletrials, 'off') && ...
+     (strcmpi(stats.condstats, 'on') || strcmpi(stats.groupstats, 'on'));
+
+function subjects = extractsubjects(datainfo)
+subjects = cell(size(datainfo));
+for iCell = 1:numel(datainfo)
+    if isempty(datainfo{iCell})
+        subjects{iCell} = {};
+    else
+        subjects{iCell} = { datainfo{iCell}.subject };
     end
 end

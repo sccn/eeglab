@@ -34,6 +34,7 @@ For more information see the help message of each m function.
 Content
 -------
 statcond      - main function to compute paired or unpaired t-test, 1-way anova and 2-way anova
+statcondmixed - compute split-plot (mixed) 2-way anova and permutation tests
 fdr           - implement False Detection Rate method to correct for multiple comparisons
 teststat      - function testing the statcond function output
 ttest_cell    - computes paired t-test

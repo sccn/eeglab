@@ -249,13 +249,20 @@ if ~isempty(opt.channels)
     end
 
     chaninds = 1:length(opt.channels);
+    needSubjects = ismixedstats(stats);
 
     if strcmpi(opt.datatype, 'erp')
-        [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'channels', opt.channels(chaninds), 'timerange', params.timerange, ...
-                'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype]);
+        readArgs = { 'channels', opt.channels(chaninds), 'timerange', params.timerange, ...
+                'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype] };
     else
-        [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'channels', opt.channels(chaninds), 'freqrange', params.freqrange, ...
-                'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean);
+        readArgs = { 'channels', opt.channels(chaninds), 'freqrange', params.freqrange, ...
+                'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean };
+    end
+    if needSubjects
+        [STUDY, erpdata, alltimes, ~, ~, fileparams, ~, datainfo] = std_readdata(STUDY, ALLEEG, readArgs{:});
+        stats.subjects = extractsubjects(datainfo);
+    else
+        [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, readArgs{:});
     end
     unity = curveunit(opt.unitx, fileparams);
     if ~strcmpi(params.averagechan, 'off') && length(chaninds) > 1
@@ -368,15 +375,22 @@ else
     nr = ceil(length(opt.clusters)/nc);
     comp_names = {};
     
+    needSubjects = ismixedstats(stats);
     for index = 1:length(opt.clusters)
 
         if length(opt.clusters) > 1, subplot(nr,nc,index); end
         if strcmpi(opt.datatype, 'erp')
-            [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'timerange', params.timerange, ...
-                    'component', opt.comps, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype]);
+            readArgs = { 'clusters', opt.clusters(index), 'timerange', params.timerange, ...
+                    'component', opt.comps, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype] };
         else
-            [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'freqrange', params.freqrange, ...
-                    'component', opt.comps, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean);
+            readArgs = { 'clusters', opt.clusters(index), 'freqrange', params.freqrange, ...
+                    'component', opt.comps, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean };
+        end
+        if needSubjects
+            [STUDY, erpdata, alltimes, ~, ~, fileparams, ~, datainfo] = std_readdata(STUDY, ALLEEG, readArgs{:});
+            stats.subjects = extractsubjects(datainfo);
+        else
+            [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, readArgs{:});
         end
         unity = curveunit(opt.unitx, fileparams);
         if isempty(erpdata), return; end
@@ -396,6 +410,9 @@ else
             if all(cellfun(@(x)size(x,2), erpdata2(:)) == length(subjects))  % NOT single trial data
                 keepInd = find(~isnan(erpdata2{iDat}(1,:)));
                 erpdata2{iDat} = erpdata2{iDat}(:,keepInd);
+                if needSubjects && ~isempty(stats.subjects{iDat})
+                    stats.subjects{iDat} = stats.subjects{iDat}(keepInd);
+                end
                 tmpSubjects = subjects(keepInd);
                 comps       = STUDY.cluster(opt.clusters(index)).comps(keepInd);
             else
@@ -407,6 +424,9 @@ else
             end
         end
         sbtitles = reshape(sbtitles, size(erpdata2));
+        if needSubjects && any(cellfun(@(c) numel(unique(c)) < numel(c), stats.subjects(:)))
+            fprintf('Multiple components per subject in cluster: treating components as independent cases.\n');
+        end
         
         [pcond, pgroup, pinter] = std_stat(erpdata2, stats);
         if strcmpi(opt.noplot, 'on'), return; end
@@ -491,4 +511,21 @@ if isfield(v, 'fieldtrip')
         s3{index} = [ 'fieldtrip' s3{index} ];
     end
     s = { s{:} s3{:} };
+end
+
+function tf = ismixedstats(stats)
+tf = isfield(stats, 'paired') && length(stats.paired) == 2 && ...
+     ((strcmpi(stats.paired{1}, 'on') && strcmpi(stats.paired{2}, 'off')) || ...
+      (strcmpi(stats.paired{1}, 'off') && strcmpi(stats.paired{2}, 'on'))) && ...
+     strcmpi(stats.singletrials, 'off') && ...
+     (strcmpi(stats.condstats, 'on') || strcmpi(stats.groupstats, 'on'));
+
+function subjects = extractsubjects(datainfo)
+subjects = cell(size(datainfo));
+for iCell = 1:numel(datainfo)
+    if isempty(datainfo{iCell})
+        subjects{iCell} = {};
+    else
+        subjects{iCell} = { datainfo{iCell}.subject };
+    end
 end
