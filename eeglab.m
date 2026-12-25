@@ -2047,12 +2047,12 @@ else
 	set( g.mainwin5, 'String', '- If newly imported raw dataset');
 	set( g.mainwin6, 'String', '  "Edit > Channel locations" (look up locations)');
 	set( g.mainwin7, 'String', '  "File > Import event info" (for continuous data)');
-	set( g.mainwin8, 'String', '- Filter data: "Tools > Filter data"');
-	set( g.mainwin9, 'String', '- Reject data: "Tools > Reject data by eye"');
-	set( g.mainwin10,'String', '- Run ICA: "Tools > Run ICA" (can take time)');
-	set( g.mainwin11,'String', '- Reject by ICA: "Tools > Reject data using ICA"');
+	set( g.mainwin8, 'String', '- Filter data: "Tools > Filter the data"');
+	set( g.mainwin9, 'String', '- Reject: "Tools > Inspect/reject data by eye"');
+	set( g.mainwin10,'String', '- Run ICA: "Tools > Decompose data by ICA"');
+	set( g.mainwin11,'String', '- Remove: "Tools > Remove components from data"');
 	set( g.mainwin12,'String', '- Epoch data: "Tools > Extract epochs"');
-	set( g.mainwin13,'String', '- Plot ERP: "Plot > Channel ERP > In scalp array"');
+	set( g.mainwin13,'String', '- "Plot > Channel ERPs > In scalp/rect. array"');
 end
 
 % ERPLAB 
