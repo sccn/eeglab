@@ -117,9 +117,7 @@ def encode_val(v: Any) -> str:
 # Reading MAT v6 / v7.3 files
 # ---------------------------------------------------------------------------
 def is_hdf5(path: Path) -> bool:
-    with open(path, "rb") as f:
-        sig = f.read(8)
-    return sig == b"\x89HDF\r\n\x1a\n"
+    return bool(h5py.is_hdf5(path))  # MATLAB puts a 512-byte header first
 
 
 def read_datastamp(path: Path) -> str:
@@ -189,7 +187,7 @@ def load_eeg_set(set_path: Path) -> dict[str, Any]:
             _, elems = _h5_decode_item(f, root)
             eeg = elems[0]
     else:
-        mat = scipy.io.loadmat(set_path, struct_as_record=False, squeeze_me=False)
+        mat = scipy.io.loadmat(set_path, struct_as_record=False, squeeze_me=False, uint16_codec="latin1")
         if "EEG" in mat:
             eeg = _scipy_struct_to_dict(mat["EEG"][0, 0])
         else:
@@ -435,7 +433,8 @@ def build_datastamp(
 
         rmcomps = opts.get("rmcomps", [])
         if is_comp or not rmcomps or all(
-            (x is None or (isinstance(x, np.ndarray) and x.size == 0) or x == []) for x in rmcomps
+            (x is None or (isinstance(x, np.ndarray) and x.size == 0) or (isinstance(x, list) and len(x) == 0))
+            for x in rmcomps
         ):
             kv["rmcomps"] = ""
         else:
