@@ -5,15 +5,17 @@
 %
 % Inputs:
 %   pvals   - vector or array of p-values
-%   alpha   - threshold value (non-corrected). If no alpha is given
-%             each p-value is used as its own alpha and FDR corrected
-%             array is returned.
+%   alpha   - threshold value (non-corrected). If no alpha is given,
+%             p_fdr is the array of Benjamini-Hochberg adjusted
+%             p-values, the same size as pvals.
 %   fdrtype - ['parametric'|'nonParametric'] FDR type. Default is  
 %             'parametric'.
 %
 % Outputs:
 %   p_fdr    - pvalue used for threshold (based on independence
-%              or positive dependence of measurements)
+%              or positive dependence of measurements), or array of
+%              Benjamini-Hochberg adjusted p-values (same size as pvals)
+%              if no alpha is given.
 %   p_masked - p-value thresholded. Same size as pvals. Can only be 0 or 1.
 %
 % Author: Arnaud Delorme, SCCN, 2008-
@@ -52,7 +54,7 @@ function [pID, p_masked] = fdr(pvals, q, fdrType);
 
 if nargin < 3, fdrType = 'parametric'; end
 if isempty(pvals), pID = []; return; end
-p = sort(pvals(:));
+[p, order] = sort(pvals(:));
 V = length(p);
 I = (1:V)';
 
@@ -60,12 +62,10 @@ cVID = 1;
 cVN = sum(1./(1:V));
 
 if nargin < 2
+    % Benjamini-Hochberg adjusted p-values (NaN entries are returned as 1)
+    adjusted = flipud(cummin(flipud(V./I.*p)));
     pID = ones(size(pvals));
-    thresholds = exp(linspace(log(0.1),log(0.000001), 1000));
-    for index = 1:length(thresholds)
-        [tmp p_masked] = fdr(pvals, thresholds(index));
-        pID(p_masked) = thresholds(index);    
-    end
+    pID(order) = min(adjusted, 1);
 else
     if strcmpi(fdrType, 'parametric')
         pID = p(max(find(p<=I/V*q/cVID))); % standard FDR
