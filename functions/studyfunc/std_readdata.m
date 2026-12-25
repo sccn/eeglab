@@ -100,6 +100,7 @@ end
 STUDY = pop_erpparams(STUDY, 'default');
 STUDY = pop_specparams(STUDY, 'default');
 STUDY = pop_erspparams(STUDY, 'default');
+STUDY = pop_erpimparams(STUDY, 'default');
 [opt, moreopts] = finputcheck( varargin, { ...
     'design'        'integer' []             STUDY.currentdesign;
     'channels'      'cell'    []             {};
@@ -627,11 +628,11 @@ function [dataout, eventout] = processerpim(dataSubject, events, xvals, g)
          lastx  = sum(~isnan(events));
     else lastx  = size(dataSubject,2);
     end
-    if lastx < finallines + floor((g.smoothing-1)/2) + 3
+    if lastx < finallines + floor((smoothing-1)/2) + 3
         error('The default number of ERPimage lines is too large for one of the dataset');
     end
     firstx = 1;
-    xwidth = g.smoothing;
+    xwidth = smoothing;
     %xadv   = lastx/finallines;
     nout   = finallines; %floor(((lastx-firstx+xadv+1)-xwidth)/xadv);
     nlines = (lastx-xwidth)/(nout-0.5)*i; % make it imaginary

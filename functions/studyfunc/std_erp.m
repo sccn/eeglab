@@ -166,11 +166,10 @@ if exist(filename, 'file') && strcmpi(g.recompute, 'off')
         fprintf('File "%s" found on disk, no need to recompute\n', filenameshort);
 
         if nargout > 0
-            setinfo.filebase = filename;
             if strcmpi(prefix, 'comp')
-                [X, ~, t] = std_readfile(setinfo, 'components', g.components, 'timelimits', g.timerange, 'measure', 'erp');
+                [X, ~, t] = std_readfile(filename, 'components', g.components, 'timelimits', g.timerange, 'measure', 'erp');
             else
-                [X, ~, t] = std_readfile(setinfo, 'channels', g.channels,  'timelimits', g.timerange, 'measure', 'erp');
+                [X, ~, t] = std_readfile(filename, 'channels', g.channels,  'timelimits', g.timerange, 'measure', 'erp');
             end
             if ~isempty(X), return; end
         else
