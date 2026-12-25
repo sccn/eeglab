@@ -126,20 +126,25 @@
 %                     below. Again, [NaN] Prevent baseline subtraction.
 %                     {default: 0 -> all negative time values}. 
 %       'powbase'   = Baseline spectrum to log-subtract {default|NaN -> from data}
+%                     With 'trialbase', 'full', use powbase from another
+%                     'full' call instead of a power spectrum.
 %       'commonbase' = ['on'|'off'] use common baseline when comparing two 
 %                     conditions {default: 'on'}.
 %       'basenorm'  = ['on'|'off'] 'on' normalize baseline in the power spectral
 %                     average; else 'off', divide by the average power across 
 %                     trials at each frequency (gain model). {default: 'off'}
-%       'trialbase' = ['on'|'off'|'full'] perform baseline (normalization or division 
-%                     above in single trial instead of the trial average. Default
-%                     if 'off'. 'full' is an option that perform single
-%                     trial normalization (or simple division based on the
-%                     'basenorm' input over the full trial length) before
-%                     performing standard baseline removal. It has been
-%                     shown to be less sensitive to noisy trials in Grandchamp R, 
-%                     Delorme A. (2011) Single-trial normalization for event-related 
-%                     spectral decomposition reduces sensitivity to noisy trials. 
+%       'trialbase' = ['on'|'off'|'full'] 'off' (default) averages power
+%                     across trials, then corrects the average with its baseline.
+%                     'on' corrects each trial with its own baseline, then
+%                     averages. This can bias poststimulus ERSP values upward.
+%                     'full' divides each trial by its mean over the whole
+%                     trial (or z-scores it if 'basenorm' is 'on'), averages
+%                     trials, then corrects the average as for 'off'. With
+%                     'baseline', NaN, 'on' and 'full' both use the whole
+%                     trial and skip the second correction.
+%                     See Grandchamp R, Delorme A. (2011) Single-trial
+%                     normalization for event-related spectral decomposition
+%                     reduces sensitivity to noisy trials.
 %                     Front Psychol. 2:236.
 %
 %    Optional time warping parameter: 
@@ -256,11 +261,12 @@
 %            itc    = (nfreqs,timesout) matrix of complex inter-trial coherencies.
 %                     itc is complex -- ITC magnitude is abs(itc); ITC phase in radians
 %                     is angle(itc), or in deg phase(itc)*180/pi.
-%          powbase  = baseline power spectrum. Note that even, when selecting the 
-%                     the 'trialbase' option, the average power spectrum is
-%                     returned (not trial based). To obtain the baseline of
-%                     each trial, recompute it manually using the tfdata
-%                     output described below.
+%          powbase  = baseline power spectrum for 'trialbase', 'off'.
+%                     For 'full', the baseline mean of the trial average
+%                     after full-trial correction. With 'basenorm', 'off',
+%                     this is a unitless ratio (in dB on the log scale with
+%                     a baseline) that can be reused as 'powbase' with 'full'.
+%                     For 'on', it is 1 (0 with 'basenorm', 'on').
 %            times  = vector of output times (spectral time window centers) (in ms).
 %            freqs  = vector of frequency bin centers (in Hz).
 %         erspboot  = (nfreqs,2) matrix of [lower upper] ERSP significance.
@@ -982,15 +988,26 @@ if iscell(data)
     if ~isnan( g.baseline(1) ) && ~isnan( mbase1(1) ) && isnan(g.powbase(1)) && strcmpi(g.commonbase, 'on')
         disp('Recomputing baseline power: using the grand mean of both conditions ...');
         mbase = (mbase1 + mbase2)/2;
-        P1 = P1 + repmat(mbase1(1:size(P1,1))',[1 size(P1,2)]);
-        P2 = P2 + repmat(mbase2(1:size(P1,1))',[1 size(P1,2)]);
-        P1 = P1 - repmat(mbase (1:size(P1,1))',[1 size(P1,2)]);
-        P2 = P2 - repmat(mbase (1:size(P1,1))',[1 size(P1,2)]);
-        if ~isnan(g.alpha)
-            Pboot1 = Pboot1 + repmat(mbase1(1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
-            Pboot2 = Pboot2 + repmat(mbase2(1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
-            Pboot1 = Pboot1 - repmat(mbase (1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
-            Pboot2 = Pboot2 - repmat(mbase (1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+        if strcmpi(g.scale, 'abs') % ERSP is a ratio to baseline power
+            ratio1 = mbase1(1:size(P1,1))'./mbase(1:size(P1,1))';
+            ratio2 = mbase2(1:size(P1,1))'./mbase(1:size(P1,1))';
+            P1 = P1 .* repmat(ratio1,[1 size(P1,2)]);
+            P2 = P2 .* repmat(ratio2,[1 size(P1,2)]);
+            if ~isnan(g.alpha)
+                Pboot1 = Pboot1 .* repmat(ratio1,[1 size(Pboot1,2) size(Pboot1,3)]);
+                Pboot2 = Pboot2 .* repmat(ratio2,[1 size(Pboot1,2) size(Pboot1,3)]);
+            end
+        else
+            P1 = P1 + repmat(mbase1(1:size(P1,1))',[1 size(P1,2)]);
+            P2 = P2 + repmat(mbase2(1:size(P1,1))',[1 size(P1,2)]);
+            P1 = P1 - repmat(mbase (1:size(P1,1))',[1 size(P1,2)]);
+            P2 = P2 - repmat(mbase (1:size(P1,1))',[1 size(P1,2)]);
+            if ~isnan(g.alpha)
+                Pboot1 = Pboot1 + repmat(mbase1(1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+                Pboot2 = Pboot2 + repmat(mbase2(1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+                Pboot1 = Pboot1 - repmat(mbase (1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+                Pboot2 = Pboot2 - repmat(mbase (1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+            end
         end
         verboseprintf(g.verbose, '\nSubtracting the common power baseline ...\n');
         meanmbase = mbase;
@@ -1046,10 +1063,19 @@ if iscell(data)
         % -------------------------------------------
         alltfX1power = alltfX1.*conj(alltfX1);
         alltfX2power = alltfX2.*conj(alltfX2);
+        if strcmpi(g.trialbase, 'full') % same single-trial correction as for each condition
+            alltfX1power = newtimeftrialbaseln(alltfX1power, timesout, 'baseline', g.baseline, 'basenorm', g.basenorm, 'trialbase', g.trialbase);
+            alltfX2power = newtimeftrialbaseln(alltfX2power, timesout, 'baseline', g.baseline, 'basenorm', g.basenorm, 'trialbase', g.trialbase);
+        end
         
         if ~isnan(mbase{1}(1))
-            mbase1 = 10.^(mbase{1}(1:size(alltfX1,1))'/20);
-            mbase2 = 10.^(mbase{2}(1:size(alltfX1,1))'/20);
+            if strcmpi(g.scale, 'abs')
+                mbase1 = sqrt(mbase{1}(1:size(alltfX1,1))');
+                mbase2 = sqrt(mbase{2}(1:size(alltfX1,1))');
+            else
+                mbase1 = 10.^(mbase{1}(1:size(alltfX1,1))'/20);
+                mbase2 = 10.^(mbase{2}(1:size(alltfX1,1))'/20);
+            end
             alltfX1 = alltfX1./repmat(mbase1/2,[1 size(alltfX1,2) size(alltfX1,3)]);
             alltfX2 = alltfX2./repmat(mbase2/2,[1 size(alltfX2,2) size(alltfX2,3)]);
             alltfX1power = alltfX1power./repmat(mbase1,[1 size(alltfX1power,2) size(alltfX1power,3)]);
@@ -1414,7 +1440,7 @@ end
 % ---------------------------
 mbaseindb = false; % true when mbase is converted to dB below
 if strcmpi(g.scale, 'log')
-    if ~isnan( g.baseline(1) ) && ~isnan( mbase(1) ) && strcmpi(g.trialbase, 'off'), mbase = log10(mbase)*10; mbaseindb = true; end
+    if ~isnan( g.baseline(1) ) && ~isnan( mbase(1) ) && ~strcmpi(g.trialbase, 'on'), mbase = log10(mbase)*10; mbaseindb = true; end
     P = 10 * log10(P);
     if ~isempty(Pboot)
         Pboot = 10 * log10(Pboot);

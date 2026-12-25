@@ -13,6 +13,7 @@
 %                  default is to use data.
 %
 % Optional inputs: same as STD_LIMO
+%   'verbose', 'noGUI' - print warnings instead of opening dialogs.
 %
 % Graphical interface:
 %   "See GLM factors" - [push button] See all the GLM factors or columns in
@@ -119,6 +120,15 @@ else
     measureflagindx = 1;
 end
 
+% Read the flag before checking the datasets, leaving the options for std_limo.
+nogui = false;
+for iArg = 1:2:length(varargin)-1
+    if ischar(varargin{iArg}) && strcmpi(varargin{iArg}, 'verbose') && ...
+            ischar(varargin{iArg+1}) && strcmpi(varargin{iArg+1}, 'noGUI')
+        nogui = true;
+    end
+end
+
 % check for empty relative paths
 for iSet = 1:length(STUDY.datasetinfo)
     if isempty(STUDY.datasetinfo(iSet).filepath)
@@ -127,13 +137,32 @@ for iSet = 1:length(STUDY.datasetinfo)
     end
 end
 
-% check that channel location are present
-ALLEEG = eeg_checkset(ALLEEG, 'chanloc');
+% Avoid the channel location dialog in eeg_checkset when running a script.
+missingLocs = false;
+if nogui
+    for iSet = 1:length(ALLEEG)
+        locs = ALLEEG(iSet).chanlocs;
+        if isempty(locs) || ~isfield(locs, 'theta') || all(cellfun('isempty', { locs.theta }))
+            missingLocs = true;
+            break;
+        end
+    end
+end
+if missingLocs
+    disp('Warning: This functionality requires channel location information.');
+else
+    ALLEEG = eeg_checkset(ALLEEG, 'chanloc');
+end
 
 if isfield(STUDY, 'group') && length(STUDY.group) > 1
-    warndlg2([ 'Your STUDY have groups of subjects. This will only be relevant' 10 ...
-               'for 2nd-level LIMO analysis and will be ignored at the 1st' 10 ...
-               '(single subject) level.'] );
+    txt = [ 'Your STUDY have groups of subjects. This will only be relevant' 10 ...
+            'for 2nd-level LIMO analysis and will be ignored at the 1st' 10 ...
+            '(single subject) level.' ];
+    if nogui
+        disp([ 'Warning: ' txt ]);
+    else
+        warndlg2(txt);
+    end
 end
 
 if nargin < 4

@@ -9,7 +9,6 @@ same = {
   {'baseline', NaN, 'scale', 'abs'}
   {'baseline', NaN, 'trialbase', 'full'}
   {'trialbase', 'on'}
-  {'trialbase', 'full'}
   {'scale', 'abs'}
 };
 for k = 1:size(same, 1)
@@ -25,7 +24,17 @@ assert(abs(powbaseold(5) - 1011.47858365) <= 1e-6 * 1011.47858365);
 
 % With a baseline and the log scale, the old format converts dB to linear.
 % Reference value from develop (5059b8571).
-[~, ~, powbase] = newtimef(dat, args{:});
-[~, ~, powbaseold] = newtimef(dat, args{:}, 'outputformat', 'old');
-assert(max(abs(powbaseold - 10.^(powbase/10)) ./ powbaseold) < 1e-12);
-assert(abs(powbaseold(5) - 1110.69568928) <= 1e-6 * 1110.69568928);
+converted = {
+  {}
+  {'trialbase', 'full'}
+};
+for k = 1:size(converted, 1)
+  extra = converted{k};
+  [ersp, itc, powbase] = newtimef(dat, args{:}, extra{:});
+  [erspold, itcold, powbaseold] = newtimef(dat, args{:}, extra{:}, 'outputformat', 'old');
+  assert(max(abs(powbaseold - 10.^(powbase/10)) ./ powbaseold) < 1e-12, ...
+    'Unexpected converted powbase in case %d', k);
+  assert(isequal(erspold, ersp));
+  assert(isequal(itcold, abs(itc)));
+  if k == 1, assert(abs(powbaseold(5) - 1110.69568928) <= 1e-6 * 1110.69568928); end
+end
