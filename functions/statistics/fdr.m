@@ -21,7 +21,8 @@
 % Author: Arnaud Delorme, SCCN, 2008-
 %         Based on a function by Tom Nichols
 %
-% Reference: Bejamini & Yekutieli (2001) The Annals of Statistics
+% References: Benjamini & Hochberg (1995) J. R. Stat. Soc. B 57(1):289-300
+%             Benjamini & Yekutieli (2001) The Annals of Statistics
 
 % Copyright (C) 2002 Arnaud Delorme, Salk Institute, arno@salk.edu
 %
