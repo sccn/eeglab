@@ -34,5 +34,7 @@ assert(~any(mask{1}(:)));
 mask = std_stat({a; b}, opts{:}, 'mcorrect', 'none');
 assert(~mask{1}(1) && all(mask{1}(2:end)));
 if ~exist('OCTAVE_VERSION', 'builtin')
-  clear restoreRng savedRng;
+  clear restoreRng;
+  assert(isequal(rng, savedRng));
+  clear savedRng;
 end
