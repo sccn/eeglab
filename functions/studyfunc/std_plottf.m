@@ -217,7 +217,7 @@ end
 % -------------------------------
 statmask = 0;
 if strcmpi(opt.maskdata, 'on') && ~isnan(opt.threshold) && ...
-        (~isempty(opt.condstats) || ~isempty(opt.condstats))
+        (~isempty(opt.condstats) || ~isempty(opt.groupstats))
     addc = 0; addr = 0; statmask = 1;
 end
 
@@ -255,10 +255,12 @@ for c = 1:nc
                 tmpplot = permute(tmpplot, [3 1 2 4]);
             end
             if ~isreal(tmpplot(1)), tmpplot = abs(tmpplot); end % comes second for processing single trials
-            if statmask, 
-                if ~isempty(opt.condstats), tmpplot(find(pcondplot{g}(:) == 0)) = 0;
-                else                        tmpplot(find(pgroupplot{c}(:) == 0)) = 0;
+            if statmask
+                if ~isempty(opt.condstats), tmpmask = pcondplot{min(g, length(pcondplot))};
+                else                        tmpmask = pgroupplot{min(c, length(pgroupplot))};
                 end
+                if strcmpi(opt.plottopo, 'on'), tmpmask = permute(tmpmask, [3 1 2]); end
+                tmpplot(repmat(tmpmask == 0, [1 1 1 size(tmpplot,4)])) = 0; % same mask for every subject
             end
             if ~isempty(opt.events) && ~isempty(opt.events{c,g})
                  tmpevents = mean(opt.events{c,g},2);
@@ -331,6 +333,7 @@ end
 % ----------
 if isempty(opt.caxis)
     tmpc = max(abs(tmpc));
+    if tmpc == 0, tmpc = 1; end
     for c = 1:nc
         for g = 1:ng
             axes(hdl(c,g));
