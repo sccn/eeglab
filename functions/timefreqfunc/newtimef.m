@@ -982,15 +982,26 @@ if iscell(data)
     if ~isnan( g.baseline(1) ) && ~isnan( mbase1(1) ) && isnan(g.powbase(1)) && strcmpi(g.commonbase, 'on')
         disp('Recomputing baseline power: using the grand mean of both conditions ...');
         mbase = (mbase1 + mbase2)/2;
-        P1 = P1 + repmat(mbase1(1:size(P1,1))',[1 size(P1,2)]);
-        P2 = P2 + repmat(mbase2(1:size(P1,1))',[1 size(P1,2)]);
-        P1 = P1 - repmat(mbase (1:size(P1,1))',[1 size(P1,2)]);
-        P2 = P2 - repmat(mbase (1:size(P1,1))',[1 size(P1,2)]);
-        if ~isnan(g.alpha)
-            Pboot1 = Pboot1 + repmat(mbase1(1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
-            Pboot2 = Pboot2 + repmat(mbase2(1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
-            Pboot1 = Pboot1 - repmat(mbase (1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
-            Pboot2 = Pboot2 - repmat(mbase (1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+        if strcmpi(g.scale, 'abs') % ERSP is a ratio to baseline power
+            ratio1 = mbase1(1:size(P1,1))'./mbase(1:size(P1,1))';
+            ratio2 = mbase2(1:size(P1,1))'./mbase(1:size(P1,1))';
+            P1 = P1 .* repmat(ratio1,[1 size(P1,2)]);
+            P2 = P2 .* repmat(ratio2,[1 size(P1,2)]);
+            if ~isnan(g.alpha)
+                Pboot1 = Pboot1 .* repmat(ratio1,[1 size(Pboot1,2) size(Pboot1,3)]);
+                Pboot2 = Pboot2 .* repmat(ratio2,[1 size(Pboot1,2) size(Pboot1,3)]);
+            end
+        else
+            P1 = P1 + repmat(mbase1(1:size(P1,1))',[1 size(P1,2)]);
+            P2 = P2 + repmat(mbase2(1:size(P1,1))',[1 size(P1,2)]);
+            P1 = P1 - repmat(mbase (1:size(P1,1))',[1 size(P1,2)]);
+            P2 = P2 - repmat(mbase (1:size(P1,1))',[1 size(P1,2)]);
+            if ~isnan(g.alpha)
+                Pboot1 = Pboot1 + repmat(mbase1(1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+                Pboot2 = Pboot2 + repmat(mbase2(1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+                Pboot1 = Pboot1 - repmat(mbase (1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+                Pboot2 = Pboot2 - repmat(mbase (1:size(Pboot1,1))',[1 size(Pboot1,2) size(Pboot1,3)]);
+            end
         end
         verboseprintf(g.verbose, '\nSubtracting the common power baseline ...\n');
         meanmbase = mbase;
@@ -1048,8 +1059,13 @@ if iscell(data)
         alltfX2power = alltfX2.*conj(alltfX2);
         
         if ~isnan(mbase{1}(1))
-            mbase1 = 10.^(mbase{1}(1:size(alltfX1,1))'/20);
-            mbase2 = 10.^(mbase{2}(1:size(alltfX1,1))'/20);
+            if strcmpi(g.scale, 'abs')
+                mbase1 = sqrt(mbase{1}(1:size(alltfX1,1))');
+                mbase2 = sqrt(mbase{2}(1:size(alltfX1,1))');
+            else
+                mbase1 = 10.^(mbase{1}(1:size(alltfX1,1))'/20);
+                mbase2 = 10.^(mbase{2}(1:size(alltfX1,1))'/20);
+            end
             alltfX1 = alltfX1./repmat(mbase1/2,[1 size(alltfX1,2) size(alltfX1,3)]);
             alltfX2 = alltfX2./repmat(mbase2/2,[1 size(alltfX2,2) size(alltfX2,3)]);
             alltfX1power = alltfX1power./repmat(mbase1,[1 size(alltfX1power,2) size(alltfX1power,3)]);
