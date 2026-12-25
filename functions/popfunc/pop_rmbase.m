@@ -25,10 +25,15 @@
 % Note: If dataset is continuous, channel means are removed separately 
 %       for each continuous data region, respecting 'boundary' events 
 %       marking boundaries of excised or concatenated data portions.
+%       When one epoch remains and has a valid EEG.etc.oneepoch record,
+%       timerange is in milliseconds relative to the time-locking event.
+%       Otherwise timerange is counted from the first sample. A single
+%       epoch saved by an older version has no record and needs pointrange
+%       or a new epoch extraction.
 %
 % Author: Arnaud Delorme, CNL / Salk Institute, 2001
 %
-% See also: RMBASE, EEGLAB
+% See also: RMBASE, EEG_EPOCHTIMES, EEGLAB
 
 % Copyright (C) 2001 Arnaud Delorme, Salk Institute, arno@salk.edu
 %
@@ -81,11 +86,12 @@ if nargin < 3, pointrange = []; end
 if nargin < 2 
     % popup window parameters
     % -----------------------
-    defaultbase = [num2str(EEG(1).times(1)) ' 0'];
-    if EEG(1).times(1) >= 0
-        defaultbase = '[ ]';
+    etimes = eeg_epochtimes(EEG(1));
+    defaultbase = '[ ]';
+    if ~isempty(etimes) && etimes(1) < 0
+        defaultbase = [num2str(etimes(1)) ' 0'];
     end
-    if EEG(1).trials > 1
+    if ~isempty(etimes)
         uilist = { { 'style' 'text' 'string' 'Baseline latency range ([min max] in ms) ([ ] = whole epoch):' } ...
             { 'style' 'edit' 'string'  defaultbase } ...
             { 'style' 'text' 'string' 'Or remove baseline points vector (ex:1:56):' } ...
@@ -125,10 +131,10 @@ if nargin < 2
     
     % decode parameters
     % -----------------
-    if EEG(1).trials > 1
+    if ~isempty(etimes)
         if numel(result) < 2 || ((isempty(result{1}) || strcmp(result{1},'[]') ) ...
                 && (isempty(result{2}) || strcmp(result{2},'[]')))
-            timerange = [ EEG(1).times(1) EEG(1).times(end) ]; % whole epoch latency range
+            timerange = [ etimes(1) etimes(end) ]; % whole epoch latency range
             pointrange = [];
             fprintf('pop_rmbase(): using whole epoch as baseline.\n');
         else
@@ -155,12 +161,25 @@ if length(EEG) > 1
     return;
 end
 
+times   = eeg_epochtimes(EEG);
+isepoch = ~isempty(times);
+if ~isepoch, times = EEG.times; end
 flag_timerange = 1; % provide timerange as input (so use in history)
 if ~isempty(timerange)
-    if timerange(1) < EEG.times(1) || timerange(end) > EEG.times(end)
+    if timerange(1) < times(1) || timerange(end) > times(end)
         error('pop_rmbase(): Bad time range');
     end
-    pointrange = find( EEG.times >= timerange(1) & EEG.times <= timerange(2));
+    pointrange = find( times >= timerange(1) & times <= timerange(2));
+    if EEG.trials == 1
+        if isepoch
+            if isempty(pointrange), error('pop_rmbase(): Bad time range'); end
+            fprintf('pop_rmbase(): one epoch, baseline %g to %g ms relative to the event (points %d to %d)\n', timerange(1), timerange(2), pointrange(1), pointrange(end));
+        elseif ~isempty(pointrange)
+            fprintf('pop_rmbase(): continuous data, baseline %g to %g ms counted from the first sample (points %d to %d)\n', timerange(1), timerange(2), pointrange(1), pointrange(end));
+        else
+            fprintf('pop_rmbase(): continuous data, baseline %g to %g ms counted from the first sample (no points)\n', timerange(1), timerange(2));
+        end
+    end
 elseif ~isempty(pointrange)
     flag_timerange = 0;
     if pointrange(1) < 1, pointrange(1) = 1; end
@@ -173,7 +192,7 @@ end
 % Respect excised data boundaries if continuous data
 % ---------------------------------------------------
 fprintf('pop_rmbase(): Removing baseline...\n');
-if EEG.trials == 1 && ~isempty(EEG.event) ...
+if EEG.trials == 1 && ~isepoch && ~isempty(EEG.event) ...
                      && isfield(EEG.event, 'type') ...
                         && ischar(EEG.event(1).type)
     tmpevent = EEG.event;
