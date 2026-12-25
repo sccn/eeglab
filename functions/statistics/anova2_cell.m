@@ -4,8 +4,9 @@
 %    >> [FC FR FI dfc dfr dfi] = anova2_cell( data );
 %
 % Inputs:
-%   data       = data consisting of PAIRED arrays to be compared. The last 
-%                dimension of the data array is used to compute ANOVA.
+%   data       = cell array of independent arrays to be compared. The last
+%                dimension of each array is observations and may differ across
+%                cells. Uses Type III sums of squares.
 % Outputs:
 %   FC   - F-value for columns.
 %   FR   - F-value for rows.
@@ -80,9 +81,11 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     % -----------------------------
     a = size(data,1);
     b = size(data,2);
-    nd = myndims( data{1} );
-    c  = size(data{1}, nd);
-    sz = size(data{1});
+    nd = max(cellfun(@myndims, data(:)));   % the first cell may hold one observation
+    n  = cellfun('size', data, nd);         % observations per cell
+    c  = n(1);
+    dfe = sum(n(:)) - a*b;
+    sz = size(data{1}); sz(end+1:nd) = 1;
     
     VE = zeros( [ sz(1:end-1) 1], 'double' );
     m  = zeros( [ sz(1:end-1) size(data) ], 'double' );
@@ -112,6 +115,13 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     VR = b*c*sum( bsxfun(@minus, Xj, X).^2, nd);
     VC = a*c*sum( bsxfun(@minus, Xk, X).^2, nd+1 );
     VI = c*sum( sum( bsxfun(@plus, bsxfun(@minus, bsxfun(@minus, m, Xj), Xk), X).^2, nd+1 ), nd );
+    if any(n(:) ~= c) % unequal cells: Type III sums of squares from the cell means
+        Da = [ eye(a-1) -ones(a-1,1) ];
+        Db = [ eye(b-1) -ones(b-1,1) ];
+        VR = contrastss(m, n, kron(ones(1,b), Da), size(VE));
+        VC = contrastss(m, n, kron(Db, ones(1,a)), size(VE));
+        VI = contrastss(m, n, kron(Db, Da), size(VE));
+    end
         
 % before bsxfun
 %     VR = b*c*sum( (Xj-repmat(X, [ones(1,nd-1) size(Xj,nd  )])).^2, nd   );
@@ -209,15 +219,20 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     SR2 = VR/(a-1);
     SC2 = VC/(b-1);
     SI2 = VI/(a-1)/(b-1);
-    SE2 = VE/(a*b*(c-1));
+    SE2 = VE/dfe;
     
     FR = SR2./SE2; % rows
     FC = SC2./SE2; % columns
     FI = SI2./SE2; % interaction
     
-    freeR = [ a-1 a*b*(c-1) ];
-    freeC = [ b-1 a*b*(c-1) ];
-    freeI = [ (a-1)*(b-1) a*b*(c-1) ];
+    freeR = [ a-1 dfe ];
+    freeC = [ b-1 dfe ];
+    freeI = [ (a-1)*(b-1) dfe ];
+
+function SS = contrastss(m, n, L, sz)
+    if isempty(L), SS = zeros(sz); return; end
+    q  = reshape(m, [], numel(n))*L';
+    SS = reshape(sum( (q/(L*diag(1./n(:))*L')).*q, 2 ), sz);
 
 function val = myndims(a)
     if ndims(a) > 2

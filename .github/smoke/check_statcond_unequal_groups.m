@@ -1,0 +1,126 @@
+% Verify unpaired 1-way and 2-way ANOVA in statcond for unequal and equal group sizes.
+if ~exist('EEGep', 'var')
+  EEGep = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', 'sample_data/');
+end
+tol = 1e-9;
+
+% 1. One factor with three unequal groups across all three rotations.
+g = {single(1:7), single(1:12), single(1:17)};
+refF1 = 3.77986470926885;
+refP1 = 0.0332591923051041;
+for k = 1:3
+  [F, df, p] = statcond(g, 'paired', 'off', 'verbose', 'off');
+  assert(isequal(df, [2 33]));
+  assert(abs(F - refF1) <= tol * abs(refF1));
+  assert(abs(p - refP1) <= tol * abs(refP1));
+  g = g([2 3 1]);
+end
+
+% 2. Two independent factors across all three column rotations and a row swap.
+C0 = {single(1:6),  single(1:8),  single(1:11); ...
+      single(1:13), single(1:12), single(1:10)};
+refF2 = [3.63965613215129, 0.108241252550884, 1.80493631942544];
+refP2 = [0.0617420323677914, 0.897605277562519, 0.174266860500352];
+refDf2 = {[1 54], [2 54], [2 54]};
+cases = {C0, C0(:, [2 3 1]), C0(:, [3 1 2]), C0([2 1], :)};
+for k = 1:numel(cases)
+  [f, df, p] = statcond(cases{k}, 'paired', 'off', 'verbose', 'off');
+  for e = 1:3
+    assert(isequal(df{e}, refDf2{e}));
+    assert(abs(f{e} - refF2(e)) <= tol * abs(refF2(e)));
+    assert(abs(p{e} - refP2(e)) <= tol * abs(refP2(e)));
+  end
+end
+
+% 3. Multi-dimensional arrays (channels x time x trials) match point-by-point calls.
+sub = EEGep.data(1:3, 10:13, :);
+arr1 = {sub(:, :, 1:7), sub(:, :, 8:19), sub(:, :, 20:36)};
+[Farr1, ~, Parr1] = statcond(arr1, 'paired', 'off', 'verbose', 'off');
+arr2 = {sub(:, :, 1:5),  sub(:, :, 6:12),  sub(:, :, 13:21); ...
+        sub(:, :, 22:27), sub(:, :, 28:35), sub(:, :, 36:45)};
+[Farr2, ~, Parr2] = statcond(arr2, 'paired', 'off', 'verbose', 'off');
+for ch = 1:size(sub, 1)
+  for pt = 1:size(sub, 2)
+    pt1 = cell(1, 3);
+    for c = 1:3
+      pt1{c} = reshape(arr1{c}(ch, pt, :), 1, []);
+    end
+    [f1, ~, p1] = statcond(pt1, 'paired', 'off', 'verbose', 'off');
+    assert(abs(Farr1(ch, pt) - f1) <= tol * max(1, abs(f1)));
+    assert(abs(Parr1(ch, pt) - p1) <= tol * max(1, abs(p1)));
+
+    pt2 = cell(2, 3);
+    for r = 1:2
+      for c = 1:3
+        pt2{r, c} = reshape(arr2{r, c}(ch, pt, :), 1, []);
+      end
+    end
+    [f2, ~, p2] = statcond(pt2, 'paired', 'off', 'verbose', 'off');
+    for e = 1:3
+      assert(abs(Farr2{e}(ch, pt) - f2{e}) <= tol * max(1, abs(f2{e})));
+      assert(abs(Parr2{e}(ch, pt) - p2{e}) <= tol * max(1, abs(p2{e})));
+    end
+  end
+end
+
+% 4. Single observation in a cell under permutation testing across rotations.
+g1 = {3, 1:12, 1:17};
+for k = 1:3
+  [F, df, p] = statcond(g1, 'paired', 'off', 'method', 'perm', 'naccu', 2000, 'verbose', 'off');
+  assert(isequal(df, [2 27]));
+  assert(abs(F - 1.6612) < 1e-3);
+  assert(p > 0.12 && p < 0.30);
+  g1 = g1([2 3 1]);
+end
+
+% 5. Equal cells match the closed-form balanced 1-way and 2-way ANOVA formulas.
+nc = 10;
+eq = cell(2, 3);
+M = zeros(4, 5, 2, 3);
+SSE = zeros(4, 5);
+idx = 0;
+for r = 1:2
+  for c = 1:3
+    blk = double(EEGep.data(1:4, 20:24, idx + (1:nc)));
+    idx = idx + nc;
+    eq{r, c} = blk;
+    cm = mean(blk, 3);
+    M(:, :, r, c) = cm;
+    SSE = SSE + sum(bsxfun(@minus, blk, cm).^2, 3);
+  end
+end
+Mr = mean(M, 4);
+Mc = mean(M, 3);
+Mg = mean(Mr, 3);
+SSR = 3 * nc * sum(bsxfun(@minus, Mr, Mg).^2, 3);
+SSC = 2 * nc * sum(bsxfun(@minus, Mc, Mg).^2, 4);
+SSI = nc * sum(sum(bsxfun(@plus, bsxfun(@minus, bsxfun(@minus, M, Mr), Mc), Mg).^2, 4), 3);
+MSE = SSE / (2 * 3 * (nc - 1));
+refEq2 = {SSR ./ MSE, (SSC / 2) ./ MSE, (SSI / 2) ./ MSE};
+[Feq2, dfeq2] = statcond(eq, 'paired', 'off', 'verbose', 'off');
+assert(isequal(dfeq2, {[1 54], [2 54], [2 54]}));
+for e = 1:3
+  assert(all(abs(Feq2{e}(:) - refEq2{e}(:)) <= tol * max(1, abs(refEq2{e}(:)))));
+end
+
+M1 = squeeze(M(:, :, 1, :));
+SSE1 = zeros(4, 5);
+for c = 1:3
+  SSE1 = SSE1 + sum(bsxfun(@minus, eq{1, c}, mean(eq{1, c}, 3)).^2, 3);
+end
+SSC1 = nc * sum(bsxfun(@minus, M1, mean(M1, 3)).^2, 3);
+refEq1 = (SSC1 / 2) ./ (SSE1 / (3 * (nc - 1)));
+[Feq1, dfeq1] = statcond(eq(1, :), 'paired', 'off', 'verbose', 'off');
+assert(isequal(dfeq1, [2 27]));
+assert(all(abs(Feq1(:) - refEq1(:)) <= tol * max(1, abs(refEq1(:)))));
+
+% 6. Empty cell yields NaN without throwing an error.
+[Femp1, ~, Pemp1] = statcond({zeros(4, 5, 0), eq{1, 2}, eq{1, 3}}, 'paired', 'off', 'verbose', 'off');
+assert(all(isnan(Femp1(:))) && all(isnan(Pemp1(:))));
+empty2 = eq;
+empty2{2, 2} = zeros(4, 5, 0);
+[Femp2, ~, Pemp2] = statcond(empty2, 'paired', 'off', 'verbose', 'off');
+for e = 1:3
+  assert(all(isnan(Femp2{e}(:))) && all(isnan(Pemp2{e}(:))));
+end
+

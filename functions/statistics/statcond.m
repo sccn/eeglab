@@ -30,9 +30,9 @@
 %                columns, a one-way ANOVA is performed. If the data cell 
 %                array contains several rows and columns, and the data is
 %                paired, a two-way repeated measure ANOVA is performed. 
-%                NOTE THAT IF THE DATA is unpaired, EEGLAB will use a 
-%                balanced 1 or 2 way ANOVA and parametric results might not 
-%                be meaningful (bootstrap and permstatcondutation should be fine).
+%                If the data are unpaired, EEGLAB uses a 1-way or 2-way
+%                ANOVA for independent cells of equal or unequal sizes
+%                (Type III sums of squares for 2-way).
 %
 % Optional inputs:
 %   'paired'   = ['on'|'off'] pair the data array {default: 'on' unless 
@@ -235,7 +235,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if length(paired) > 1
         if (strcmpi(paired{1}, 'off') && strcmpi(paired{2}, 'on')) || ...
                 (strcmpi(paired{1}, 'on') && strcmpi(paired{2}, 'off'))
-            myfprintf(g.verbose, 'Possible mixed paired and unpaired independent variables, using balanced Anova (which assumes all unpaired)\n');
+            myfprintf(g.verbose, 'Possible mixed paired and unpaired independent variables, using Anova (which assumes all unpaired)\n');
             paired{1} = 'off';
         end
     end
@@ -304,12 +304,12 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         if size(data,1) > 1 
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 2-way repeated measure ANOVA\n');
-            else myfprintf(verb,'Using balanced 2-way ANOVA (not suitable for parametric testing, only bootstrap)\n');
+            else myfprintf(verb,'Using 2-way ANOVA for independent groups (Type III, equivalent to Matlab anovan)\n');
             end
         elseif size(data,2) > 2
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 1-way repeated measure ANOVA\n');
-            else myfprintf(verb,'Using balanced 1-way ANOVA (equivalent to Matlab anova1)\n');
+            else myfprintf(verb,'Using 1-way ANOVA (equivalent to Matlab anova1)\n');
             end
         else
             if strcmpi(g.paired, 'on')
