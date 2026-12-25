@@ -163,6 +163,22 @@ if ~isempty(opt.freqrange), opts = { opts{:} 'freqlimits', opt.freqrange }; end
 opts = { opts{:} 'singletrials' opt.singletrials };
 fprintf('Reading subjects'' data or looking up measure values in EEGLAB cache\n');
 
+% get all sessions (same code as std_readdat)
+% -------------------------------------------
+allSessions = { STUDY.datasetinfo.session };
+allSessions(cellfun(@isempty, allSessions)) = { 1 };
+allSessions = cellfun(@num2str, allSessions, 'uniformoutput', false);
+uniqueSessions = unique(allSessions);
+
+% check measure file stamps before spectrum correction or reading cache
+% ---------------------------------------------------------------------
+if ~strcmpi(opt.datatype, 'custom')
+    for iSubj = 1:length(subjectList)
+        datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
+        checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, length(uniqueSessions) == 1);
+    end
+end
+
 % determining component polarity if necessary
 % -------------------------------------------
 if isempty(opt.customread) && isempty(opt.channels) && strcmpi(dtype, 'erp') && strcmpi(opt.componentpol, 'on')
@@ -174,13 +190,6 @@ if isempty(opt.customread) && isempty(opt.channels) && strcmpi(dtype, 'erp') && 
         disp('Cluster topographies absent - cannot adjust single component ERP polarities');
     end
 end
-
-% get all sessions (same code as std_readdat)
-% -------------------------------------------
-allSessions = { STUDY.datasetinfo.session };
-allSessions(cellfun(@isempty, allSessions)) = { 1 };
-allSessions = cellfun(@num2str, allSessions, 'uniformoutput', false);
-uniqueSessions = unique(allSessions);
 
 % correct the frequency labels of FFT spectrum files saved before issue 994
 % was fixed, for all subjects before reading any of them or the cache
@@ -660,5 +669,33 @@ for iSess = 1:length(sess)
 end
 if length(unique(filebase)) < length(filebase)
     filebase = unique(filebase); % order is not important
+end
+
+% check measure file stamps for one subject across sessions
+% ---------------------------------------------------------
+function checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, onlyOneSession)
+if isempty(datInds), return; end
+subj = STUDY.datasetinfo(datInds(1)).subject;
+if onlyOneSession
+    oneFile = fullfile(STUDY.datasetinfo(datInds(1)).filepath, [ subj fileExt ]);
+    if exist(oneFile, 'file')
+        [okStamp, msgStamp] = std_checkstamp(oneFile, ALLEEG(datInds));
+        if ~okStamp
+            error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', oneFile, msgStamp);
+        end
+        return;
+    end
+end
+subjSess = allSessions(datInds);
+uniqSubjSess = unique(subjSess);
+for iS = 1:length(uniqSubjSess)
+    sInds = datInds(strcmp(uniqSubjSess{iS}, subjSess));
+    sFile = fullfile(STUDY.datasetinfo(sInds(1)).filepath, [ subj '_ses-' std_sessionstr(uniqSubjSess{iS}) fileExt ]);
+    if exist(sFile, 'file')
+        [okStamp, msgStamp] = std_checkstamp(sFile, ALLEEG(sInds));
+        if ~okStamp
+            error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', sFile, msgStamp);
+        end
+    end
 end
     

@@ -134,40 +134,53 @@ if isempty(g.components)
     g.components = 1:numc;
 end
 
-% % THIS SECTION WOULD NEED TO TEST THAT THE PARAMETERS ON DISK ARE CONSISTENT
-%
-% % filename 
-% % --------
+% filename 
+% --------
 if isempty(g.fileout), g.fileout = fullfile(EEG(1).filepath, EEG(1).filename(1:end-4)); end
 if ~isempty(g.channels)
     filenameshort = [ g.fileout '.daterp'];
     prefix = 'chan';
+    reqRows = g.channels;
+    if ~isempty(g.interp)
+        allRows = { g.interp.labels };
+    elseif ~isempty(EEG(1).chanlocs)
+        tmpchanlocs = EEG(1).chanlocs;
+        allRows = { tmpchanlocs.labels };
+    else
+        allRows = g.channels;
+    end
 else    
     filenameshort = [ g.fileout '.icaerp'];
     prefix = 'comp';
+    reqRows = g.components;
+    allRows = 1:size(EEG(1).icaweights, 1);
 end
 %filename = fullfile( EEG(1).filepath, filenameshort);
 filename = filenameshort;
 
 % ERP information found in datasets
 % ---------------------------------
-if exist(filename) && strcmpi(g.recompute, 'off')
+if exist(filename, 'file') && strcmpi(g.recompute, 'off')
+    [okStamp, msgStamp] = std_checkstamp(filename, EEG, reqRows, g);
+    if okStamp
+        fprintf('File "%s" found on disk, no need to recompute\n', filenameshort);
 
-    fprintf('File "%s" found on disk, no need to recompute\n', filenameshort);
-
-    if nargout > 0
-        setinfo.filebase = filename;
-        if strcmpi(prefix, 'comp')
-            [X, ~, t] = std_readfile(setinfo, 'components', g.components, 'timelimits', g.timerange, 'measure', 'erp');
+        if nargout > 0
+            setinfo.filebase = filename;
+            if strcmpi(prefix, 'comp')
+                [X, ~, t] = std_readfile(setinfo, 'components', g.components, 'timelimits', g.timerange, 'measure', 'erp');
+            else
+                [X, ~, t] = std_readfile(setinfo, 'channels', g.channels,  'timelimits', g.timerange, 'measure', 'erp');
+            end
+            if ~isempty(X), return; end
         else
-            [X, ~, t] = std_readfile(setinfo, 'channels', g.channels,  'timelimits', g.timerange, 'measure', 'erp');
+            return; 
         end
-        if ~isempty(X), return; end
     else
-        return; 
+        fprintf('Recomputing "%s" (%s changed)\n', filenameshort, msgStamp);
     end
-    
-end 
+end
+datastamp = std_datastamp(filename, EEG, allRows, g); 
    
 % No ERP information found
 % ------------------------
@@ -230,14 +243,14 @@ end
 if isempty(timevals), timevals = linspace(EEG(1).xmin, EEG(1).xmax, EEG(1).pnts)*1000; end; % continuous data
 fileNames = computeFullFileName( { EEG.filepath }, { EEG.filename });
 if strcmpi(prefix, 'comp')
-    savetofile( filename, timevals, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, g.trialinfo);
+    savetofile( filename, timevals, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, g.trialinfo, datastamp);
     %[X,t] = std_readerp( EEG, 1, g.components, g.timerange);
 else
     if ~isempty(g.interp)
-        savetofile( filename, timevals, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, g.trialinfo);
+        savetofile( filename, timevals, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, g.trialinfo, datastamp);
     else
         tmpchanlocs = EEG(1).chanlocs;
-        savetofile( filename, timevals, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, g.trialinfo);
+        savetofile( filename, timevals, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, g.trialinfo, datastamp);
     end
     %[X,t] = std_readerp( EEG, 1, g.channels, g.timerange);
 end
@@ -252,7 +265,7 @@ end
 % -------------------------------------
 % saving ERP information to Matlab file
 % -------------------------------------
-function savetofile(filename, t, X, prefix, comps, params, labels, dataFiles, dataTrials, trialInfo);
+function savetofile(filename, t, X, prefix, comps, params, labels, dataFiles, dataTrials, trialInfo, datastamp);
     
     disp([ 'Saving ERP file ''' filename '''' ]);
     allerp = [];
@@ -268,5 +281,6 @@ function savetofile(filename, t, X, prefix, comps, params, labels, dataFiles, da
     allerp.datafiles   = dataFiles;
     allerp.datatrials  = dataTrials;
     allerp.trialinfo   = trialInfo;
+    allerp.datastamp   = datastamp;
     
     std_savedat(filename, allerp);

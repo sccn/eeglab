@@ -274,23 +274,43 @@ if isempty(g.fileout), g.fileout = fullfile(EEG(1).filepath, EEG(1).filename(1:e
 if ~isempty(g.channels)
     filename = [ g.fileout '.datspec'];
     prefix = 'chan';
+    reqRows = g.channels;
+    if ~isempty(g.interp)
+        allRows = { g.interp.labels };
+    elseif ~isempty(EEG(1).chanlocs)
+        tmpchanlocs = EEG(1).chanlocs;
+        allRows = { tmpchanlocs.labels };
+    else
+        allRows = g.channels;
+    end
 else    
     filename = [ g.fileout '.icaspec'];
     prefix = 'comp';
+    reqRows = g.components;
+    allRows = 1:size(EEG(1).icaweights, 1);
 end
 
 % SPEC information found in datasets
 % ---------------------------------
-if exist(filename) && strcmpi(g.recompute, 'off') && ~std_fixfftfreqs(filename, EEG) % also corrects legacy FFT frequency labels
-    fprintf('Cannot identify the frequencies of FFT spectrum file "%s", recomputing it\n', filename);
-elseif exist(filename) && strcmpi(g.recompute, 'off')
-    fprintf('File "%s" found on disk, no need to recompute\n', filename);
-    if strcmpi(prefix, 'comp')
-        [X,~,f] = std_readfile(filename, 'components', g.components, 'freqlimits', g.freqrange, 'measure', 'spec');
+stampOpts = { g, spec_opt };
+if exist(filename, 'file') && strcmpi(g.recompute, 'off')
+    [okStamp, msgStamp] = std_checkstamp(filename, EEG, reqRows, stampOpts);
+    if ~okStamp
+        fprintf('Recomputing "%s" (%s changed)\n', filename, msgStamp);
+    elseif ~std_fixfftfreqs(filename, EEG) % also corrects legacy FFT frequency labels
+        fprintf('Cannot identify the frequencies of FFT spectrum file "%s", recomputing it\n', filename);
     else
-        [X,~,f] = std_readfile(filename, 'channels', g.channels, 'freqlimits', g.freqrange, 'measure', 'spec');
+        fprintf('File "%s" found on disk, no need to recompute\n', filename);
+        if strcmpi(prefix, 'comp')
+            [X,~,f] = std_readfile(filename, 'components', g.components, 'freqlimits', g.freqrange, 'measure', 'spec');
+        else
+            [X,~,f] = std_readfile(filename, 'channels', g.channels, 'freqlimits', g.freqrange, 'measure', 'spec');
+        end
+        if ~isempty(X), return; end
     end
-    if ~isempty(X), return; end
+end
+if strcmpi(g.savefile, 'on')
+    datastamp = std_datastamp(filename, EEG, allRows, stampOpts);
 end
 
 % No SPEC information found
@@ -540,13 +560,13 @@ fileNames = computeFullFileName( { EEG.filepath }, { EEG.filename });
 if strcmpi(g.savefile, 'on')
     options = { options{:} spec_opt{:} 'timerange' g.timerange 'nfft' g.nfft 'specmode' g.specmode };
     if strcmpi(prefix, 'comp')
-        savetofile( filename, f, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, datatype , g.trialinfo);
+        savetofile( filename, f, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, datatype , g.trialinfo, datastamp);
     else
         if ~isempty(g.interp)
-            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, datatype , g.trialinfo);
+            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp);
         else
             tmpchanlocs = EEG(1).chanlocs;
-            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, datatype , g.trialinfo);
+            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp);
         end
     end
 end
@@ -562,7 +582,7 @@ end
 % -------------------------------------
 % saving SPEC information to Matlab file
 % -------------------------------------
-function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, dataTrials, datatype , trialInfo);
+function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, dataTrials, datatype , trialInfo, datastamp);
     
     disp([ 'Saving SPECTRAL file ''' filename '''' ]);
     allspec = [];
@@ -579,6 +599,7 @@ function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, da
     allspec.datatrials  = dataTrials;
     allspec.trialinfo   = trialInfo;
     allspec.average_spec = mean(X,1);
+    allspec.datastamp   = datastamp;
     std_savedat(filename, allspec);
     
 % -------------------------------------    

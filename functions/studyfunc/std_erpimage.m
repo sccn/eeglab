@@ -153,9 +153,29 @@ filename = filenameshort;
 
 % ERP information found in datasets
 % ---------------------------------
-if exist(filename) && strcmpi(opt.recompute, 'off')
-    fprintf('Use existing file for ERSP: %s; check the ''recompute checkbox'' to force recomputing.\n', filenameshort);
-    return;
+if ~isempty(opt.channels)
+    if ~isempty(opt.interp)
+        stampRows = { opt.interp(opt.indices).labels };
+    elseif ~isempty(EEG(1).chanlocs)
+        tmpchanlocs = EEG(1).chanlocs;
+        stampRows = { tmpchanlocs(opt.indices).labels };
+    else
+        stampRows = opt.indices;
+    end
+else
+    stampRows = opt.indices;
+end
+stampOpts = { opt, moreopts };
+if exist(filename, 'file') && strcmpi(opt.recompute, 'off')
+    [okStamp, msgStamp] = std_checkstamp(filename, EEG, stampRows, stampOpts);
+    if okStamp
+        fprintf('Use existing file for ERSP: %s; check the ''recompute checkbox'' to force recomputing.\n', filenameshort);
+        return;
+    end
+    fprintf('Recomputing "%s" (%s changed)\n', filenameshort, msgStamp);
+end
+if strcmpi(opt.savefile, 'on')
+    datastamp = std_datastamp(filename, EEG, stampRows, stampOpts);
 end
 
 allerpimage = [];
@@ -257,6 +277,7 @@ allerpimage.trialinfo   = opt.trialinfo;
 % Save ERPimages in file (all components or channels)
 % ----------------------------------------------
 if strcmpi(opt.savefile, 'on')
+    allerpimage.datastamp = datastamp;
     if strcmpi(prefix, 'comp')
         std_savedat(filename, allerpimage);
     else

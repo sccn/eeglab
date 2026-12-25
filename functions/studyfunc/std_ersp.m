@@ -243,9 +243,27 @@ end
 
 % Check if ERSP/ITC information found in datasets and if fits requested parameters 
 % ----------------------------------------------------------------------------
-if exist( filenametrials ) && strcmpi(g.recompute, 'off')
-    fprintf('Use existing file for ERSP: %s; check the ''recompute checkbox'' to force recomputing.\n', filenameersp);
-    return;
+if ~isempty(g.components)
+    stampRows = g.indices;
+elseif ~isempty(g.interp)
+    stampRows = { g.interp(g.indices).labels };
+elseif ~isempty(EEG(1).chanlocs)
+    tmpchanlocs = EEG(1).chanlocs;
+    stampRows = { tmpchanlocs(g.indices).labels };
+else
+    stampRows = g.indices;
+end
+stampOpts = { g, timefargs };
+if exist(filenametrials, 'file') && strcmpi(g.recompute, 'off')
+    [okStamp, msgStamp] = std_checkstamp(filenametrials, EEG, stampRows, stampOpts);
+    if okStamp
+        fprintf('Use existing file for ERSP: %s; check the ''recompute checkbox'' to force recomputing.\n', filenameersp);
+        return;
+    end
+    fprintf('Recomputing "%s" (%s changed)\n', filenametrials, msgStamp);
+end
+if strcmpi(g.savefile, 'on') && ~strcmpi(g.getparams, 'on')
+    datastamp = std_datastamp(filenametrials, EEG, stampRows, stampOpts);
 end
 
 % Compute ERSP parameters
@@ -358,6 +376,7 @@ end
 all_trials.trialinfo = g.trialinfo;
 
 if strcmpi(g.savefile, 'on')
+    all_trials.datastamp = datastamp;
     std_savedat( filenametrials , all_trials );
 end
 

@@ -36,8 +36,12 @@
 %  'erspparams'  - [cell array] Optional arguments for the std_ersp function.
 %  'erpimparams' - [cell array] Optional argument for std_erpimage. See
 %                  std_erpimage for the list of arguments.
-%  'recompute'   - ['on'|'off'] force recomputing ERP file even if it is
-%                  already on disk.
+%  'recompute'   - ['on'|'off'] force recomputing measure files ('on') or
+%                  reuse existing files whose stored datastamp matches the
+%                  current datasets and measure options ('off', default;
+%                  older files without datastamp are reused when datafiles
+%                  matches). When a dataset changes, stale stamped measure
+%                  files of that subject are removed before computing.
 %  'rmicacomps'  - ['on'|'off'|'processica'] remove ICA components pre-selected in
 %                  each dataset (EEGLAB menu item, "Tools > Reject data using ICA
 %                  > Reject components by map). This option is ignored when
@@ -234,6 +238,66 @@ uniqueSubjects = unique(allSubjects);
 allSessions(cellfun(@isempty, allSessions)) = { 1 };
 allSessions = cellfun(@num2str, allSessions, 'uniformoutput', false);
 uniqueSessions = unique(allSessions);
+
+% remove stale stamped measure files when a subject's datasets changed
+% --------------------------------------------------------------------
+anyStdMeasure = strcmpi(g.erp, 'on') || strcmpi(g.spec, 'on') || ...
+    strcmpi(g.erpim, 'on') || strcmpi(g.ersp, 'on') || strcmpi(g.itc, 'on') || ...
+    (strcmpi(g.scalp, 'on') && ~strcmpi(computewhat, 'channels'));
+if anyStdMeasure
+    measureExts = { '.daterp', '.datspec', '.dattimef', '.daterpim', ...
+                    '.icaerp', '.icaspec', '.icatimef', '.icaerpim' };
+    for iSubj = 1:length(uniqueSubjects)
+        subjStale = false;
+        subjUnstamped = {};
+        checkedTopo = {};
+        for iSess = 1:length(uniqueSessions)
+            inds1 = strmatch( uniqueSubjects{iSubj}, allSubjects, 'exact');
+            inds2 = strmatch( uniqueSessions{iSess}, allSessions, 'exact');
+            inds  = intersect(inds1, inds2);
+            if ~isempty(inds)
+                filepath = STUDY.datasetinfo(inds(1)).filepath;
+                filebase = getfilename(filepath, uniqueSubjects{iSubj}, uniqueSessions{iSess}, fileSuffix, length(uniqueSessions) == 1);
+                for iExt = 1:length(measureExts)
+                    mfile = [ filebase measureExts{iExt} ];
+                    if exist(mfile, 'file')
+                        [okStamp, msgStamp, hasStamp] = std_checkstamp(mfile, ALLEEG(inds));
+                        if ~hasStamp
+                            subjUnstamped{end+1} = mfile;
+                        elseif ~okStamp && ~strcmp(msgStamp, 'eeglab-datastamp') % unknown version: do not delete
+                            fprintf('Removing stale measure file "%s" (%s changed)\n', mfile, msgStamp);
+                            delete(mfile);
+                            subjStale = true;
+                        end
+                    end
+                end
+                for iDat = 1:length(inds)
+                    idx = inds(iDat);
+                    topofile = fullfile(STUDY.datasetinfo(idx).filepath, [ ALLEEG(idx).filename(1:end-3) 'icatopo' ]);
+                    if ~ismember(topofile, checkedTopo)
+                        checkedTopo{end+1} = topofile;
+                        if exist(topofile, 'file')
+                            [okStamp, msgStamp, hasStamp] = std_checkstamp(topofile, ALLEEG(idx));
+                            if ~hasStamp
+                                subjUnstamped{end+1} = topofile;
+                            elseif ~okStamp && ~strcmp(msgStamp, 'eeglab-datastamp') % unknown version: do not delete
+                                fprintf('Removing stale measure file "%s" (%s changed)\n', topofile, msgStamp);
+                                delete(topofile);
+                                subjStale = true;
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if subjStale && ~isempty(subjUnstamped)
+            for iU = 1:length(subjUnstamped)
+                warning('Measure file "%s" has no datastamp and may be stale (another file of subject %s changed).', ...
+                    subjUnstamped{iU}, uniqueSubjects{iSubj});
+            end
+        end
+    end
+end
 
 % handle parallelization
 % ----------------------

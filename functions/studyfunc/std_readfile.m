@@ -223,9 +223,10 @@ if v6Flag
     end
     warning('off', 'MATLAB:load:variableNotFound');
     if ~isempty(opt.dataindices)
-        fileData = load('-mat', [ fileBaseName fileExt ], chanList{:}, 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall');
-    else fileData = load('-mat', [ fileBaseName fileExt ], 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall');
+        fileData = load('-mat', [ fileBaseName fileExt ], chanList{:}, 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall', 'datastamp', 'datafiles');
+    else fileData = load('-mat', [ fileBaseName fileExt ], 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall', 'datastamp', 'datafiles');
     end
+    fileData = updateerpimpaths(fileData, [ fileBaseName fileExt ]);
     % read all channels ERPimage only
     if length(opt.channels) > 2 && isfield(fileData, 'chanall')
         chanlocsforinterp = fileData.chanlocsforinterp;
@@ -396,12 +397,21 @@ for index = 1:length(chan)
         chanlocsforinterp = fileData.chanlocsforinterp;
         
         % caching for ERPimage only
-        if isequal(hashcode, fileData.(fieldToRead))
+        stampKey = '';
+        if isstruct(fileData)
+            if isfield(fileData, 'datastamp') && ischar(fileData.datastamp)
+                stampKey = fileData.datastamp;
+            end
+        else
+            try, stampKey = fileData.datastamp; catch, end
+        end
+        cacheKey = [ fileData.(fieldToRead) 10 stampKey ];
+        if isequal(hashcode, cacheKey)
             tmpFieldData = tmpcache;
         else
             tmpFieldData = eval( fileData.(fieldToRead) );
             tmpcache = tmpFieldData;
-            hashcode = fileData.(fieldToRead);
+            hashcode = cacheKey;
         end
         tmpFieldData = tmpFieldData(indBegin1:indEnd1,trials);
         if ~isempty(subTrials)
@@ -459,4 +469,40 @@ tmp = fclose(fid);
 txt=[txt,char(0)];
 txt=txt(1:find(txt==0,1,'first')-1);
 if ~isempty(strfind(txt, 'MATLAB 5.0')), v6 = true; else v6 = false; end
+
+% update dataset paths stored in ERP-image commands when a STUDY moved
+function fileData = updateerpimpaths(fileData, fullFileName)
+
+if ~isstruct(fileData) || ~isfield(fileData, 'datastamp') || ~ischar(fileData.datastamp) || ...
+    isempty(fileData.datastamp) || ~isfield(fileData, 'datafiles') || isempty(fileData.datafiles)
+    return;
+end
+relPaths = std_datastamp('-relpaths', fileData.datastamp);
+dataFiles = fileData.datafiles;
+if ischar(dataFiles), dataFiles = { dataFiles }; end
+if ~iscell(dataFiles) || numel(relPaths) ~= numel(dataFiles)
+    return;
+end
+measureFolder = fileparts(fullFileName);
+if isempty(measureFolder), measureFolder = pwd; end
+fnames = fieldnames(fileData);
+for k = 1:numel(relPaths)
+    rp = relPaths{k};
+    if isempty(rp) || ~ischar(dataFiles{k}), continue; end
+    isAbs = rp(1) == '/' || (length(rp) >= 2 && isletter(rp(1)) && rp(2) == ':');
+    if isAbs
+        newPath = strrep(rp, '/', filesep);
+    else
+        newPath = fullfile(measureFolder, strrep(rp, '/', filesep));
+    end
+    oldLit = [ '''' strrep(dataFiles{k}, '''', '''''') '''' ];
+    newLit = [ '''' strrep(newPath, '''', '''''') '''' ];
+    if strcmp(oldLit, newLit), continue; end
+    for iF = 1:numel(fnames)
+        fn = fnames{iF};
+        if (strncmp(fn, 'chan', 4) || strncmp(fn, 'comp', 4)) && ischar(fileData.(fn))
+            fileData.(fn) = strrep(fileData.(fn), oldLit, newLit);
+        end
+    end
+end
 
