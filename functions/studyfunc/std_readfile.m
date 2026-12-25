@@ -436,10 +436,15 @@ for index = 1:length(chan)
     if index == 1 && length(chan) == 1
         fieldData = tmpFieldData;
     else
+        % a time-frequency array keeps its trial dimension even with one trial
+        flag3D = ~ischar(fileData.(fieldToRead)) && ndims(fileData.(fieldToRead)) == 3;
         if index == 1
-            fieldData = zeros([ size(tmpFieldData) length(chan) ]);
+            if flag3D
+                 fieldData = zeros([ size(tmpFieldData,1) size(tmpFieldData,2) size(tmpFieldData,3) length(chan) ]);
+            else fieldData = zeros([ size(tmpFieldData) length(chan) ]);
+            end
         end
-        if ndims(tmpFieldData) == 2
+        if ~flag3D
             fieldData(:,:,index) = tmpFieldData;
         else
             fieldData(:,:,:,index) = tmpFieldData;
