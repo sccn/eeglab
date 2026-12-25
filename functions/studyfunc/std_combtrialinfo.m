@@ -3,6 +3,7 @@
 %
 % Usage:
 %   >>   trialinfo = std_combtrialinfo(datasetinfo, [1 2]);
+%   >>   trialinfo = std_combtrialinfo(datasetinfo, [1 2], [ALLEEG.trials]);
 %   >>   trialinfo = std_combtrialinfo(datasetinfo, 'S01');
 %
 % Inputs:
@@ -10,7 +11,8 @@
 %                             datafiles
 %      inds                - Either subject name  or indices of subject
 %                            in datasetinfo structure.
-%      trials              - All EEG dataset trial numbers
+%      trials              - All EEG dataset trial numbers (default: 1 per
+%                            dataset)
 %
 % Outputs:
 %    trialinfo  - Updated trialinfo structure
@@ -80,7 +82,9 @@ if ~isfield(datasetinfo, 'trialinfo')
 else
     % check if duration field is present
     for iDat = inds(:)'
-        if ~isfield(datasetinfo(iDat).trialinfo, 'duration')
+        if isempty(datasetinfo(iDat).trialinfo)
+            datasetinfo(iDat).trialinfo = struct('duration', cell(1, trials(datasetinfo(iDat).index)));
+        elseif ~isfield(datasetinfo(iDat).trialinfo, 'duration')
             datasetinfo(iDat).trialinfo(1).duration = [];
         end
     end

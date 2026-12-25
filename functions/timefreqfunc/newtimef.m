@@ -261,12 +261,34 @@
 %            itc    = (nfreqs,timesout) matrix of complex inter-trial coherencies.
 %                     itc is complex -- ITC magnitude is abs(itc); ITC phase in radians
 %                     is angle(itc), or in deg phase(itc)*180/pi.
-%          powbase  = baseline power spectrum for 'trialbase', 'off'.
-%                     For 'full', the baseline mean of the trial average
-%                     after full-trial correction. With 'basenorm', 'off',
-%                     this is a unitless ratio (in dB on the log scale with
-%                     a baseline) that can be reused as 'powbase' with 'full'.
-%                     For 'on', it is 1 (0 with 'basenorm', 'on').
+%          powbase  = (1,nfreqs) baseline values computed from the data.
+%                     With the default 'outputformat', 'plot', the values
+%                     depend on 'trialbase':
+%                     'off' (default): mean power over baseline times and
+%                         trials, in dB (10*log10 of mean power) for 'scale',
+%                         'log'. For 'scale', 'abs', 'basenorm', 'on' or
+%                         'baseline', NaN, the mean is in squared data units
+%                         (microvolt^2 for EEG in microvolts).
+%                     'on': each trial's power is divided by its own baseline
+%                         mean, so powbase is 1 at every frequency (0 with
+%                         'basenorm', 'on').
+%                     'full': divide each trial's power by its mean over all
+%                         output times, average the trials, then average over
+%                         the baseline times. This ratio is in dB (10*log10)
+%                         for 'scale', 'log', and unitless for 'scale', 'abs'.
+%                         A ratio near 1 (0 dB) indicates similar power on
+%                         average in the baseline and the whole trial. It can
+%                         be reused as input 'powbase' in another 'full' call
+%                         with the same 'scale'.
+%                         With 'baseline', NaN, powbase is 1 on either scale.
+%                         With 'basenorm', 'on', powbase is the mean baseline
+%                         z-score relative to each whole trial.
+%                     For each trial's baseline power, average abs(tfdata).^2
+%                     over the baseline times.
+%                     With two conditions, powbase is a cell array with one
+%                     entry per condition. With 'commonbase', 'on' (default),
+%                     both entries hold the mean of the two conditions' values.
+%                     In this case, 'baseline', NaN returns {NaN NaN}.
 %            times  = vector of output times (spectral time window centers) (in ms).
 %            freqs  = vector of frequency bin centers (in Hz).
 %         erspboot  = (nfreqs,2) matrix of [lower upper] ERSP significance.

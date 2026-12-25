@@ -66,7 +66,7 @@ disp('--------------------');
 % testing unpaired t-test
 % -----------------------
 [t df pvals surog] = statcond(a, 'mode', 'param', 'verbose', 'off', 'paired', 'off');
-[h p tmp stats] = ttest2(a{1}, a{2});
+[h p tmp stats] = ttest2(a{1}, a{2}, 'Vartype', 'unequal');
 fprintf('Statistics paired statcond     t-value %2.2f df=%d p=%0.4f\n', t, df, pvals); 
 fprintf('Statistics paired ttest2 func. t-value %2.2f df=%d p=%0.4f\n', stats.tstat, stats.df, p); 
 assertsame([t stats.tstat], [df stats.df], [pvals p]); 
@@ -91,7 +91,7 @@ stats = rm_anova2(  [ a{1,1}';a{1,2}';a{1,3}';a{2,1}';a{2,2}';a{2,3}' ], ...
             repmat([1:10]', [6 1]), [o;o;o;z;z;z], [z;o;t;z;o;t], {'a','b'});
 fprintf('Statistics 2-way paired statcond        F-value %2.2f df1=%d df2=%d p=%0.4f\n', F{3}, df{3}(1), df{3}(2), pvals{3}); 
 fprintf('Statistics 2-way paired rm_avova2 func. F-value %2.2f df1=%d df2=%d p=%0.4f\n', stats{4,5}, stats{4,3}, stats{7,3}, stats{4,6}); 
-assertsame([F{3} stats{4,5}], [df{3}(1) stats{4,3}], [df{3}(2) stats{7,3}], [pvals{3} stats{4,6}]); 
+for k = 1:3, assertsame([F{k} stats{k+1,5}], [df{k}(1) stats{k+1,3}], [df{k}(2) stats{k+4,3}], [pvals{k} stats{k+1,6}]); end
 disp('--------------------');
 
 % testing 1-way unpaired ANOVA
@@ -109,7 +109,8 @@ disp('--------------------');
 [p stats] = anova2( [ a{1,1}' a{1,2}' a{1,3}'; a{2,1}' a{2,2}' a{2,3}' ], 10, 'off');
 fprintf('Statistics 2-way paired statcond       F-value %2.2f df1=%d df2=%d p=%0.4f\n', F{3}, df{3}(1), df{3}(2), pvals{3}); 
 fprintf('Statistics 1-way unpaired anova2 func. F-value %2.2f df1=%d df2=%d p=%0.4f\n', stats{4,5}, stats{4,3}, stats{5,3}, stats{4,6}); 
-assertsame([F{3} stats{4,5}], [df{3}(1) stats{4,3}], [df{3}(2) stats{5,3}], [pvals{3} stats{4,6}]); 
+row = [3 2 4]; % anova2 table: columns in row 2, rows in row 3, interaction in row 4
+for k = 1:3, assertsame([F{k} stats{row(k),5}], [df{k}(1) stats{row(k),3}], [df{k}(2) stats{5,3}], [pvals{k} stats{row(k),6}]); end
 disp('--------------------');
 
 % testing different dimensions in statcond
@@ -133,10 +134,11 @@ disp('--------------------');
 [t3 df3 pvals3] = statcond(c(1:2), 'mode', 'param', 'verbose', 'off', 'paired', 'off');
 [t4 df4 pvals4] = statcond(d(1:2), 'mode', 'param', 'verbose', 'off', 'paired', 'off');
 fprintf('Statistics unpaired statcond t-test dim1 t-value %2.2f df=%d p=%0.4f\n', t1, df1, pvals1);
-fprintf('Statistics unpaired statcond t-test dim2 t-value %2.2f df=%d p=%0.4f\n', t2(4), df2, pvals2(4));
-fprintf('Statistics unpaired statcond t-test dim3 t-value %2.2f df=%d p=%0.4f\n', t3(2,4), df3, pvals3(2,4));
-fprintf('Statistics unpaired statcond t-test dim4 t-value %2.2f df=%d p=%0.4f\n', t4(1,2,4), df4, pvals4(1,2,4));
-assertsame([t1 t2(4) t3(2,4) t4(1,2,4)], [df1 df2 df3 df4], [pvals1 pvals2(4) pvals3(2,4) pvals4(1,2,4)]); 
+fprintf('Statistics unpaired statcond t-test dim2 t-value %2.2f df=%d p=%0.4f\n', t2(4), df2(4), pvals2(4));
+fprintf('Statistics unpaired statcond t-test dim3 t-value %2.2f df=%d p=%0.4f\n', t3(2,4), df3(17), pvals3(2,4));
+fprintf('Statistics unpaired statcond t-test dim4 t-value %2.2f df=%d p=%0.4f\n', t4(1,2,4), df4(33), pvals4(1,2,4));
+% df is returned as a column: 17 is element (2,4) of 5x10, 33 is element (1,2,4) of 2x5x10
+assertsame([t1 t2(4) t3(2,4) t4(1,2,4)], [df1 df2(4) df3(17) df4(33)], [pvals1 pvals2(4) pvals3(2,4) pvals4(1,2,4)]);
 disp('--------------------');
 [t1 df1 pvals1] = statcond(a, 'mode', 'param', 'verbose', 'off', 'paired', 'on');
 [t2 df2 pvals2] = statcond(b, 'mode', 'param', 'verbose', 'off', 'paired', 'on');
@@ -170,7 +172,7 @@ fprintf('Statistics paired statcond anova 2-way dim1 t-value %2.2f df1=%d df2=%d
 fprintf('Statistics paired statcond anova 2-way dim2 t-value %2.2f df1=%d df2=%d p=%0.4f\n', t2{3}(4), df2{3}(1), df2{3}(2), pvals2{3}(4));
 fprintf('Statistics paired statcond anova 2-way dim3 t-value %2.2f df1=%d df2=%d p=%0.4f\n', t3{3}(2,4), df3{3}(1), df3{3}(2), pvals3{3}(2,4));
 fprintf('Statistics paired statcond anova 2-way dim4 t-value %2.2f df1=%d df2=%d p=%0.4f\n', t4{3}(1,2,4), df4{3}(1), df4{3}(2), pvals4{3}(1,2,4));
-assertsame([t1{3} t2{3}(4) t3{3}(2,4) t4{3}(1,2,4)], [df1{3}(1) df2{3}(1) df3{3}(1) df4{3}(1)], [df1{3}(2) df2{3}(2) df3{3}(2) df4{3}(2)], [pvals1{3} pvals2{3}(4) pvals3{3}(2,4) pvals4{3}(1,2,4)]); 
+for k = 1:3, assertsame([t1{k} t2{k}(4) t3{k}(2,4) t4{k}(1,2,4)], [df1{k}(1) df2{k}(1) df3{k}(1) df4{k}(1)], [df1{k}(2) df2{k}(2) df3{k}(2) df4{k}(2)], [pvals1{k} pvals2{k}(4) pvals3{k}(2,4) pvals4{k}(1,2,4)]); end
 disp('--------------------');
 [t1 df1 pvals1] = statcond(a, 'mode', 'param', 'verbose', 'off', 'paired', 'off');
 [t2 df2 pvals2] = statcond(b, 'mode', 'param', 'verbose', 'off', 'paired', 'off');
@@ -180,7 +182,7 @@ fprintf('Statistics unpaired statcond anova 2-way dim1 t-value %2.2f df1=%d df2=
 fprintf('Statistics unpaired statcond anova 2-way dim2 t-value %2.2f df1=%d df2=%d p=%0.4f\n', t2{3}(4), df2{3}(1), df2{3}(2), pvals2{3}(4));
 fprintf('Statistics unpaired statcond anova 2-way dim3 t-value %2.2f df1=%d df2=%d p=%0.4f\n', t3{3}(2,4), df3{3}(1), df3{3}(2), pvals3{3}(2,4));
 fprintf('Statistics unpaired statcond anova 2-way dim4 t-value %2.2f df1=%d df2=%d p=%0.4f\n', t4{3}(1,2,4), df4{3}(1), df4{3}(2), pvals4{3}(1,2,4));
-assertsame([t1{3} t2{3}(4) t3{3}(2,4) t4{3}(1,2,4)], [df1{3}(1) df2{3}(1) df3{3}(1) df4{3}(1)], [df1{3}(2) df2{3}(2) df3{3}(2) df4{3}(2)], [pvals1{3} pvals2{3}(4) pvals3{3}(2,4) pvals4{3}(1,2,4)]); 
+for k = 1:3, assertsame([t1{k} t2{k}(4) t3{k}(2,4) t4{k}(1,2,4)], [df1{k}(1) df2{k}(1) df3{k}(1) df4{k}(1)], [df1{k}(2) df2{k}(2) df3{k}(2) df4{k}(2)], [pvals1{k} pvals2{k}(4) pvals3{k}(2,4) pvals4{k}(1,2,4)]); end
 disp('--------------------');
 
 % testing shuffling and permutation for bootstrap

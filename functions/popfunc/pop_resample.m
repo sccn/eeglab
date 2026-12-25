@@ -184,6 +184,9 @@ for index1 = 1:size(EEG.data,1)
 end
 fprintf('\n');	
 EEG.srate   = EEG.srate*p/q;
+if isfield(EEG, 'etc') && isfield(EEG.etc, 'oneepoch')
+    EEG.etc = rmfield(EEG.etc, 'oneepoch');
+end
 EEG.data = tmpeeglab;
 EEG.pnts    = size(EEG.data,2);
 EEG.xmax    = EEG.xmin + (EEG.pnts-1)/EEG.srate; % cko: recompute xmax, since we may have removed a few of the trailing samples
