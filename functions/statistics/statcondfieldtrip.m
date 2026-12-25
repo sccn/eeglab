@@ -5,7 +5,10 @@
 % Usage:
 %          >> [stats, df, pvals, surrog] = statcond( data, 'key','val'... );
 % Inputs:
-%   data       = same as for STATCOND
+%   data       = one-dimensional cell array (1 x N or N x 1) of data
+%                matrices, formatted as for STATCOND. Two-way designs
+%                (M x N cell arrays with M > 1 and N > 1) are not supported
+%                by FieldTrip statistics.
 %
 % Optional inputs:
 %   'paired'   = ['on'|'off'] pair the data array {default: 'on' unless 
@@ -248,50 +251,7 @@ function [ ori_vals, df, pvals ] = statcondfieldtrip( data, varargin )
         end
         
     else
-        if strcmpi(g.paired, 'on')
-            
-            % two-way ANOVA (paired) 
-            % -------------
-            cfg.tail        = 1;
-            cfg.correcttail = 'no';
-            cfg.statistic   = 'depsamplesFmultivariate';
-            [newdata design1 design2 design3] = makefieldtripdata(data, g.chandim, g.chanlocs);
-            cfg.design      = [ design1; design2; design3 ];
-            cfg.ivar        = [1 2];
-            cfg.uvar        = 3;
-            stat            = ft_freqstatistics(cfg, newdata{:});
-            ori_vals        = stat.stat;
-            if isfield(stat, 'df')
-                 df = stat.df;
-            else df = [];
-            end
-            
-        else
-            
-            % two-way ANOVA (unpaired)
-            % -------------
-            cfg.tail        = 1;
-            cfg.correcttail = 'no';
-            cfg.statistic   = 'indepsamplesF';
-            cfg.clustercritval = 4.5416; % 95 percentile of n =10000; a = { rand(n,10) rand(n,10); rand(n,10) rand(n,10) }; [F df p ] = statcondfieldtrip(a, 'paired', 'off');
-            [newdata design1 design2] = makefieldtripdata(data, g.chandim, g.chanlocs);
-            if ~isempty(g.chanlocs)
-                for index = 1:length(newdata)
-                    newdata{index}.powspctrm = squeeze(newdata{index}.powspctrm);
-                    newdata{index}.label     = { g.chanlocs.labels };
-                    newdata{index}.freq      = 1;
-                end
-            end
-            cfg
-            newdata{1}
-            cfg.design      = [ design1; design2 ];
-            cfg.effect      = 'X1*X2';
-            cfg.ivar        = [1 2];
-            stat            = ft_freqstatistics(cfg, newdata{:});
-            ori_vals        = stat.stat;
-            df              = stat.df;
-            
-        end
+        error('Two-way designs are not supported by FieldTrip statistics.');
     end
     
     ori_vals  = stat.stat;
