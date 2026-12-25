@@ -645,12 +645,7 @@ if isempty(sess)
     sess = { '1' };
 end
 for iSess = 1:length(sess)
-    if isnumeric(sess{iSess})
-        sesStr   = [ '0' num2str(sess{iSess}) ];
-    else
-        sesStr   = [ '0' sess{iSess} ];
-    end
-    filebase{iSess} = fullfile(filepath{iSess}, [ subj '_ses-' sesStr(end-1:end) fileSuffix ] );
+    filebase{iSess} = fullfile(filepath{iSess}, [ subj '_ses-' std_sessionstr(sess{iSess}) fileSuffix ] );
 end
 if length(unique(filebase)) < length(filebase)
     filebase = unique(filebase); % order is not important

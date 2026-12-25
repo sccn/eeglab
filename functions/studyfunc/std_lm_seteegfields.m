@@ -100,7 +100,7 @@ name = fullfile(path_tmp, STUDY.datasetinfo(index).subject);
 name2 = '';
 if ~isempty(STUDY.datasetinfo(index).session) && length(STUDY.session) > 1
     name2 = name;
-    name  = fullfile(path_tmp, [ STUDY.datasetinfo(index).subject sprintf('_ses-%2.2d',  STUDY.datasetinfo(index).session) ]);
+    name  = fullfile(path_tmp, [ STUDY.datasetinfo(index).subject '_ses-' std_sessionstr(STUDY.datasetinfo(index).session) ]);
 end
 
 %% Channels: update EEG.set file
