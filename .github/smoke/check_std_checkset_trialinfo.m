@@ -40,6 +40,12 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   assert(isequaln(unchanged.datasetinfo, STUDY.datasetinfo));
   assert(~contains(msg, 'Rebuilding trial information'));
 
+  % A missing label set with valid events must still be repaired.
+  partial = STUDY;
+  partial.datasetinfo(2).trialinfo = [];
+  repaired = std_checkset(partial, ALLEEG);
+  assert(isequaln(repaired.datasetinfo, STUDY.datasetinfo));
+
   original = ALLEEG(2);
   for scenario = 'ABCD'
     A = original;
@@ -102,7 +108,7 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     if scenario == 'A'
       assert(isequal([F.trialinfo(21:35).num], 26:40));
       Ft = load('-mat', fullfile(outdir, 's01.dattimef'));
-      assert(numel(Ft.trialinfo) == 35);
+      assert(isequaln(Ft.trialinfo, F.trialinfo));
       z = double(Ft.(sprintf('chan%d', find(strcmp(Ft.labels, 'Cz')))));
       refErsp = mean(abs(z(:, :, 21:35)).^2, 3);
       [~, ersp] = std_readdata(edited, data, 'channels', {'Cz'}, 'design', 1, 'datatype', 'ersp');

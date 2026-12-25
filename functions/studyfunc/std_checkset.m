@@ -191,10 +191,17 @@ if ~isfield(STUDY, 'changrp'), STUDY.changrp = []; modif = 1; end
 if ~studywasempty
     if isfield(STUDY.datasetinfo, 'trialinfo')
         alltrialinfo = { STUDY.datasetinfo.trialinfo };
-        if any(cellfun(@isempty, alltrialinfo)) && any(~cellfun(@isempty, alltrialinfo))
+        ntrialinfo   = cellfun(@length, alltrialinfo);
+        alltrials    = [ ALLEEG.trials ];
+        if any(cellfun(@isempty, alltrialinfo)) && any(~cellfun(@isempty, alltrialinfo)) && ...
+                any(arrayfun(@canrebuildtrialinfo, ALLEEG(ntrialinfo == 0)))
             disp('Rebuilding trial information structure for STUDY');
             STUDY  = std_maketrialinfo(STUDY, ALLEEG); % some dataset do not have trialinfo and
             % some other have it, remake it for everybody
+        elseif length(alltrials) == length(ntrialinfo) && any(ntrialinfo > 0 & ntrialinfo ~= alltrials)
+            disp('Rebuilding trial information structure for STUDY');
+            STUDY = std_maketrialinfo(STUDY, ALLEEG); % number of trials changed in a dataset
+            modif = 1;
         end
     elseif ALLEEG(1).trials > 1
         disp('Rebuilding trial information structure for STUDY');
@@ -402,6 +409,18 @@ if modif
         STUDY.history =  sprintf('%s\n%s',  STUDY.history, command);
     end
 end
+
+% Skip repeated rebuilds when missing labels have no matching time-locking events.
+function res = canrebuildtrialinfo(EEG)
+if isempty(EEG.epoch)
+    res = true; % std_maketrialinfo must remove the field for the whole STUDY
+    return;
+end
+epochs = [ EEG.event.epoch ];
+lat = abs(eeg_point2lat([ EEG.event.latency ], epochs, EEG.srate, [EEG.xmin EEG.xmax]));
+locked = lat == 0;
+if nnz(locked) < EEG.trials, locked = lat < 0.02; end
+res = nnz(locked) == EEG.trials || length(unique(epochs(locked))) == EEG.trials;
 
 % convert combined independent variables
 % --------------------------------------
