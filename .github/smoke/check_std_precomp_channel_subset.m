@@ -55,6 +55,9 @@ for exgPos = [2 7]
   assert(max(abs(double(gotExgAll(locExg, 1, 1)) - clean2)) < 1e-4);
   gotExgSub = eeg_getdatact(E2, 'channel', locExg([2 3]), 'rmcomps', 1, 'interp', allocsExg);
   assert(max(abs(double(gotExgSub(:, 1, 1)) - clean2([2 3]))) < 1e-4);
+  % 1:6 is also every channel of this dataset, but only the first 6 of the 7 montage channels.
+  gotExgFirst = eeg_getdatact(E2, 'channel', 1:6, 'rmcomps', 1, 'interp', allocsExg);
+  assert(isequal(gotExgFirst, gotExgAll(1:6, :, :)), 'Channels 1:6 of a 7-channel montage expected');
 end
 
 gotSub = eeg_getdatact(E2, 'channel', [2 3], 'rmcomps', 1);
@@ -501,5 +504,77 @@ for exgPos = [2 7]
         assert(isequaln(xErsp{1}, refExg.ersp.(key)));
       end
     end
+  end
+end
+
+% One subject with two datasets, interp on: the channels asked are the first ones of the montage,
+% and one dataset has exactly that many channels while the other has one more.
+% Case 1: EXG1 (last) only in dataset 1. Case 2: C4 (last) missing in dataset 2.
+for iCase = 1:2
+  twoDir = fullfile(folder, sprintf('two_%d', iCase));
+  mkdir(twoDir);
+  D1 = pop_select(EEGep, 'trial', 1:20, 'channel', srcInds);
+  D2 = pop_select(EEGep, 'trial', 21:40, 'channel', srcInds);
+  [~, ord] = ismember(chanNames, {D1.chanlocs.labels});
+  for iDat = 1:2
+    if iDat == 1, D = D1; else, D = D2; end
+    D.data = D.data(ord, :, :);
+    D.chanlocs = D.chanlocs(ord);
+    D.icasphere = [];
+    D.icaweights = [];
+    D.icawinv = [];
+    D.icachansind = [];
+    D.icaact = [];
+    if iCase == 1 && iDat == 1
+      D.data(7, :, :) = D.data(1, :, :);
+      D.chanlocs = [D.chanlocs exgCh];
+    elseif iCase == 2 && iDat == 2
+      D.data(6, :, :) = [];
+      D.chanlocs(6) = [];
+    end
+    D.nbchan = size(D.data, 1);
+    D = eeg_checkset(D);
+    D = pop_saveset(D, 'filename', sprintf('S01_%d.set', iDat), 'filepath', twoDir);
+    if iDat == 1, D1 = D; else, D2 = D; end
+  end
+  ALLEEGt = [D1 D2];
+  [STUDYt, ALLEEGt] = std_editset([], ALLEEGt, 'name', 'two_datasets', 'updatedat', 'off', ...
+    'commands', {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S01'}});
+  STUDYt.filepath = twoDir;
+  asked = chanNames(1:7-iCase);
+  montage = eeg_mergelocs(ALLEEGt.chanlocs);
+  assert(isequal(sort(eeg_chaninds(montage, asked)), 1:length(asked)), 'The channels asked must come first');
+
+  refTwo = struct();
+  for subSet = {'channels', asked}
+    delete(fullfile(twoDir, '*.dat*'));
+    STUDYt.cache = [];
+    [STUDYt, ALLEEGt] = std_precomp(STUDYt, ALLEEGt, subSet{1}, ...
+      'interp', 'on', 'recompute', 'on', 'erp', 'on', ...
+      'erpim', 'on', 'erpimparams', erpimParams, 'ersp', 'on', 'erspparams', erspParams);
+    STUDYt = pop_erpimparams(STUDYt, 'default');
+    for measure = {'erp', 'erpim', 'ersp'}
+      for c = 1:length(asked)
+        STUDYt.cache = [];
+        [~, dTwo] = std_readdata(STUDYt, ALLEEGt, 'datatype', measure{1}, 'channels', asked(c));
+        if ischar(subSet{1})
+          refTwo.(measure{1}).(asked{c}) = dTwo{1};
+        else
+          assert(isequal(dTwo{1}, refTwo.(measure{1}).(asked{c})), '%s mismatch for %s', measure{1}, asked{c});
+        end
+      end
+      STUDYt.cache = [];
+      [~, mTwo] = std_readdata(STUDYt, ALLEEGt, 'datatype', measure{1}, 'channels', asked);
+      for c = 1:length(asked)
+        if strcmp(measure{1}, 'erp'), got = mTwo{1}(:, c); else, got = mTwo{1}(:, :, c); end
+        ref = double(refTwo.(measure{1}).(asked{c}));
+        assert(max(abs(double(got(:)) - ref(:))) / max(abs(ref(:))) < 1e-6, ...
+          '%s mismatch for %s read with the others', measure{1}, asked{c});
+      end
+    end
+    % The ERP image file also holds one command that loads all its channels at once.
+    saved = load('-mat', fullfile(twoDir, 'S01.daterpim'));
+    chanlocsforinterp = saved.chanlocsforinterp; %#ok<NASGU> used by the command
+    assert(size(eval(saved.chanall), 1) == length(saved.labels), 'One row for each saved channel expected');
   end
 end
