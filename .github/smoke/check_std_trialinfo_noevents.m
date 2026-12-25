@@ -154,6 +154,54 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     assert(didErr, 'Expected short trialinfo error in case %d', b);
   end
 
+  % Rejecting epochs and recomputing ERP image must refresh cached trials on same-channel re-read.
+  rejdir = fullfile(outdir, 'rej');
+  mkdir(rejdir);
+  clear Drej;
+  rejRanges = {1:20, 21:40};
+  cmdsRej = cell(1, 2);
+  for j = 1:2
+    A = pop_select(Ebase, 'trial', rejRanges{j});
+    A.event = [];
+    A.urevent = [];
+    A.epoch = [];
+    A.subject = 's01';
+    A.condition = conds{j};
+    A.session = 1;
+    A = eeg_checkset(A);
+    fn = sprintf('s01_%s.set', conds{j});
+    Drej(j) = pop_saveset(A, 'filename', fn, 'filepath', rejdir);
+    cmdsRej{j} = {'index', j, 'subject', 's01', 'condition', conds{j}, 'session', 1};
+  end
+  [Srej, Drej] = std_editset([], Drej, 'name', 'rejtest', 'updatedat', 'off', ...
+    'commands', cmdsRej, 'filepath', rejdir);
+  [Srej, Drej] = std_checkset(Srej, Drej);
+  Srej = std_makedesign(Srej, Drej, 1, 'variable1', 'condition', 'values1', conds, ...
+    'vartype1', 'categorical', 'pairing1', 'on', 'subjselect', Srej.subject);
+  [Srej, Drej] = std_precomp(Srej, Drej, 'channels', ...
+    'recompute', 'on', 'savetrials', 'on', 'interp', 'off', ...
+    'erpim', 'on', 'erpimparams', erpimParams);
+
+  erpimBefore = std_readfile(fullfile(rejdir, 's01.daterpim'), 'channels', {'Cz'}, ...
+    'designvar', struct(Srej.design(1).variable));
+  assert(size(erpimBefore{1}, 2) == 20 && size(erpimBefore{2}, 2) == 20);
+
+  Drej(2) = pop_select(Drej(2), 'trial', 6:20);
+  Drej(2) = pop_saveset(eeg_checkset(Drej(2)), 'filename', 's01_c2.set', 'filepath', rejdir);
+  [Srej, Drej] = std_checkset(Srej, Drej);
+  [Srej, Drej] = std_precomp(Srej, Drej, 'channels', ...
+    'recompute', 'on', 'savetrials', 'on', 'interp', 'off', ...
+    'erpim', 'on', 'erpimparams', erpimParams);
+
+  erpimAfter = std_readfile(fullfile(rejdir, 's01.daterpim'), 'channels', {'Cz'}, ...
+    'designvar', struct(Srej.design(1).variable));
+  refC1After = double(squeeze(Drej(1).data(czInd, :, :)));
+  refC2After = double(squeeze(Drej(2).data(czInd, :, :)));
+  assert(isequal(size(erpimAfter{1}), [Drej(1).pnts 20]));
+  assert(isequal(size(erpimAfter{2}), [Drej(2).pnts 15]));
+  assert(norm(double(erpimAfter{1}) - refC1After, 'fro') / norm(refC1After, 'fro') < 1e-6);
+  assert(norm(double(erpimAfter{2}) - refC2After, 'fro') / norm(refC2After, 'fro') < 1e-6);
+
   % Component measures without events.
   icadir = fullfile(outdir, 'ica');
   mkdir(icadir);

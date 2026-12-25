@@ -397,7 +397,7 @@ for index = 1:length(chan)
         chanlocsforinterp = fileData.chanlocsforinterp;
         
         % caching for ERPimage only
-        if isequal(hashcode, fileData.(fieldToRead))
+        if isequal(hashcode, fileData.(fieldToRead)) && size(tmpcache, 2) == length(fileData.trialinfo)
             tmpFieldData = tmpcache;
         else
             tmpFieldData = eval( fileData.(fieldToRead) );
