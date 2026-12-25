@@ -23,21 +23,29 @@ for k = 1:size(cases, 1)
   pSafe = p;
   nanMask = isnan(p);
   pSafe(nanMask) = 0.5;
-  if size(p, 2) > 1
-    x = bsxfun(@plus, reshape(z, 1, 1, n), tval(pSafe)/sqrt(n));
-  else
-    x = bsxfun(@plus, z, tval(pSafe)/sqrt(n));
-  end
   if any(nanMask(:))
-    x(nanMask,:) = 0;
+    d = sqrt((n-1)/n * (pSafe.^(-1/(n-1)) - 1));
+    c1 = repmat(z, size(p, 1), 1) + repmat(d, 1, n);
+    c2 = -c1;
+    c3 = zeros(size(c1));
+    c1(nanMask,:) = 0;
+    c2(nanMask,:) = 0;
+    data = {c1; c2; c3};
+  else
+    if size(p, 2) > 1
+      x = bsxfun(@plus, reshape(z, 1, 1, n), tval(pSafe)/sqrt(n));
+    else
+      x = bsxfun(@plus, z, tval(pSafe)/sqrt(n));
+    end
+    data = {x; zeros(size(x))};
   end
 
-  raw = std_stat({x; zeros(size(x))}, args{:}, 'mcorrect', 'none');
+  raw = std_stat(data, args{:}, 'mcorrect', 'none');
   assert(isequal(size(raw{1}), size(p)));
   assert(isequal(isnan(raw{1}), nanMask));
   assert(all(abs(raw{1}(~nanMask) - p(~nanMask)) < 1e-10));
 
-  h = std_stat({x; zeros(size(x))}, args{:}, 'mcorrect', 'holms');
+  h = std_stat(data, args{:}, 'mcorrect', 'holms');
   if size(p, 2) > 1
     assert(isequal(size(h{1}), [2 3]));
   end
@@ -46,7 +54,7 @@ for k = 1:size(cases, 1)
   assert(all(abs(h{1}(~isnan(expectedP)) - expectedP(~isnan(expectedP))) < 1e-10));
 
   if ~isempty(expectedMask)
-    m = std_stat({x; zeros(size(x))}, args{:}, 'mcorrect', 'holms', 'alpha', 0.05);
+    m = std_stat(data, args{:}, 'mcorrect', 'holms', 'alpha', 0.05);
     assert(isequal(m{1}, expectedMask));
   end
 end
