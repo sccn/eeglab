@@ -219,7 +219,8 @@ if strcmpi(opt.concatenate, 'off')
     end
     allerpimage.events = eventvals{1};
     for index = 1:size(X,1)
-        allerpimage.([ prefix int2str(opt.indices(index)) ]) = tmperpimage{index};
+        if ~isempty(opt.channels), num = index; else num = opt.indices(index); end
+        allerpimage.([ prefix int2str(num) ]) = tmperpimage{index};
     end
 else
     % generate dynamic loading commands
@@ -233,10 +234,11 @@ else
              com = sprintf('squeeze(eeg_getdatact(%s, ''interp'', chanlocsforinterp));', vararg2str( { filenames 'channel'  , opt.indices(index), 'rmcomps', opt.rmcomps, 'trialindices', opt.trialindices } ));
         else com = sprintf('squeeze(eeg_getdatact(%s));', vararg2str( { filenames 'component', opt.indices(index), 'trialindices', opt.trialindices } ));
         end
-        allerpimage = setfield(allerpimage, [ prefix int2str(opt.indices(index)) ], com);
+        if ~isempty(opt.channels), num = index; else num = opt.indices(index); end
+        allerpimage = setfield(allerpimage, [ prefix int2str(num) ], com);
     end
     if ~isempty(opt.channels)
-        com = sprintf('squeeze(eeg_getdatact(%s, ''interp'', chanlocsforinterp));', vararg2str( { filenames 'rmcomps', opt.rmcomps, 'trialindices', opt.trialindices } ));
+        com = sprintf('squeeze(eeg_getdatact(%s, ''interp'', chanlocsforinterp));', vararg2str( { filenames 'channel', opt.indices, 'rmcomps', opt.rmcomps, 'trialindices', opt.trialindices } ));
         allerpimage = setfield(allerpimage, [ prefix 'all' ], com);
     end
     allerpimage = setfield(allerpimage, 'chanlocsforinterp', opt.interp);
@@ -260,8 +262,8 @@ if strcmpi(opt.savefile, 'on')
     if strcmpi(prefix, 'comp')
         std_savedat(filename, allerpimage);
     else
-        tmpchanlocs = EEG(1).chanlocs;
-        allerpimage.labels = opt.channels;
+        if ~isempty(opt.interp), tmpchanlocs = opt.interp; else tmpchanlocs = EEG(1).chanlocs; end
+        allerpimage.labels = { tmpchanlocs(opt.indices).labels };
         std_savedat(filename, allerpimage);
     end
 end

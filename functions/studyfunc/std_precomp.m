@@ -15,7 +15,9 @@
 %                  program to compute all measures for all channels.
 %                  A channel cell array containing channel labels will precompute
 %                  the selected measures. Note that the name of the channel is
-%                  not case-sensitive.
+%                  not case-sensitive. Recomputing a subset of channels replaces
+%                  existing ERP image and ERSP/ITC files, so previously computed
+%                  channels must be recomputed as well.
 % Optional inputs:
 %  'design'   - [integer] use specific study index design to compute measure.
 %  'cell'     - [integer] compute measure only for a give data file.
@@ -200,9 +202,14 @@ if isempty(chanlist)
     chanlist = { alllocs.labels };
 elseif ~isnumeric(chanlist{1})
     alllocs = eeg_mergelocs(ALLEEG.chanlocs);
+    missing = ~ismember(lower(chanlist), lower({ alllocs.labels }));
+    if any(missing)
+        error('std_precomp: channel(s)%s not found in any dataset.', sprintf(' %s', chanlist{missing}));
+    end
     [~, c1, c2] = intersect_bc( lower({ alllocs.labels }), lower(chanlist));
     [~, c2] = sort(c2);
     alllocs = alllocs(c1(c2));
+    chanlist = { alllocs.labels };
 end
 
 % test if interp and reconstruct channel list
@@ -586,16 +593,17 @@ end
 if strcmpi(g.interp, 'on')
     tmpchanlist = chanlist;
     allocs = eeg_mergelocs(ALLEEG.chanlocs);
-    [tmp1 tmp2 neworder] = intersect_bc( {allocs.labels}, chanlist);
-    [tmp1 ordertmp2] = sort(tmp2);
-    neworder = neworder(ordertmp2);
-    opts = { opts{:} 'interp' allocs(neworder) };
+    opts = { opts{:} 'interp' allocs };
 else
     newchanlist = [];
     tmpchanlocs = ALLEEG(idat(1)).chanlocs;
-    chanlocs = { tmpchanlocs.labels };
+    chanlocs = lower({ tmpchanlocs.labels });
     for i=1:length(chanlist)
-        newchanlist = [ newchanlist strmatch(chanlist{i}, chanlocs, 'exact') ];
+        newchanlist = [ newchanlist strmatch(lower(chanlist{i}), chanlocs, 'exact')' ];
+    end
+    if isempty(newchanlist)
+        error('std_precomp: channel(s)%s not found for subject %s, use ''interp'', ''on'' to interpolate missing channels.', ...
+            sprintf(' %s', chanlist{:}), STUDY.datasetinfo(idat(1)).subject);
     end
     tmpchanlocs =  ALLEEG(idat(1)).chanlocs;
     tmpchanlist = { tmpchanlocs(newchanlist).labels };

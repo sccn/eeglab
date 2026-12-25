@@ -1,0 +1,398 @@
+% Precomputing a channel subset must match precomputing all channels for ERP, ERP image, and ERSP.
+if ~exist('EEGep', 'var') || isempty(EEGep)
+  EEGep = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', 'sample_data/');
+end
+
+chanNames = {'Fz', 'Cz', 'Pz', 'Oz', 'C3', 'C4'};
+[~, srcInds] = ismember(chanNames, {EEGep.chanlocs.labels});
+perm = [1 3 2 4 5 6]; % Subject 2 exchanges Cz and Pz
+
+A = eye(6) + 0.1 * ((1:6)' * [1 -0.5 0.25 -0.2 0.15 -0.1]);
+W = inv(A);
+A2 = A(perm, :);
+W2 = W(:, perm);
+
+% Octave-compatible checks for eeg_getdatact (steps 5, 6) and std_readfile/std_readdata (steps 8, 9).
+levels2 = [15 25 35 45 55 65]';
+clean2 = levels2 - A(:, 1) * (W(1, :) * levels2);
+
+E1 = pop_select(EEGep, 'trial', 1:4);
+E1.data = repmat(single(10:10:60)', [1 E1.pnts E1.trials]);
+E1.chanlocs = E1.chanlocs(srcInds);
+E1.nbchan = 6;
+E1.icasphere = eye(6);
+E1.icaweights = W;
+E1.icawinv = A;
+E1.icachansind = 1:6;
+E1.icaact = [];
+
+E2 = E1;
+E2.data = repmat(single(levels2(perm)), [1 E2.pnts E2.trials]);
+E2.chanlocs = E1.chanlocs(perm);
+E2.icaweights = W2;
+E2.icawinv = A2;
+
+allocs = eeg_mergelocs(E1.chanlocs, E2.chanlocs);
+[~, locAllocs] = ismember(lower({allocs.labels}), lower(chanNames));
+gotInterp = eeg_getdatact(E2, 'channel', [2 3], 'rmcomps', 1, 'interp', allocs);
+expectedInterp = clean2(locAllocs([2 3]));
+assert(max(abs(double(gotInterp(:, 1, 1)) - expectedInterp)) < 1e-4);
+
+gotSub = eeg_getdatact(E2, 'channel', [2 3], 'rmcomps', 1);
+expectedSub = clean2(perm([2 3]));
+assert(max(abs(double(gotSub(:, 1, 1)) - expectedSub)) < 1e-4);
+
+octFolder = tempname;
+mkdir(octFolder);
+octCleanup = onCleanup(@() rmdir(octFolder, 's'));
+
+% Also test .dat transposed float file subset branch in eeg_getdatact.
+E2dat = E2;
+datFile = fullfile(octFolder, 'E2.dat');
+fid = fopen(datFile, 'wb', 'ieee-le');
+fwrite(fid, reshape(E2.data, 6, [])', 'float32');
+fclose(fid);
+E2dat.filepath = octFolder;
+E2dat.filename = 'E2.set';
+E2dat.data = 'E2.dat';
+gotDat = eeg_getdatact(E2dat, 'channel', [2 3], 'rmcomps', 1, 'verbose', 'off');
+assert(max(abs(double(gotDat(:, 1, 1)) - expectedSub)) < 1e-4);
+
+% Old subset file detection via whos('-file', ...) in Octave and MATLAB.
+oldFile = fullfile(octFolder, 'oldsubj.dattimef');
+oldStruct = struct();
+oldStruct.labels = {'Cz', 'Pz'};
+oldStruct.chan2 = single(ones(4, 5, 2));
+oldStruct.chan3 = single(2 * ones(4, 5, 2));
+oldStruct.freqs = 1:4;
+oldStruct.times = 1:5;
+oldStruct.parameters = {'cycles', 0};
+oldStruct.datatype = 'TIMEF';
+oldStruct.trialinfo = struct('type', {'a', 'a'});
+save('-v6', oldFile, '-struct', 'oldStruct');
+failedOld = false;
+try
+  std_readfile(oldFile, 'channels', {'Pz'});
+catch ME
+  failedOld = ~isempty(strfind(ME.message, 'recompute'));
+end
+assert(failedOld, 'Expected old subset file error from std_readfile');
+clear octCleanup
+
+% std_savedat uses datetime, which Octave lacks.
+if exist('OCTAVE_VERSION', 'builtin')
+  return
+end
+
+folder = tempname;
+mkdir(folder);
+cleanup = onCleanup(@() rmdir(folder, 's'));
+
+% Build constant-level STUDY (for ERP and ERP image) and sample-data STUDY (for ERSP).
+levels = {[10 20 30 40 50 60]', [15 25 35 45 55 65]'};
+constDir = fullfile(folder, 'const');
+erspDir = fullfile(folder, 'ersp');
+mkdir(constDir);
+mkdir(erspDir);
+
+ALLEEGc = struct([]);
+ALLEEGe = struct([]);
+for s = 1:2
+  ord = 1:6;
+  if s == 2, ord = perm; end
+  Wcur = W;
+  Acur = A;
+  if s == 2
+    Wcur = W2;
+    Acur = A2;
+  end
+
+  Ec = pop_select(EEGep, 'trial', 1:20);
+  Ec.data = repmat(single(levels{s}(ord)), [1 Ec.pnts Ec.trials]);
+  Ec.chanlocs = Ec.chanlocs(srcInds(ord));
+  Ec.nbchan = 6;
+  Ec.icasphere = eye(6);
+  Ec.icaweights = Wcur;
+  Ec.icawinv = Acur;
+  Ec.icachansind = 1:6;
+  Ec.icaact = [];
+  Ec.reject.gcompreject = [1 0 0 0 0 0];
+  Ec = eeg_checkset(Ec);
+  ALLEEGc = eeg_store(ALLEEGc, pop_saveset(Ec, 'filename', sprintf('S%02d.set', s), 'filepath', constDir), s);
+
+  Ee = pop_select(EEGep, 'trial', (s - 1) * 20 + (1:20));
+  Ee.data = Ee.data(srcInds(ord), :, :);
+  Ee.chanlocs = Ee.chanlocs(srcInds(ord));
+  Ee.nbchan = 6;
+  Ee.icasphere = eye(6);
+  Ee.icaweights = Wcur;
+  Ee.icawinv = Acur;
+  Ee.icachansind = 1:6;
+  Ee.icaact = [];
+  Ee.reject.gcompreject = [1 0 0 0 0 0];
+  Ee = eeg_checkset(Ee);
+  ALLEEGe = eeg_store(ALLEEGe, pop_saveset(Ee, 'filename', sprintf('S%02d.set', s), 'filepath', erspDir), s);
+end
+
+cmds = {{'index' 1 'subject' 'S01' 'comps' [2 4]} {'index' 2 'subject' 'S02' 'comps' [2 4]}};
+[STUDYc, ALLEEGc] = std_editset([], ALLEEGc, 'name', 'const_sub', 'updatedat', 'off', 'commands', cmds);
+STUDYc.filepath = constDir;
+STUDYc = pop_erpimparams(STUDYc, 'default');
+
+[STUDYe, ALLEEGe] = std_editset([], ALLEEGe, 'name', 'ersp_sub', 'updatedat', 'off', 'commands', cmds);
+STUDYe.filepath = erspDir;
+
+erpimParams = {'nlines', 10, 'smoothing', 5};
+erspParams = {'cycles', 0, 'nfreqs', 10, 'ntimesout', 10};
+sets = {'channels', {'Cz'}, {'Cz', 'Pz'}, {'Pz', 'Cz'}, {'Cz', 'Pz', 'Oz'}, {'cz', 'pz'}};
+interpVals = {'off', 'on'};
+rmicaVals = {'off', 'on'};
+
+for iInterp = 1:length(interpVals)
+  for iRm = 1:length(rmicaVals)
+    interpOpt = interpVals{iInterp};
+    rmOpt = rmicaVals{iRm};
+
+    trueSubj = zeros(6, 2);
+    for s = 1:2
+      if strcmp(rmOpt, 'on')
+        trueSubj(:, s) = levels{s} - A(:, 1) * (W(1, :) * levels{s});
+      else
+        trueSubj(:, s) = levels{s};
+      end
+    end
+
+    refSingleErp = struct();
+    refSingleErpim = struct();
+    refSingleErsp = struct();
+
+    for iSet = 1:length(sets)
+      curSet = sets{iSet};
+      if ischar(curSet)
+        asked = {'Cz', 'Pz', 'Oz'};
+      else
+        asked = curSet;
+      end
+
+      delete(fullfile(constDir, '*.dat*'));
+      STUDYc.cache = [];
+      [STUDYc, ALLEEGc] = std_precomp(STUDYc, ALLEEGc, curSet, ...
+        'interp', interpOpt, 'rmicacomps', rmOpt, 'recompute', 'on', ...
+        'erp', 'on', 'erpim', 'on', 'erpimparams', erpimParams);
+      STUDYc = pop_erpimparams(STUDYc, 'default');
+
+      delete(fullfile(erspDir, '*.dat*'));
+      STUDYe.cache = [];
+      [STUDYe, ALLEEGe] = std_precomp(STUDYe, ALLEEGe, curSet, ...
+        'interp', interpOpt, 'rmicacomps', rmOpt, 'recompute', 'on', ...
+        'ersp', 'on', 'erspparams', erspParams);
+
+      if ischar(curSet)
+        for c = 1:length(asked)
+          key = lower(asked{c});
+          [~, dErp] = std_readdata(STUDYc, ALLEEGc, 'datatype', 'erp', 'channels', asked(c));
+          [~, dErpim] = std_readdata(STUDYc, ALLEEGc, 'datatype', 'erpim', 'channels', asked(c));
+          [~, dErsp] = std_readdata(STUDYe, ALLEEGe, 'datatype', 'ersp', 'channels', asked(c));
+          refSingleErp.(key) = dErp{1};
+          refSingleErpim.(key) = dErpim{1};
+          refSingleErsp.(key) = dErsp{1};
+
+          cIdx = find(strcmpi(chanNames, asked{c}));
+          for s = 1:2
+            expVal = trueSubj(cIdx, s);
+            assert(max(abs(double(dErp{1}(:, s)) - expVal)) < 1e-4);
+            assert(max(abs(double(dErpim{1}(:, :, s)) - expVal), [], 'all') < 1e-4);
+          end
+        end
+      else
+        % Single-channel reads must match all-channels with difference 0 and match true level.
+        for c = 1:length(asked)
+          key = lower(asked{c});
+          STUDYc.cache = [];
+          [~, dErp] = std_readdata(STUDYc, ALLEEGc, 'datatype', 'erp', 'channels', asked(c));
+          STUDYc.cache = [];
+          [~, dErpim] = std_readdata(STUDYc, ALLEEGc, 'datatype', 'erpim', 'channels', asked(c));
+          STUDYe.cache = [];
+          [~, dErsp] = std_readdata(STUDYe, ALLEEGe, 'datatype', 'ersp', 'channels', asked(c));
+
+          assert(isequal(dErp{1}, refSingleErp.(key)), 'Single ERP mismatch for %s', asked{c});
+          assert(isequal(dErpim{1}, refSingleErpim.(key)), 'Single ERPIM mismatch for %s', asked{c});
+          assert(isequal(dErsp{1}, refSingleErsp.(key)), 'Single ERSP mismatch for %s', asked{c});
+
+          cIdx = find(strcmpi(chanNames, asked{c}));
+          for s = 1:2
+            expVal = trueSubj(cIdx, s);
+            assert(max(abs(double(dErp{1}(:, s)) - expVal)) < 1e-4);
+            assert(max(abs(double(dErpim{1}(:, :, s)) - expVal), [], 'all') < 1e-4);
+          end
+        end
+
+        % Multi-channel reads together must agree within relative difference 1e-6.
+        if length(asked) > 1
+          STUDYc.cache = [];
+          [~, mErp] = std_readdata(STUDYc, ALLEEGc, 'datatype', 'erp', 'channels', asked);
+          STUDYc.cache = [];
+          [~, mErpim] = std_readdata(STUDYc, ALLEEGc, 'datatype', 'erpim', 'channels', asked);
+          STUDYe.cache = [];
+          [~, mErsp] = std_readdata(STUDYe, ALLEEGe, 'datatype', 'ersp', 'channels', asked);
+
+          for c = 1:length(asked)
+            key = lower(asked{c});
+            refE = double(refSingleErp.(key));
+            gotE = reshape(double(mErp{1}(:, c, :)), size(refE));
+            assert(max(abs(gotE(:) - refE(:))) / max(abs(refE(:))) < 1e-6);
+
+            refI = double(refSingleErpim.(key));
+            gotI = reshape(double(mErpim{1}(:, :, c, :)), size(refI));
+            assert(max(abs(gotI(:) - refI(:))) / max(abs(refI(:))) < 1e-6);
+
+            refT = double(refSingleErsp.(key));
+            gotT = reshape(double(mErsp{1}(:, :, c, :)), size(refT));
+            assert(max(abs(gotT(:) - refT(:))) / max(abs(refT(:))) < 1e-6);
+          end
+        end
+      end
+    end
+  end
+end
+
+% Step 7: Read Pz, recompute with the other interp in the same session, and read Cz.
+delete(fullfile(constDir, '*.dat*'));
+STUDYc.cache = [];
+[STUDYc, ALLEEGc] = std_precomp(STUDYc, ALLEEGc, 'channels', ...
+  'interp', 'off', 'recompute', 'on', 'erpim', 'on', 'erpimparams', erpimParams);
+STUDYc = pop_erpimparams(STUDYc, 'default');
+[~, dPz] = std_readdata(STUDYc, ALLEEGc, 'datatype', 'erpim', 'channels', {'Pz'});
+assert(max(abs(double(dPz{1}(:, :, 2)) - 35), [], 'all') < 1e-4);
+
+delete(fullfile(constDir, '*.dat*'));
+STUDYc.cache = [];
+[STUDYc, ALLEEGc] = std_precomp(STUDYc, ALLEEGc, 'channels', ...
+  'interp', 'on', 'recompute', 'on', 'erpim', 'on', 'erpimparams', erpimParams);
+STUDYc = pop_erpimparams(STUDYc, 'default');
+[~, dCz] = std_readdata(STUDYc, ALLEEGc, 'datatype', 'erpim', 'channels', {'Cz'});
+assert(max(abs(double(dCz{1}(:, :, 2)) - 25), [], 'all') < 1e-4);
+
+% Component files must keep comp2 and comp4 names when comps = [2 4].
+delete(fullfile(erspDir, '*.ica*'));
+STUDYe.cache = [];
+[STUDYe, ALLEEGe] = std_precomp(STUDYe, ALLEEGe, 'components', ...
+  'allcomps', 'off', 'recompute', 'on', ...
+  'erpim', 'on', 'erpimparams', erpimParams, 'ersp', 'on', 'erspparams', erspParams);
+for ext = {'.icaerpim', '.icatimef'}
+  vars = whos('-file', fullfile(erspDir, ['S01' ext{1}]));
+  names = {vars.name};
+  assert(all(ismember({'comp2', 'comp4'}, names)) && ~any(ismember({'comp1', 'comp3'}, names)));
+end
+
+% Error 1: channel in no dataset.
+failedNoDataset = false;
+try
+  std_precomp(STUDYc, ALLEEGc, {'Cz', 'NoSuchChan'}, 'erp', 'on', 'recompute', 'on');
+catch ME
+  failedNoDataset = ~isempty(strfind(ME.message, 'NoSuchChan'));
+end
+assert(failedNoDataset, 'Expected error for channel in no dataset');
+
+% Error 2: channel in no file (precomputed {'Cz'} only, reading {'Pz'}).
+delete(fullfile(constDir, '*.dat*'));
+STUDYc.cache = [];
+[STUDYc, ALLEEGc] = std_precomp(STUDYc, ALLEEGc, {'Cz'}, ...
+  'interp', 'off', 'recompute', 'on', 'erpim', 'on', 'erpimparams', erpimParams);
+STUDYc = pop_erpimparams(STUDYc, 'default');
+failedNoFileErpim = false;
+try
+  std_readdata(STUDYc, ALLEEGc, 'datatype', 'erpim', 'channels', {'Pz'});
+catch ME
+  failedNoFileErpim = ~isempty(strfind(ME.message, 'Pz'));
+end
+assert(failedNoFileErpim, 'Expected error for channel in no erpim file');
+
+delete(fullfile(erspDir, '*.dat*'));
+STUDYe.cache = [];
+[STUDYe, ALLEEGe] = std_precomp(STUDYe, ALLEEGe, {'Cz'}, ...
+  'interp', 'off', 'recompute', 'on', 'ersp', 'on', 'erspparams', erspParams);
+failedNoFileErsp = false;
+try
+  std_readdata(STUDYe, ALLEEGe, 'datatype', 'ersp', 'channels', {'Pz'});
+catch ME
+  failedNoFileErsp = ~isempty(strfind(ME.message, 'Pz'));
+end
+assert(failedNoFileErsp, 'Expected error for channel in no timef file');
+
+% Error 3: old file created by renaming chan1 and chan2 to chan2 and chan3 in saved files.
+delete(fullfile(constDir, '*.dat*'));
+STUDYc.cache = [];
+[STUDYc, ALLEEGc] = std_precomp(STUDYc, ALLEEGc, {'Cz', 'Pz'}, ...
+  'interp', 'off', 'recompute', 'on', 'erpim', 'on', 'erpimparams', erpimParams);
+STUDYc = pop_erpimparams(STUDYc, 'default');
+sOld = load('-mat', fullfile(constDir, 'S01.daterpim'));
+sOld.chan3 = sOld.chan2;
+sOld.chan2 = sOld.chan1;
+sOld = rmfield(sOld, 'chan1');
+save('-v6', fullfile(constDir, 'S01.daterpim'), '-struct', 'sOld');
+failedOldErpim = false;
+try
+  std_readdata(STUDYc, ALLEEGc, 'datatype', 'erpim', 'channels', {'Pz'});
+catch ME
+  failedOldErpim = ~isempty(strfind(ME.message, 'recompute'));
+end
+assert(failedOldErpim, 'Expected error for old daterpim file');
+
+delete(fullfile(erspDir, '*.dat*'));
+STUDYe.cache = [];
+[STUDYe, ALLEEGe] = std_precomp(STUDYe, ALLEEGe, {'Cz', 'Pz'}, ...
+  'interp', 'off', 'recompute', 'on', 'ersp', 'on', 'erspparams', erspParams);
+sOldTf = load('-mat', fullfile(erspDir, 'S01.dattimef'));
+sOldTf.chan3 = sOldTf.chan2;
+sOldTf.chan2 = sOldTf.chan1;
+sOldTf = rmfield(sOldTf, 'chan1');
+save('-v6', fullfile(erspDir, 'S01.dattimef'), '-struct', 'sOldTf');
+failedOldErsp = false;
+try
+  std_readdata(STUDYe, ALLEEGe, 'datatype', 'ersp', 'channels', {'Pz'});
+catch ME
+  failedOldErsp = ~isempty(strfind(ME.message, 'recompute'));
+end
+assert(failedOldErsp, 'Expected error for old dattimef file');
+
+% STUDY where Subject 2 lacks Pz: error when asking only {'Pz'} with interp off,
+% and reading {'Pz'} alone returns Subject 1 when {'Cz', 'Pz'} or all channels were computed.
+noPzDir = fullfile(folder, 'nopz');
+mkdir(noPzDir);
+E1n = ALLEEGc(1);
+E1n = pop_saveset(E1n, 'filename', 'S01.set', 'filepath', noPzDir);
+E2n = pop_select(ALLEEGc(2), 'nochannel', {'Pz'});
+E2n = pop_saveset(E2n, 'filename', 'S02.set', 'filepath', noPzDir);
+ALLEEGn = [E1n E2n];
+[STUDYn, ALLEEGn] = std_editset([], ALLEEGn, 'name', 'nopz', 'updatedat', 'off', ...
+  'commands', {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S02'}});
+STUDYn.filepath = noPzDir;
+
+failedSubjMissing = false;
+try
+  std_precomp(STUDYn, ALLEEGn, {'Pz'}, 'interp', 'off', 'erp', 'on', 'recompute', 'on');
+catch ME
+  failedSubjMissing = ~isempty(strfind(ME.message, 'Pz')) && ...
+    ~isempty(strfind(ME.message, 'S02')) && ~isempty(strfind(ME.message, 'interp'));
+end
+assert(failedSubjMissing, 'Expected error when a subject has none of the requested channels');
+
+for subSet = {'channels', {'Cz', 'Pz'}}
+  delete(fullfile(noPzDir, '*.dat*'));
+  STUDYn.cache = [];
+  [STUDYn, ALLEEGn] = std_precomp(STUDYn, ALLEEGn, subSet{1}, ...
+    'interp', 'off', 'recompute', 'on', ...
+    'erp', 'on', 'erpim', 'on', 'erpimparams', erpimParams, ...
+    'ersp', 'on', 'erspparams', erspParams);
+  STUDYn = pop_erpimparams(STUDYn, 'default');
+
+  [~, dErp1] = std_readdata(STUDYn, ALLEEGn, 'datatype', 'erp', 'channels', {'Pz'});
+  assert(size(dErp1{1}, 2) == 1 && max(abs(double(dErp1{1}) - 30)) < 1e-4);
+
+  [~, dErpim1] = std_readdata(STUDYn, ALLEEGn, 'datatype', 'erpim', 'channels', {'Pz'});
+  assert(size(dErpim1{1}, 3) == 1 && max(abs(double(dErpim1{1}(:)) - 30)) < 1e-4);
+
+  [~, dErsp1] = std_readdata(STUDYn, ALLEEGn, 'datatype', 'ersp', 'channels', {'Pz'});
+  assert(size(dErsp1{1}, 3) == 1);
+end

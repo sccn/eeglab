@@ -204,6 +204,18 @@ if v6Flag || strcmpi(opt.measure, 'topo')
 else
     fileData = matfile([ fileBaseName fileExt ]);
 end
+if strcmpi(dataType, 'chan') && (strcmpi(opt.measure, 'timef') || strcmpi(opt.measure, 'erpim'))
+    if ~exist('fileData', 'var')
+        fileData = load('-mat', [ fileBaseName fileExt ], 'labels');
+    end
+    if isfield(fileData, 'labels')
+        fileVars = whos('-file', [ fileBaseName fileExt ]);
+        expectedVars = arrayfun(@(k) sprintf('chan%d', k), 1:length(fileData.labels), 'UniformOutput', false);
+        if ~all(ismember(expectedVars, { fileVars.name }))
+            error('std_readfile: file %s was saved for some channels by an older version and must be computed again using std_precomp with ''recompute'', ''on''.', [ fileBaseName fileExt ]);
+        end
+    end
+end
 
 % get channel or component indices
 % --------------------------------
@@ -396,12 +408,13 @@ for index = 1:length(chan)
         chanlocsforinterp = fileData.chanlocsforinterp;
         
         % caching for ERPimage only
-        if isequal(hashcode, fileData.(fieldToRead))
+        cachekey = { fileData.(fieldToRead), chanlocsforinterp };
+        if isequal(hashcode, cachekey)
             tmpFieldData = tmpcache;
         else
             tmpFieldData = eval( fileData.(fieldToRead) );
             tmpcache = tmpFieldData;
-            hashcode = fileData.(fieldToRead);
+            hashcode = cachekey;
         end
         tmpFieldData = tmpFieldData(indBegin1:indEnd1,trials);
         if ~isempty(subTrials)

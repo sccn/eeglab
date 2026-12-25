@@ -331,7 +331,8 @@ parfor k = 1:length(g.indices)
 end
 all_trials = [];
 for k = 1:length(g.indices)  % for each (specified) component/channel
-    all_trials = setfield( all_trials, [ prefix int2str(g.indices(k)) ], allTrialsTmp{k});
+    if ~isempty(g.channels), num = k; else num = g.indices(k); end
+    all_trials = setfield( all_trials, [ prefix int2str(num) ], allTrialsTmp{k});
 end
 X = allTrialsTmp{1};
 
