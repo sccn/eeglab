@@ -1279,6 +1279,10 @@ for inddataset = 1:length(ALLEEG)
     if ~isfield(EEG, 'specicaact'), EEG.specicaact = []; res = com; end
     if ~isfield(EEG, 'comments'),   EEG.comments   = ''; res = com; end
     if ~isfield(EEG, 'etc'     ),   EEG.etc        = []; res = com; end
+    if isfield(EEG.etc, 'oneepoch') && (EEG.trials > 1 || isempty(eeg_epochtimes(EEG)))
+        EEG.etc = rmfield(EEG.etc, 'oneepoch'); res = com;
+        fprintf('eeg_checkset note: the data changed, the epoch times of the single epoch are removed\n');
+    end
     if ~isfield(EEG, 'urevent' ),   EEG.urevent    = []; res = com; end
     if ~isfield(EEG, 'datfile' ),   EEG.datfile    = ''; res = com; end
     if ~isfield(EEG, 'roi' ),       EEG.roi        = []; res = com; end
