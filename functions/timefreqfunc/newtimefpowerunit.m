@@ -53,7 +53,7 @@ if ~isfield(tmpparams, 'trialbase'), tmpparams.trialbase = 'off'; end
 % A trial can still be normalized over all times when baseline is NaN.
 noBaseline = isscalar(tmpparams.baseline) && isnan(tmpparams.baseline);
 rawPower = noBaseline && strcmpi(tmpparams.trialbase, 'off');
-% Use the caller's scale. Only newtimef forces linear power for basenorm.
+% Use the caller's scale. Both newtimef and std_erspplot use linear scale for z scores.
 if strcmpi(tmpparams.scale, 'log')
     if rawPower
         unitPower = '10*log10(\muV^{2})';

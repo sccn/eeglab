@@ -59,6 +59,8 @@
 %                [freqs x times x components] for component clusters. This 
 %                array may be gicen as input  directly to the STATCOND f
 %                unction or STD_STATS function to compute statistics.
+%                With 'basenorm', 'on' and a baseline or trial normalization,
+%                ERSPs are signed z scores (std.) without a log transform.
 %   ersptimes  - [array] ERSP time point latencies.
 %   erspfreqs  - [array] ERSP point frequency values.
 %   pgroup     - [array or cell] p-values group statistics. Output of the 
@@ -253,6 +255,7 @@ if ~isempty(opt.channels)
     [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, 'channels', opt.channels, 'timerange', params.timerange, ...
         'freqrange', params.freqrange, 'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', opt.datatype, 'subbaseline', params.subbaseline);
     % 'concatenate', params.concatenate NOT TAKEN INTO ACCOUNT
+    paramsersp = zscorescale(paramsersp);
     unitPower = newtimefpowerunit(paramsersp);
     
     if strcmpi(opt.datatype, 'ersp') && strcmpi(params.subbaseline, 'off')
@@ -443,6 +446,7 @@ else
         [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'datatype', opt.datatype, ...
             'component', opt.comps, 'singletrials', stats.singletrials, 'subbaseline', params.subbaseline, 'timerange', params.timerange, 'freqrange', params.freqrange, 'design', opt.design, 'concatenate', params.concatenate);
         if length(opt.clusters) > 1, try, subplot(nr,nc,index, 'align'); catch, subplot(nr,nc,index); end; end
+        paramsersp = zscorescale(paramsersp);
         unitPower = newtimefpowerunit(paramsersp);
         
         % plot specific component
@@ -555,4 +559,17 @@ if isfield(v, 'fieldtrip')
         s3{index} = [ 'fieldtrip' s3{index} ];
     end
     s = { s{:} s3{:} };
+end
+
+% Z scores are signed, so they are not log transformed (as in newtimef).
+% Raw power (no baseline and no trial baseline) keeps its scale.
+% ----------------------------------------------------------------------
+function params = zscorescale(params)
+
+if isfield(params, 'basenorm') && strcmpi(params.basenorm, 'on')
+    nobaseline  = isfield(params, 'baseline') && isnan(params.baseline(1));
+    notrialbase = ~isfield(params, 'trialbase') || strcmpi(params.trialbase, 'off');
+    if ~(nobaseline && notrialbase)
+        params.scale = 'abs';
+    end
 end
