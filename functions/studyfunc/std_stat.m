@@ -307,7 +307,12 @@ function pvals = mcorrect(pvals, method);
 switch method
     case {'no' 'none'}, return;
     case 'bonferoni', pvals = pvals*prod(size(pvals));
-    case 'holms',     [tmp ind] = sort(pvals(:)); [tmp ind2] = sort(ind); pvals(:) = pvals(:).*(prod(size(pvals))-ind2+1);
+    case 'holms'
+        [sorted, ind] = sort(pvals(:));
+        n   = numel(pvals);
+        adj = min(cummax(sorted.*(n:-1:1)'), 1);
+        adj(isnan(sorted)) = NaN; % cummax skips NaN
+        pvals(ind) = adj;
     case 'fdr',       pvals = fdr(pvals);
     otherwise error(['Unknown method ''' method ''' for correction for multiple comparisons' ]);
 end        

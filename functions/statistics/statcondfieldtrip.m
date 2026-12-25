@@ -178,7 +178,7 @@ function [ ori_vals, df, pvals ] = statcondfieldtrip( data, varargin )
         cfg.numrandomization = 200;
         if ~strcmpi(cfg.mcorrect, 'no'), cfg.numrandomization = cfg.numrandomization*20; end
     end
-    cfg.correcttail = 'alpha';
+    cfg.correcttail = 'prob'; % return two-sided p-values for t-tests
     
     if size(data,1) == 1 % only one row
         

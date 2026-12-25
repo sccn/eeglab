@@ -724,8 +724,12 @@ if ~isempty(EEG.chanlocs)
     end
     EEG.chanlocs = EEG.chanlocs(g.channel);
 end
+severaltoone  = EEG.trials > 1 && length(g.trial) == 1;
 EEG.trials    = length(g.trial);
 EEG.pnts      = size(EEG.data,2);
+if severaltoone
+    EEG.etc.oneepoch = struct('xmin', EEG.xmin, 'xmax', EEG.xmax, 'pnts', EEG.pnts, 'srate', EEG.srate);
+end
 EEG.nbchan    = length(g.channel);
 if ~isempty(EEG.epoch)
    EEG.epoch = EEG.epoch( g.trial );
