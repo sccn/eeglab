@@ -27,7 +27,7 @@
 %
 % Author: Arnaud Delorme, SCCN, INC, UCSD, 2008-
 %
-% Note: FILEIO toolbox must be installed. 
+% Note: FILE-IO or Fieldtrip-lite must be installed.
 
 % Copyright (C) 2008 Arnaud Delorme, SCCN, INC, UCSD, arno@salk.edu
 %
@@ -60,6 +60,9 @@ function [EEG, command] = pop_fileio(filename, varargin)
 EEG = [];
 command = '';
 
+if ~exist('ft_read_data', 'file') && exist('ft_defaults', 'file')
+    ft_defaults; % Fieldtrip-lite has the same reader in its subfolder fileio
+end
 if exist('plugin_askinstall')
     if ~plugin_askinstall('Fileio', 'ft_read_data'), return; end
 end
@@ -178,6 +181,9 @@ if ~isfield(g, 'makecontinuous'), g.makecontinuous = 'off'; end
 EEG = eeg_emptyset;
 fprintf('Reading data ...\n');
 dataopts = {};
+if isfield(dat, 'chanunit')
+    chanunitval = dat.chanunit;
+end
 % In case of FIF files convert EEG channel units to uV in FT options
 [filePath, fileNameNoExt, filext] = fileparts(filename);
 if strcmpi(filext,'.fif')
@@ -186,7 +192,6 @@ if strcmpi(filext,'.fif')
     if ~isempty(eegchanindx) && isfield (dat,'chanunit')
         if ~all(strcmpi(dat.chanunit(eegchanindx),'uv'))
             fprintf('Forcing EEG channel units to ''uV'' ...... \n');
-            chanunitval = dat.chanunit;
             chanunitval(eegchanindx) = {'uV'};
             dataopts = { dataopts{:} 'chanunit', chanunitval};
         else
@@ -339,6 +344,10 @@ if isfield(dat, 'label') && ~isempty(dat.label)
         end
     catch
         fprintf('pop_fileio: Unable to import EEG channel location\n');
+    end
+    % Keep signal units after any FIF conversion, separate from coordinate units.
+    if isfield(dat, 'chanunit') && isfield(dat, 'chantype') && any(strncmpi(dat.chantype, 'meg', 3))
+        [EEG.chanlocs.unit] = chanunitval{:};
     end
     EEG.etc.fileio_dat = dat;
     EEG.chanlocs   = convertlocs(EEG.chanlocs,'cart2all');

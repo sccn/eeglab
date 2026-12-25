@@ -28,8 +28,10 @@
 %                  computing permutation-based statistics. For example, to
 %                  test p<0.01 use naccu>=200; for p<0.001, use naccu>=2000.
 %                  If a non-NaN 'threshold' is set (see below) and 'naccu'
-%                  is too low, it will be automatically increased. This
-%                  keyword available only from the command line {default:500}
+%                  is too low, it will be automatically increased. In the
+%                  statistics window (pop_statparams), this is the
+%                  'Randomization (n)' box. 'auto' in that box (or [] from
+%                  the command line) lets EEGLAB choose {default:500}
 %  'alpha'       - [NaN|p-value] threshold for computing p-value. In this
 %                  function, it is only used to compute naccu above. NaN
 %                  means that no threshold has been set.
@@ -59,8 +61,8 @@
 %                 is selected. One element per group.
 %  pgroup       - [cell] group pvalues or mask (0 or 1). One element per 
 %                 condition.
-%  pinter       - [cell] three elements, group pvalues (condition pooled),
-%                 condition pvalues (group pooled) and interaction pvalues.
+%  pinter       - [cell] three elements, condition pvalues (group pooled),
+%                 group pvalues (condition pooled) and interaction pvalues.
 %  statcond     - [cell] condition statistic values (F or T).
 %  statgroup    - [cell] group pvalues or mask (0 or 1). One element per 
 %                 condition.
@@ -225,8 +227,8 @@ else
         % main statistics
         if ng > 1
             [F, df, pval] = statcondfieldtrip(newdata, 'paired', opt.paired{1}, params{:});
-            pinter{2}     = applymask(F, opt.fieldtrip);
-            statsinter{2} = squeeze(F.stat);
+            pinter{1}     = applymask(F, opt.fieldtrip);
+            statsinter{1} = squeeze(F.stat);
         end
     else
         pcond = {};
@@ -254,8 +256,8 @@ else
         % main statistics
         if nc > 1
             [F, df, pval] = statcondfieldtrip(newdata, 'paired', opt.paired{1}, params{:});
-            pinter{1}     = applymask(F, opt.fieldtrip);
-            statsinter{1} = squeeze(F.stat);
+            pinter{2}     = applymask(F, opt.fieldtrip);
+            statsinter{2} = squeeze(F.stat);
         end
     else
         pgroup = {};

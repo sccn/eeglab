@@ -1,8 +1,4 @@
-% POP_IMPORTPRES - append Presentation event file information into an EEGLAB dataset
-%                    The Presentation stimulus presentation program outputs an ascii
-%                    log file. This function merges existing EEG dataset events with
-%                    additional field information (fields) about those events contained 
-%                    in the logfile. 
+% POP_IMPORTPRES - import events from a Presentation log file into an EEGLAB dataset
 % Usage:
 %   >> EEGOUT = pop_importpres( EEGIN, filename );
 %   >> EEGOUT = pop_importpres( EEGIN, filename, typefield, ...
@@ -26,6 +22,9 @@
 %       this function will recalculate the latencies of the events
 %       in the Presentation file, so that they match those
 %       of the pre-existing events.
+%       The events of the Presentation file then replace the
+%       pre-existing events. Use 'append', 'yes' to keep both
+%       (the latencies are then not aligned).
 %
 % Author: Arnaud Delorme, CNL / Salk Institute, 15 March 2002
 %
@@ -193,9 +192,7 @@ end
 % -----------
 if isempty(EEG.event), align = NaN; end
 
-%EEG = pop_importevent(EEG, 'append', 'no', 'event', filename, 'timeunit', 1E-4, 'skipline', -3, ...
-%                           'delim', 9, 'align', align, 'fields', fields, varargin{:});
-EEG = pop_importevent(EEG, 'event', filename, 'timeunit', 1E-4, 'skipline', -3, ...
+EEG = pop_importevent(EEG, 'append', 'no', 'event', filename, 'timeunit', 1E-4, 'skipline', -3, ...
                            'delim', 9, 'align', align, 'fields', fields, varargin{:});
 
 command = sprintf('EEG = pop_importpres(EEG, %s);', vararg2str({ filename typefield latfield durfield align })); 

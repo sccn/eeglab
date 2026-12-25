@@ -64,7 +64,7 @@ if nargin < 1
 	return;
 end;	
 if length(EEG) == 1 && isempty( EEG.icasphere )
-	disp('Error: cannot make plot without ICA weights. See "Tools > Run ICA".'); return;
+	disp('Error: cannot make plot without ICA weights. See "Tools > Decompose data by ICA".'); return;
 end
 if length(EEG) == 1 && isempty(EEG.chanlocs)
 	fprintf('Cannot make plot without channel locations. See "Edit > Dataset info".\n');

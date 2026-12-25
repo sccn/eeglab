@@ -39,8 +39,12 @@
 %   'interp'     - [struct] channel location structure containing electrode
 %                  to interpolate ((this entry is ignored when plotting 
 %                  components). Default is no interpolation.
-%   'output'     - ['power'|'fft'] compute power of keep single complex
-%                  'fft' estimate. Default is 'power'.
+%   'output'     - ['power'|'fft'] default is 'power'. With 'specmode' set
+%                  to 'fft', 'fft' saves each trial's complex Fourier
+%                  coefficients and ignores 'logtrials'. STUDY functions
+%                  convert each trial to power and return 10*log10 of the
+%                  mean power across trials, as for 'output' set to 'power'
+%                  with 'logtrials' off. Use STD_READFILE for complex values.
 %   'fileout'    - [string] name of the file to save on disk. The default
 %                  is the same name (with a different extension) as the 
 %                  dataset given as input.
@@ -66,8 +70,7 @@
 %                  period.
 %   'logtrials'  - ['on'|'off'] compute single-trial log transform before
 %                  averaging them. Default is 'off' for 'psd' specmode and
-%                  'on' for 'fft' specmode. Ignored when output is set to
-%                  other options.
+%                  'on' for 'fft' specmode. Ignored for 'output' set to 'fft'.
 %   'continuous' - ['on'|'off'] force epoch data to be treated as
 %                  continuous so small data epochs can be extracted for the
 %                  'fft' specmode option. Default is 'off'.
@@ -78,6 +81,10 @@
 %   'nw'         - [integer] number of tapers for the 'pmtm' spectral
 %                  method. Default is 4.
 %   'burgorder'  - [integet] order for the Burg spectral method.
+%   'ft_method'  - [string] FieldTrip method for 'ft_freqanalysis'.
+%                  FOOOF requires 'mtmfft' (default).
+%   'ft_output'  - [string] spectrum to save for 'ft_freqanalysis'.
+%                  Default is 'pow' (measured power). See FOOOF outputs below.
 %
 % Spectrum units:
 %   'psd' uses SPECTOPO. With PWELCH, it estimates power spectral density
@@ -95,6 +102,46 @@
 %   10*log10(srate*sum(w.^2)/2) dB. For one-second Hamming windows this is
 %   35.1 dB at 128 Hz, 47.2 dB at 512 Hz and 53.0 dB at 1000 Hz. The default
 %   modes can also differ in window length, detrending and log averaging.
+%
+% FOOOF outputs ('specmode' set to 'ft_freqanalysis'):
+%   FOOOF (Donoghue et al., 2020, Nature Neuroscience) models the spectrum
+%   as an aperiodic background (the 1/f trend) times spectral peaks.
+%   STD_SPEC uses FT_FREQANALYSIS (Fieldtrip-lite plugin) to fit each trial
+%   of each channel or component separately. It saves values on a linear
+%   scale. STUDY plots convert the trial mean to dB.
+%
+%   'fooof'               - full fitted model (background times peaks).
+%   'fooof_aperiodic'     - fitted background only.
+%   'fooof_peaks'         - fitted peaks only, 'fooof' divided by
+%                           'fooof_aperiodic' before interpolation.
+%                           A ratio of 1 means no peak.
+%   'fooof_aperiodic-pow' - measured power minus the fitted background.
+%                           This difference can be negative and has no
+%                           valid dB scale. For STUDY plots, use the
+%                           ratio below.
+%   'fooof_aperiodic/pow' - measured power divided by the fitted background.
+%                           A ratio of 1 (0 dB) means power equals the
+%                           background.
+%
+%   By default, FieldTrip skips frequencies less than 2 Hz away from 50,
+%   100 or 150 Hz when fitting the model. It linearly interpolates 'fooof',
+%   'fooof_aperiodic' and 'fooof_peaks' across each gap. The difference
+%   and ratio above use the interpolated background there.
+%   For 60 Hz line noise, pass this option to STD_SPEC or include it in
+%   'specparams' for STD_PRECOMP:
+%     'ft_freqanalysis_opt', {'fooof', struct('power_line', '60')}
+%   Use 'inf' instead of '60' to disable the line noise exclusions.
+%
+%   'fractal' and 'original' are IRASA outputs and require 'ft_method'
+%   set to 'irasa'.
+%
+% Example: fitted aperiodic background for all channels in a STUDY
+%   >> [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {}, 'savetrials', 'on', ...
+%          'recompute', 'on', 'spec', 'on', 'specparams', ...
+%          {'specmode', 'ft_freqanalysis', 'ft_output', 'fooof_aperiodic'});
+%   From Study > Precompute channel measures, check "Power spectrum" and
+%   click "..." next to it. Set "Spectral method" to ft_freqanalysis and
+%   "Output for ft_freqanalysis" to fooof_aperiodic.
 %
 % Changes between EEGLAB 13 and later EEGLAB versions:
 % For the 'specmode' option 'fft', EEGLAB 14 and later version detrend the 
@@ -420,7 +467,7 @@ elseif strcmpi(g.specmode, 'pmtm')
     for cind = 1:size(X,1)
         fprintf('.');
         for tind = 1:size(X,3)
-            [tmpdat f] = pmtm(X(cind,:,tind), g.nw, g.nfft, EEG.srate);
+            [tmpdat f] = pmtm(X(cind,:,tind), g.nw, g.nfft, EEG(1).srate);
             if cind == 1 && tind == 1
                 X2 = zeros(size(X,1), length(tmpdat), size(X,3));
             end
@@ -439,7 +486,7 @@ elseif strcmpi(g.specmode, 'pburg')
     for cind = 1:size(X,1)
         fprintf('.');
         for tind = 1:size(X,3)
-            [tmpdat f] = pburg(X(cind,:,tind), g.burgorder, g.nfft, EEG.srate);
+            [tmpdat f] = pburg(X(cind,:,tind), g.burgorder, g.nfft, EEG(1).srate);
             if cind == 1 && tind == 1
                 X2 = zeros(size(X,1), length(tmpdat), size(X,3));
             end
