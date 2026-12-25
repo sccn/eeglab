@@ -24,6 +24,13 @@ for k = 1:size(cases, 1)
   end
 end
 
+% Linear ERSP has a mean of 1 at each frequency during the baseline.
+[ersp, ~, ~, times] = newtimef(dat, EEGep.pnts, [EEGep.xmin EEGep.xmax]*1000, ...
+  EEGep.srate, [3 0.5], opts{:}, 'scale', 'abs', 'baseline', 0, ...
+  'trialbase', 'off', 'basenorm', 'off');
+assert(any(times < 0));
+assert(all(abs(mean(ersp(:, times < 0), 2) - 1) < 1e-9));
+
 % STUDY defaults to log power when no scale was saved.
 assert(strcmp(newtimefpowerunit(struct('baseline', NaN, 'basenorm', 'on')), '10*log10(\muV^{2})'));
 params = struct('scale', 'log', 'baseline', NaN, 'basenorm', 'off');
@@ -31,7 +38,7 @@ assert(strcmp(newtimefpowerunit(params), '10*log10(\muV^{2})'));
 params.scale = 'abs';
 assert(strcmp(newtimefpowerunit(params), '\muV^{2}'));
 params.baseline = 0;
-assert(strcmp(newtimefpowerunit(params), '% of baseline'));
+assert(strcmp(newtimefpowerunit(params), 'ratio to baseline'));
 params.scale = 'log';
 assert(strcmp(newtimefpowerunit(params), 'dB'));
 
@@ -40,8 +47,8 @@ assert(strcmp(newtimefpowerunit(params), 'dB'));
 normalization = {
   'on',   'off', 'log', 'dB',            1
   'full', 'off', 'log', 'dB',            1
-  'on',   'off', 'abs', '% of baseline', 1
-  'full', 'off', 'abs', '% of baseline', 1
+  'on',   'off', 'abs', 'ratio to baseline', 1
+  'full', 'off', 'abs', 'ratio to baseline', 1
   'off',  'on',  'abs', '\muV^{2}',    100
   'on',   'on',  'abs', 'std.',          1
   'full', 'on',  'abs', 'std.',          1
