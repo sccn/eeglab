@@ -63,6 +63,8 @@
 %   EEG.comments     - comments about the nature of the dataset (edit this via
 %                      menu selection Edit > About this dataset)
 %   EEG.etc          - miscellaneous (technical or temporary) dataset information
+%   EEG.etc.oneepoch - original xmin, xmax, pnts and srate for one epoch, saved by
+%                      pop_epoch or pop_select. It is normal for this field to be absent.
 %   EEG.saved        - ['yes'|'no'] 'no' flags need to save dataset changes before exit
 %
 % The data:
@@ -847,11 +849,26 @@ for inddataset = 1:length(ALLEEG)
         end
     end
     
+    if isfield(EEG, 'etc') && (~isstruct(EEG.etc) || numel(EEG.etc) ~= 1)
+        previous_etc = EEG.etc;
+        EEG.etc = [];
+        if ~isempty(previous_etc)
+            EEG.etc.previous_etc = previous_etc;
+            res = com;
+            fprintf('eeg_checkset note: EEG.etc was not a single structure, saved in EEG.etc.previous_etc\n');
+        end
+    end
+
     % xmin must be 0 for continuous data or
     % pop_select does not behave correctly when
     % removing data points
     % --------------------
     if EEG.trials == 1 && EEG.xmin ~= 0
+        times = eeg_epochtimes(EEG);
+        if ~isempty(times) && abs(times(1)/1000 - EEG.xmin)*EEG.srate >= 0.5
+            EEG.etc = rmfield(EEG.etc, 'oneepoch');
+            fprintf('eeg_checkset note: EEG.etc.oneepoch removed, its start time differs from EEG.xmin\n');
+        end
         EEG.xmin = 0;
         EEG.times = []; % Rebuild below after adjusting xmax
         fprintf( 'eeg_checkset note: xmin set to 0 for continuous data\n');
@@ -1279,9 +1296,16 @@ for inddataset = 1:length(ALLEEG)
     if ~isfield(EEG, 'specicaact'), EEG.specicaact = []; res = com; end
     if ~isfield(EEG, 'comments'),   EEG.comments   = ''; res = com; end
     if ~isfield(EEG, 'etc'     ),   EEG.etc        = []; res = com; end
-    if isfield(EEG.etc, 'oneepoch') && (EEG.trials > 1 || isempty(eeg_epochtimes(EEG)))
-        EEG.etc = rmfield(EEG.etc, 'oneepoch'); res = com;
-        fprintf('eeg_checkset note: the data changed, the epoch times of the single epoch are removed\n');
+    if isfield(EEG.etc, 'oneepoch')
+        if EEG.trials > 1
+            reason = 'the dataset has several epochs';
+        else
+            [~, reason] = eeg_epochtimes(EEG);
+        end
+        if ~isempty(reason)
+            EEG.etc = rmfield(EEG.etc, 'oneepoch'); res = com;
+            fprintf('eeg_checkset note: EEG.etc.oneepoch removed, %s\n', reason);
+        end
     end
     if ~isfield(EEG, 'urevent' ),   EEG.urevent    = []; res = com; end
     if ~isfield(EEG, 'datfile' ),   EEG.datfile    = ''; res = com; end
