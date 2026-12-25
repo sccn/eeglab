@@ -506,7 +506,13 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     % --------------------
     if ~isnan(g.alpha)
         if ~isempty(surrogval)
-            outputstruct.ci = stat_surrogate_ci(surrogval, g.alpha, tail);
+            if iscell(surrogval)
+                for ind = 1:length(surrogval)
+                    outputstruct.ci{ind} = stat_surrogate_ci(surrogval{ind}, g.alpha, tail);
+                end
+            else
+                outputstruct.ci = stat_surrogate_ci(surrogval, g.alpha, tail);
+            end
             if strcmpi(g.structoutput, 'off')
                 disp('Warning: returning confidence interval requires an output structure');
             end
