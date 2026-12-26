@@ -50,7 +50,7 @@ EEG.data = reshape(EEG.data, size(EEG.data,1), size(EEG.data,2)*size(EEG.data,3)
 eeglab_options;
 for index = 1:EEG.trials-1
     EEG.event(end+1).type = eeg_boundarytype(EEG);
-    EEG.event(end  ).latency  = index*EEG.pnts-0.5;
+    EEG.event(end  ).latency  = index*EEG.pnts+0.5; % halfway between the last sample of one epoch and the first of the next
     EEG.event(end  ).duration = NaN;
 end
 
