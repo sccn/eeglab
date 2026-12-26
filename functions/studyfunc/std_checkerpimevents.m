@@ -58,7 +58,7 @@ ok = true;
 events = [];
 warnState = warning;
 warning('off');
-S = load('-mat', filename, 'events', 'parameters', 'datatrials', 'datastamp');
+S = load('-mat', filename, 'events', 'parameters', 'datatrials');
 warning(warnState);
 if ~isfield(S, 'parameters') || ~isfield(S, 'events'), return; end
 
@@ -68,7 +68,6 @@ for i = 1:2:length(S.parameters)-1
 end
 if isempty(opt.sorttype), return; end
 events = S.events;
-if strcmp(opt.sortfield, 'latency') && isfield(S, 'datastamp'), return; end % latencies are in the stamp
 
 current = [];
 try

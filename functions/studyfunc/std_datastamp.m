@@ -646,8 +646,8 @@ if strcmp(measure, 'daterp') || strcmp(measure, 'icaerp')
 elseif strcmp(measure, 'datspec') || strcmp(measure, 'icaspec')
   specmode = get_opt(g, 'specmode', 'psd');
   logtrials = get_opt(g, 'logtrials', 'notset');
-  if ischar(logtrials) && strcmpi(logtrials, 'notset')
-    if ischar(specmode) && strcmpi(specmode, 'fft')
+  if strcmpi(logtrials, 'notset')
+    if strcmpi(specmode, 'fft')
       logtrials = 'on';
     else
       logtrials = 'off';

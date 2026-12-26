@@ -31,6 +31,17 @@ std_spec(E1, 'channels', labels, 'specmode', 'fft', 'savetrials', 'on', 'winsize
   'ft_freqanalysis_opt', { 'fooof' struct('power_line', '60') }, 'fileout', sub, 'recompute', 'on');
 std_topo(E2, 1:3, 'recompute', 'on');
 
+% settings of the scalp maps given as MATLAB strings, in both versions of .set files
+E3 = pop_select(E1, 'trial', 1, 'time', [0 0.05]);
+E3.chaninfo.nosedir = "+X";
+E3.chaninfo.topoplot = { 'conv' "on" 'gridscale' 32 };
+E3 = pop_saveset(E3, 'filename', 'S03.set', 'filepath', folder, 'savemode', 'onefile', 'version', '6');
+s = load('-mat', fullfile(folder, 'S03.set'));
+s = rmfield(s, intersect(fieldnames(s), { 'reject' 'stats' 'etc' 'dipfit' 'urchanlocs' 'urevent' 'epoch' })); % smaller file
+save(fullfile(folder, 'S04.set'), '-v7.3', '-mat', '-struct', 's');
+std_topo(E3, 1, 'recompute', 'on');
+std_topo(pop_loadset('filename', 'S04.set', 'filepath', folder), 1, 'recompute', 'on');
+
 rewrite([sub '.daterp'], [sub '.daterp'], '-v6');
 rewrite([sub '.daterp'], fullfile(folder, 'sub_v73.daterp'), '-v7.3');
 rewrite([sub '.datspec'], [sub '.datspec'], '-v6');

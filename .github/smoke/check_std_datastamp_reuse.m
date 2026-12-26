@@ -235,6 +235,31 @@ assert(isequaln(fileNew.parameters{infoPos + 1}, fileNew.trialinfo));
 [STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, sortOpts{:}, 'recompute', 'on');
 [~, imageForced] = readImage(STUDY1, ALLEEG1);
 assert(isequaln(imageNew, imageForced) && ~isequaln(imageNew, imageOld));
+sortOpts{5} = { 'nlines' 5 'smoothing' 2 'sorttype' 'resp' 'sortfield' 'latency' };
+respLat = 32 + 2 * ((1:E.trials) - 3); respLat(2:3) = 32 + [-0.004 0.004]; % swapped: same hundredths of a sample
+for swap = [false true]
+  if swap, respLat([2 3]) = respLat([3 2]); end
+  E = Ebase; E.event = []; E.urevent = []; E.epoch = [];
+  for k = 1:2 * E.trials
+    trial = ceil(k / 2); isResp = mod(k, 2) == 0;
+    E.event(k).type = fastif(isResp, 'resp', 'cue'); E.event(k).epoch = trial;
+    E.event(k).latency = (trial - 1) * E.pnts + 1 - E.xmin * E.srate + isResp * respLat(trial);
+  end
+  E = pop_saveset(eeg_checkset(E, 'eventconsistency'), 'filename', 'R01.set', 'filepath', reuseDir);
+  [STUDY1, ALLEEG1] = makeStudy(E);
+  if ~swap
+    [STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, sortOpts{:}, 'recompute', 'on');
+    [~, imageOld] = readImage(STUDY1, ALLEEG1);
+  end
+end
+refused = '';
+try, readImage(STUDY1, ALLEEG1); catch ME, refused = ME.message; end
+assert(~isempty(strfind(refused, 'sorting the trials')));
+[STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, sortOpts{:});
+[~, imageNew] = readImage(STUDY1, ALLEEG1);
+[STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, sortOpts{:}, 'recompute', 'on');
+[~, imageForced] = readImage(STUDY1, ALLEEG1);
+assert(isequaln(imageNew, imageForced) && ~isequaln(imageNew, imageOld));
 
 %% 11. ERP images of components use the ICA weights of the dataset on disk
 compOpts = { 'components', 'allcomps', 'on', 'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 } };
@@ -628,5 +653,25 @@ ALLEEG2 = ALLEEG1; ALLEEG2.chanlocs(1).labels = "A1"; ALLEEG2.event(1).type = "A
 ALLEEG3 = ALLEEG1; ALLEEG3.chanlocs(1).labels = 'A1'; ALLEEG3.event(1).type = 'A1';
 assert(isequal(std_datastamp('-setinfo', reuseDir, ALLEEG2), std_datastamp('-setinfo', reuseDir, ALLEEG3)));
 assert(isequal(std_datastamp('-rows', { "A1" "A2" }), std_datastamp('-rows', { 'A1' 'A2' })));
+
+%% 24. An option given as a MATLAB string has the same defaults as the text
+E = pop_saveset(Ebase, 'filename', 'F01.set', 'filepath', reuseDir);
+[STUDY1, ALLEEG1] = std_editset([], E, 'name', 'text', 'updatedat', 'off', 'commands', {{'index', 1, 'subject', 'F01'}});
+STUDY1.filepath = reuseDir;
+readSpec = @(STUDY) std_readdata(STUDY, ALLEEG1, 'channels', reuseLabels(1), 'datatype', 'spec', 'design', NaN);
+for specmode = { 'fft' "fft" }
+  specOpts = { { 'specmode' specmode{1} } { 'specmode' specmode{1} 'logtrials' 'off' } };
+  forced = cell(1, 2);
+  for k = 1:2
+    STUDY1 = std_precomp(STUDY1, ALLEEG1, 'channels', 'spec', 'on', 'specparams', specOpts{k}, 'recompute', 'on');
+    [~, forced{k}] = readSpec(STUDY1);
+  end
+  assert(max(abs(forced{1}{1}(:) - forced{2}{1}(:))) > 1);
+  for k = [1 2] % from one to the other, in both directions
+    STUDY1 = std_precomp(STUDY1, ALLEEG1, 'channels', 'spec', 'on', 'specparams', specOpts{k});
+    [~, specNew] = readSpec(STUDY1);
+    assert(isequaln(specNew, forced{k}));
+  end
+end
 
 clear interpCleanup reuseCleanup;

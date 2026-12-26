@@ -8,6 +8,7 @@ against the stamps written by MATLAB in both MAT v6 and MAT v7.3 (HDF5) files.
 
 from __future__ import annotations
 
+import io
 import math
 import os
 import posixpath
@@ -18,6 +19,7 @@ from typing import Any
 import h5py
 import numpy as np
 import scipy.io
+from scipy.io.matlab import MatlabOpaque
 
 
 # ---------------------------------------------------------------------------
@@ -132,6 +134,32 @@ def read_datastamp(path: Path) -> str:
     return str(raw.ravel()[0])
 
 
+UNKNOWN = object()  # encoded as '?'
+
+
+def _decode_mcos_string(ref: np.ndarray, cells: list[np.ndarray]) -> Any:
+    """Text of a MATLAB string scalar (UNKNOWN for a missing string or a string array).
+
+    ref is the variable, of which element 5 is the object number. cells is the MCOS cell array
+    that MATLAB adds to the file: its first cell tells which other cell holds the characters.
+    """
+    meta = cells[0].tobytes()
+
+    def word(pos: int) -> int:
+        return int.from_bytes(meta[pos : pos + 4], "little")
+
+    prop = word(word(16) + 24 * int(ref.ravel(order="F")[4]) + 12)
+    pos = word(12)
+    for _ in range(prop):  # each entry: count, then name, flag and value of each property, padded to 8 bytes
+        pos += 8 * ((4 + 12 * word(pos) + 7) // 8)
+    data = cells[2 + word(pos + 12)].ravel(order="F")  # version, ndims, size, lengths, UTF-16 characters
+    start = 2 + int(data[1])
+    length = int(data[start]) if np.prod(data[2:start]) == 1 else -1
+    if length < 0 or length == 2**64 - 1:
+        return UNKNOWN
+    return data[start + 1 :].tobytes()[: 2 * length].decode("utf-16-le")
+
+
 def _h5_decode_item(f: h5py.File, obj: Any) -> Any:
     if isinstance(obj, h5py.Reference):
         if not obj:
@@ -165,6 +193,8 @@ def _h5_decode_item(f: h5py.File, obj: Any) -> Any:
         mclass_str = str(mclass)
     is_empty = bool(obj.attrs.get("MATLAB_empty", 0))
     arr = np.asarray(obj)
+    if mclass_str == "string":
+        return _decode_mcos_string(arr, [np.asarray(f[r]) for r in np.asarray(f["#subsystem#/MCOS"]).ravel()])
     if is_empty:
         return "" if mclass_str == "char" else np.zeros((0,), dtype=np.float64)
     if mclass_str == "char":
@@ -192,8 +222,28 @@ def load_eeg_set(set_path: Path) -> dict[str, Any]:
             eeg = _scipy_struct_to_dict(mat["EEG"][0, 0])
         else:
             eeg = {k: _scipy_conv(v) for k, v in mat.items() if not k.startswith("__")}
+        if "__function_workspace__" in mat:
+            eeg = _replace_mat5_strings(eeg, mat["__function_workspace__"].tobytes())
     eeg["_set_path"] = set_path
     return eeg
+
+
+def _replace_mat5_strings(v: Any, workspace: bytes) -> Any:
+    """Replace the MATLAB strings of a MAT v6 or v7 file by their text."""
+    if isinstance(v, MatlabOpaque):
+        if v[0]["s2"] != b"string":
+            return UNKNOWN
+        end = 16 + int.from_bytes(workspace[12:16], "little")  # the first variable, without the ones after it
+        inner = scipy.io.loadmat(io.BytesIO(b" " * 124 + workspace[:4] + workspace[8:end]))
+        cells = inner["__function_workspace__"]["MCOS"][0, 0][0]["arr"]
+        return _decode_mcos_string(v[0]["arr"], list(cells.ravel(order="F")))
+    if isinstance(v, dict):
+        return {k: _replace_mat5_strings(x, workspace) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_replace_mat5_strings(x, workspace) for x in v]
+    if isinstance(v, tuple):
+        return (v[0], [_replace_mat5_strings(x, workspace) for x in v[1]])
+    return v
 
 
 def _scipy_struct_to_dict(s: Any) -> dict[str, Any]:
@@ -204,6 +254,8 @@ def _scipy_struct_to_dict(s: Any) -> dict[str, Any]:
 
 
 def _scipy_conv(v: Any) -> Any:
+    if isinstance(v, MatlabOpaque):
+        return v
     if isinstance(v, scipy.io.matlab.mat_struct):
         return ("struct_array", [_scipy_struct_to_dict(v)])
     if isinstance(v, np.ndarray):
@@ -631,6 +683,18 @@ def verify_fixtures(fixture_dir: Path) -> None:
     assert same_stamp(py_topo, mat_topo), (
         f"Mismatch on S02.icatopo:\nPYTHON:\n{py_topo}\nMATLAB:\n{mat_topo}"
     )
+
+    # Settings given as MATLAB strings: "+X" and "on" are written as '+x' and 'on'
+    for name, expect_h5 in (("S03", False), ("S04", True)):
+        assert is_hdf5(fixture_dir / f"{name}.set") == expect_h5
+        eeg = load_eeg_set(fixture_dir / f"{name}.set")
+        assert _struct_list(eeg["chaninfo"])[0]["nosedir"] == "+X"
+        py_text = build_datastamp(fixture_dir / f"{name}.icatopo", [eeg], [1])
+        assert "\nset1.topoplot={'%2Bx;;{'conv;'on;'gridscale;32}}\n" in py_text
+        mat_text = read_datastamp(fixture_dir / f"{name}.icatopo")
+        assert same_stamp(py_text, mat_text), (
+            f"Mismatch on {name}.icatopo:\nPYTHON:\n{py_text}\nMATLAB:\n{mat_text}"
+        )
 
 
 def main() -> None:
