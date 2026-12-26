@@ -87,18 +87,16 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     dfe = sum(n(:)) - a*b;
     sz = size(data{1}); sz(end+1:nd) = 1;
     
-    % unequal cells: remove the first observation, so that constant data give exactly 0
-    ref = [];
-    if any(n(:) ~= c) && all(n(:)) && all(cellfun('isreal', data(:)))
-        ref = reshape(double(data{1}(1:prod(sz)/c)), [ sz(1:nd-1) 1 1 ]);
-    end
+    unequal = any(n(:) ~= c);
     VE = zeros( [ sz(1:end-1) 1], 'double' );
     m  = zeros( [ sz(1:end-1) size(data) ], 'double' );
     for i = 1:a
         for ii = 1:b
             vals = double(data{i,ii});
-            if ~isempty(ref), vals = bsxfun(@minus, vals, ref); end
-            tmpm = mymean(vals, nd);
+            if unequal && n(i,ii) > 0
+                 tmpm = exactmean(vals, nd);
+            else tmpm = mymean(vals, nd);
+            end
             switch nd
                 case 1, m(i,ii) = tmpm;
                 case 2, m(:,i,ii) = tmpm;
@@ -121,12 +119,16 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     VR = b*c*sum( bsxfun(@minus, Xj, X).^2, nd);
     VC = a*c*sum( bsxfun(@minus, Xk, X).^2, nd+1 );
     VI = c*sum( sum( bsxfun(@plus, bsxfun(@minus, bsxfun(@minus, m, Xj), Xk), X).^2, nd+1 ), nd );
-    if any(n(:) ~= c) % unequal cells: Type III sums of squares from the cell means
+    if unequal % Type III sums of squares, from differences of cell means (equal means give exactly 0)
         Da = [ eye(a-1) -ones(a-1,1) ];
         Db = [ eye(b-1) -ones(b-1,1) ];
-        VR = contrastss(m, n, kron(ones(1,b), Da), size(VE));
-        VC = contrastss(m, n, kron(Db, ones(1,a)), size(VE));
-        VI = contrastss(m, n, kron(Db, Da), size(VE));
+        M  = reshape(m, [], a, b);
+        DR = bsxfun(@minus, M( :,1:a-1,:), M( :,a,:));
+        DC = bsxfun(@minus, M( :,:,1:b-1), M( :,:,b));
+        DI = bsxfun(@minus, DR(:,:,1:b-1), DR(:,:,b));
+        VR = contrastss(sum(DR,3), n, kron(ones(1,b), Da), size(VE));
+        VC = contrastss(sum(DC,2), n, kron(Db, ones(1,a)), size(VE));
+        VI = contrastss(DI       , n, kron(Db, Da)       , size(VE));
     end
         
 % before bsxfun
@@ -235,17 +237,13 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     freeC = [ b-1 dfe ];
     freeI = [ (a-1)*(b-1) dfe ];
 
-function SS = contrastss(m, n, L, sz)
+function SS = contrastss(q, n, L, sz) % q contains the contrasts L of the cell means
     if isempty(L), SS = zeros(sz); return; end
     if any(n(:) == 0), SS = nan(sz); return; end
-    m  = reshape(m, [], numel(n));
+    q  = reshape(q, [], size(L,1));
     W  = inv(chol(L*diag(1./n(:))*L')'); % weights that make the contrasts orthonormal
-    q  = zeros(size(m,1), size(L,1));
     SS = 0;
     for i = 1:size(L,1) % no matrix product, its rounding depends on the number of rows
-        for j = find(L(i,:)) % L holds 0, 1 and -1, so equal means give exactly 0
-            q(:,i) = q(:,i) + L(i,j)*(m(:,j)-m(:,1));
-        end
         z = 0;
         for k = 1:i
             z = z + W(i,k)*q(:,k);
@@ -253,6 +251,14 @@ function SS = contrastss(m, n, L, sz)
         SS = SS + z.^2;
     end
     SS = reshape(SS, sz);
+
+function res = exactmean(data, nd) % same as mymean, without rounding error when the data are constant
+    sz    = size(data); sz(end+1:nd) = 1;
+    first = reshape(data(1:numel(data)/sz(nd)), [ sz(1:nd-1) 1 1 ]);
+    res   = first + mean(bsxfun(@minus, data, first), nd);
+    if ~isreal(data)
+        res = abs( res );
+    end
 
 function val = myndims(a)
     if ndims(a) > 2

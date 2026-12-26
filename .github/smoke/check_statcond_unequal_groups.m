@@ -173,7 +173,28 @@ for k = 1:numel(sizes)
     assert(isequal(res.stat{e}(1:3), alone.stat{e}), 'Constant points change the other points');
   end
 end
-% no variance within the cells and a row effect only: no column effect and no interaction
-cells = {ones(1,5), ones(1,5), ones(1,5); 2*ones(1,5), 2*ones(1,5), 2*ones(1,6)};
-[FC, FR, FI] = anova2_cell(cells);
-assert(isequal(FR, Inf) && isnan(FC) && isnan(FI), 'Effect found where the cell means are equal');
+% no variance within the cells, only the rows or only the columns differ: no other effect
+opt = {'paired', 'off', 'alpha', 0.05, 'structoutput', 'on', 'verbose', 'off'};
+sizes = {[12 12; 5 3], [5 3; 12 12], [4 7 5; 9 6 3; 2 8 10]};
+vals = [0.1 0 0.3; 0 0.1 0.7; 0.1 0.2 0.3; 1 2 3]; % points x levels
+for k = 1:numel(sizes)
+  for effect = 1:2 % 1 rows, 2 columns
+    cells = cell(size(sizes{k}));
+    first = 1;
+    for c = 1:numel(cells)
+      sub = cell(1, 2);
+      [sub{:}] = ind2sub(size(cells), c);
+      trials = first:first+sizes{k}(c)-1;
+      first = trials(end)+1;
+      cells{c} = [repmat(vals(:, sub{effect}), 1, numel(trials)); double(reshape(EEGep.data(1, 120, trials), 1, []))];
+    end
+    res = statcond(cells, opt{:});
+    for e = 1:3
+      assert(isequal(res.mask{e}(1:4), repmat(e == effect, 4, 1)), 'Wrong effect for cells without variance');
+    end
+    alone = statcond(cellfun(@(x) x(5, :), cells, 'UniformOutput', false), opt{:});
+    assert(isequal(cellfun(@(x) x(5), res.stat), [alone.stat{:}]), 'Constant points change the other points');
+  end
+end
+res = statcond({0.1i*ones(1,3), 0.1i*ones(1,5), 0.1i*ones(1,7)}, opt{:});
+assert(isnan(res.stat) && ~res.mask, 'Constant complex data are significant');
