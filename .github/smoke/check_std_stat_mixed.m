@@ -392,15 +392,47 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   end
 
   % Reverse design variable order (group first, condition second).
-  STUDY = std_makedesign(STUDY, ALLEEG, 1, 'name', 'GroupCond', ...
+  STUDYrev = std_makedesign(STUDY, ALLEEG, 1, 'name', 'GroupCond', ...
     'variable1', 'group', 'values1', {'g1', 'g2'}, ...
     'variable2', 'condition', 'values2', condLabels);
-  [~, erpdataRev, ~, ~, ~, pinterRev] = std_erpplot(STUDY, ALLEEG, ...
+  [~, erpdataRev, ~, ~, ~, pinterRev] = std_erpplot(STUDYrev, ALLEEG, ...
     'channels', {'Cz'}, 'noplot', 'on');
   assert(isequal(size(erpdataRev), [2, 2]));
   assert(max(abs(pinterRev{1}(:) - pinterRef{2}(:))) < tol);
   assert(max(abs(pinterRev{2}(:) - pinterRef{1}(:))) < tol);
   assert(max(abs(pinterRev{3}(:) - pinterRef{3}(:))) < tol);
+
+  % Measure files before 2024.0 had neither dataset indices nor subject IDs.
+  files = dir(fullfile(folder, '*.daterp'));
+  assert(numel(files) == 7);
+  for k = 1:numel(files)
+    filename = fullfile(folder, files(k).name);
+    saved = load('-mat', filename, 'trialinfo');
+    trialinfo = rmfield(saved.trialinfo, {'index', 'subject'});
+    save(filename, 'trialinfo', '-append', '-mat');
+  end
+  legacy = STUDY;
+  legacy.cache = [];
+  [legacy, ~, ~, ~, ~, ~, sets, info] = std_readdata(legacy, ALLEEG, 'channels', {'Cz'});
+  assert(isempty(sets));
+  for c = 1:2
+    assert(isequal({info{c,1}.subject}, {'S01', 'S02', 'S03'}));
+    assert(isequal({info{c,2}.subject}, {'S04', 'S05', 'S06', 'S07'}));
+  end
+  for eff = {'main', 'marginal'}
+    legacy = pop_statparams(legacy, 'effect', eff{1});
+    [~, dataOld, ~, pgOld, pcOld, piOld] = std_erpplot(legacy, ALLEEG, ...
+      'channels', {'Cz'}, 'noplot', 'on');
+    assert(isequaln(dataOld, erpdata) && isequaln(piOld, pinterH));
+    assert(isequaln(pgOld, pgroupH) && isequaln(pcOld, pcondH));
+    if exist('ft_freqstatistics', 'file')
+      ftStudy = pop_statparams(legacy, 'mode', 'fieldtrip');
+      [~, ~, ~, pgFT, pcFT, piFT] = std_erpplot(ftStudy, ALLEEG, 'channels', {'Cz'}, 'noplot', 'on');
+      [pcRef, pgRef, piRef] = std_stat(erpdata, 'mode', 'fieldtrip', ...
+        'paired', {'on', 'off'}, 'condstats', 'on', 'groupstats', 'on');
+      assert(isequaln(pgFT, pgRef) && isequaln(pcFT, pcRef) && isequaln(piFT, piRef));
+    end
+  end
 
   % Single subject per group (S01 in g1, S04 in g2): clear stats without error or warning.
   folder1 = fullfile(folder, 'single_per_group');
