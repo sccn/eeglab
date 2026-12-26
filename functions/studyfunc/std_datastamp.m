@@ -92,6 +92,9 @@
 %     decompositions are the same when sum1 or sum2 is equal: the rounding
 %     noise of a matrix product cannot change both, a real change does.
 %   - icachans: icachansind vector. rejected: find(reject.gcompreject).
+%   - topoplot (icatopo files only, after icachans): the settings of chaninfo
+%     that TOPOPLOT uses, as the cell { lower(nosedir) shrink topoplot }.
+%     A missing nosedir is '+x', a missing shrink or topoplot is empty.
 %   - data: checksum of all data values as little-endian float32,
 %     channels x (points * trials) in column order, after adding 0 to remove
 %     minus zero and replacing every NaN with uint32 2143289344 (0x7FC00000).
@@ -226,6 +229,7 @@ for k = 1:numel(EEG)
   lines{end+1} = [p 'events=' info.events];
   lines{end+1} = [p 'ica=' info.ica];
   lines{end+1} = [p 'icachans=' info.icachans];
+  if strcmp(measure, 'icatopo'), lines{end+1} = [p 'topoplot=' info.topoplot]; end
   lines{end+1} = [p 'rejected=' info.rejected];
   lines{end+1} = [p 'sample=' sampleSum];
   lines{end+1} = [p 'data=' dataSum];
@@ -362,6 +366,15 @@ if isfield(E, 'icachansind') && ~isempty(E.icachansind)
 else
   info.icachans = '';
 end
+
+settings = { '+x' [] [] }; % chaninfo fields that change the grid returned by topoplot
+if isfield(E, 'chaninfo') && isstruct(E.chaninfo) && ~isempty(E.chaninfo)
+  if isfield(E.chaninfo, 'nosedir'),  settings{1} = E.chaninfo(1).nosedir; end
+  if isfield(E.chaninfo, 'shrink'),   settings{2} = E.chaninfo(1).shrink; end
+  if isfield(E.chaninfo, 'topoplot'), settings{3} = E.chaninfo(1).topoplot; end
+end
+if ischar(settings{1}), settings{1} = lower(settings{1}); end
+info.topoplot = encode_val(settings);
 
 if isfield(E, 'reject') && isstruct(E.reject) && ...
     isfield(E.reject, 'gcompreject') && ~isempty(E.reject.gcompreject)

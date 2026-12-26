@@ -74,16 +74,17 @@ cond = 1;
 % what the scalp maps of each dataset depend on
 allsets = [];
 for clust = 1:length(clsind), allsets = [ allsets STUDY.cluster(clsind(clust)).sets(cond,:) ]; end
-topoinfo = cell(4, length(ALLEEG));
+topoinfo = cell(5, length(ALLEEG));
 for iSet = unique(allsets(~isnan(allsets)))
     info = std_datastamp('-setinfo', ALLEEG(iSet).filepath, ALLEEG(iSet));
-    topoinfo(:,iSet) = { iSet; info.ica; info.icachans; info.locs };
+    topoinfo(:,iSet) = { iSet; info.ica; info.icachans; info.locs; info.topoplot };
 end
 
 for clust = 1:length(clsind) %go over all requested clusters
     
     % the maps and polarities kept in the STUDY are read again when the ICA
-    % decomposition or the channel locations of a dataset changed
+    % decomposition, the channel locations or the topoplot settings of a
+    % dataset changed
     clustsets = STUDY.cluster(clsind(clust)).sets(cond,:);
     topokey   = topoinfo(:, unique(clustsets(~isnan(clustsets))));
     if isempty( STUDY.cluster(clsind(clust)).topo ) || ~isfield(STUDY.cluster, 'topokey') || ...
@@ -145,10 +146,10 @@ end
 
 fprintf('\n');
 
-% true when the maps were read for the same datasets with the same ICA and locations
+% true when the maps were read for the same datasets with the same ICA, locations and settings
 % ---------------------------------------------------------------------------------
 function res = sametopokey(key1, key2)
-res = isequal(size(key1), size(key2)) && isequal(key1([1 3 4],:), key2([1 3 4],:));
+res = isequal(size(key1), size(key2)) && isequal(key1([1 3 4 5],:), key2([1 3 4 5],:));
 for iSet = 1:size(key2,2)
     res = res && std_datastamp('-sameica', key1{2,iSet}, key2{2,iSet});
 end

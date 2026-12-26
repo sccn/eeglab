@@ -258,6 +258,9 @@ for k = 1:nset
   if checkRejected
     if ~line_equals(keys, vals, [p 'rejected'], info.rejected), msg = [p 'rejected']; return; end
   end
+  if isTopo
+    if ~line_equals(keys, vals, [p 'topoplot'], info.topoplot), msg = [p 'topoplot']; return; end
+  end
 end
 
 % Topographies skip the data and the file dates

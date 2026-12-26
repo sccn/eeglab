@@ -398,6 +398,16 @@ def build_datastamp(
         else:
             lines.append(f"{p}icachans=")
 
+        if measure == "icatopo":
+            chaninfo = (_struct_list(eeg.get("chaninfo")) or [{}])[0]
+            nosedir = chaninfo.get("nosedir", "+X")
+            settings = [
+                nosedir.lower() if isinstance(nosedir, str) else nosedir,
+                chaninfo.get("shrink"),
+                chaninfo.get("topoplot"),
+            ]
+            lines.append(f"{p}topoplot={encode_val(settings)}")
+
         rej_structs = _struct_list(eeg.get("reject"))
         gcomp = rej_structs[0].get("gcompreject") if rej_structs else None
         if isinstance(gcomp, np.ndarray) and gcomp.size > 0:
@@ -616,6 +626,7 @@ def verify_fixtures(fixture_dir: Path) -> None:
     topo_path = fixture_dir / "S02.icatopo"
     assert is_hdf5(topo_path)
     py_topo = build_datastamp(topo_path, [eeg2], [1, 2, 3])
+    assert "\nset1.topoplot={'%2Bx;;{'plotchans;1,2,3;'gridscale;40}}\n" in py_topo
     mat_topo = read_datastamp(topo_path)
     assert same_stamp(py_topo, mat_topo), (
         f"Mismatch on S02.icatopo:\nPYTHON:\n{py_topo}\nMATLAB:\n{mat_topo}"

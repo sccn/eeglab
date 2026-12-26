@@ -586,4 +586,32 @@ for from = 1:3 % the third time, the .set file is replaced and the .fdt file tha
   end
 end
 
+%% 23. Scalp maps follow the settings of the dataset that topoplot uses
+E = pop_saveset(Ebase, 'filename', 'T01.set', 'filepath', reuseDir);
+[STUDY1, ALLEEG1] = std_editset([], E, 'name', 'topo', 'updatedat', 'off', 'commands', {{'index', 1, 'subject', 'T01'}});
+STUDY1.filepath = reuseDir;
+topoArgs = { 'components' 'scalp' 'on' 'erp' 'on' };
+topoFile = fullfile(reuseDir, 'T01.icatopo');
+settings = { 'topoplot' { 'plotchans' 2:6 }; 'topoplot' { 'gridscale' 91 }; 'shrink' 0.2; 'nosedir' '+Y' };
+for k = 1:size(settings, 1)
+  [STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, topoArgs{:}, 'recompute', 'on');
+  gridOld = std_readtopo(ALLEEG1, 1, 1);
+  STUDYold = std_readtopoclust(STUDY1, ALLEEG1, 1); % these maps stay in the STUDY
+  ALLEEG2 = ALLEEG1; ALLEEG2.chaninfo.(settings{k,1}) = settings{k,2};
+  [~, gridNew] = topoplot(ALLEEG2.icawinv(:,1), ALLEEG2.chanlocs, 'verbose', 'off', 'electrodes', 'on', 'style', 'both', ...
+    'plotrad', 0.55, 'intrad', 0.55, 'noplot', 'on', 'chaninfo', ALLEEG2.chaninfo);
+  refused = '';
+  try, std_readtopo(ALLEEG2, 1, 1); catch ME, refused = ME.message; end
+  assert(~isempty(strfind(refused, 'set1.topoplot changed')));
+  assert(std_checkstamp(fullfile(reuseDir, 'T01.icaerp'), ALLEEG2)); % the other measures do not use them
+  STUDY2 = std_precomp(STUDYold, ALLEEG2, topoArgs{:});
+  assert(isequaln(std_readtopo(ALLEEG2, 1, 1), gridNew) && ~isequaln(gridNew, gridOld));
+  STUDY2 = std_readtopoclust(STUDY2, ALLEEG2, 1);
+  gridClust = STUDY2.cluster(1).topoall{1} * STUDY2.cluster(1).topopol(1);
+  assert(isequaln(gridClust, gridNew) && isequal(size(STUDY2.cluster(1).topo), size(gridNew)));
+  topoBefore = load('-mat', topoFile);
+  std_precomp(STUDY2, ALLEEG2, topoArgs{:}); % nothing changed: the file is kept
+  assert(isequaln(load('-mat', topoFile), topoBefore));
+end
+
 clear interpCleanup reuseCleanup;

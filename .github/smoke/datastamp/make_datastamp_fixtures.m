@@ -18,6 +18,7 @@ E1.data(2, 5, 1) = NaN;
 E2.data = E2.data * 1.25;
 E2.data(3, 7, 2) = NaN;
 E2.reject.gcompreject = [0 1 0 0];
+E2.chaninfo.topoplot = { 'plotchans' 1:3 'gridscale' 40 };
 E1 = pop_saveset(E1, 'filename', 'S01.set', 'filepath', folder, 'savemode', 'onefile');
 E2 = pop_saveset(E2, 'filename', 'S02.set', 'filepath', folder, 'savemode', 'twofiles');
 pause(4); % file dates younger than 3 seconds are written 0 in the stamp
