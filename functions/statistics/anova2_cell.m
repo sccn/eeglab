@@ -232,8 +232,17 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
 function SS = contrastss(m, n, L, sz)
     if isempty(L), SS = zeros(sz); return; end
     if any(n(:) == 0), SS = nan(sz); return; end
-    q  = reshape(m, [], numel(n))*L';
-    SS = reshape(sum( (q/(L*diag(1./n(:))*L')).*q, 2 ), sz);
+    m  = reshape(m, [], numel(n));
+    T  = chol(L*diag(1./n(:))*L')'\L; % orthonormal contrasts of the cell means
+    SS = 0;
+    for i = 1:size(T,1)
+        q = 0;
+        for j = 1:size(T,2)
+            q = q + m(:,j)*T(i,j); % no matrix product, its rounding depends on the number of rows
+        end
+        SS = SS + q.^2;
+    end
+    SS = reshape(SS, sz);
 
 function val = myndims(a)
     if ndims(a) > 2

@@ -128,3 +128,25 @@ for e = 1:3
   assert(all(isnan(Femp2{e}(:))) && all(isnan(Pemp2{e}(:))));
 end
 
+% 7. F values do not depend on how many rows are computed together (blocks of surrogates).
+rows = double(reshape(EEGep.data(1:4, 101:115, :), 60, []));
+sizes = {[8 11 9], [8 6 9; 7 8 5]};
+for k = 1:2
+  last = cumsum(sizes{k}(:));
+  cells = cell(size(sizes{k}));
+  for c = 1:numel(cells)
+    cells{c} = rows(:, last(c)-sizes{k}(c)+1:last(c));
+  end
+  Fall = cell(1, 3);
+  [Fall{:}] = anova2_cell(cells);
+  for nrow = [2 7 30]
+    for first = 1:nrow:60
+      part = first:min(first+nrow-1, 60);
+      Fpart = cell(1, 3);
+      [Fpart{:}] = anova2_cell(cellfun(@(x) x(part, :), cells, 'UniformOutput', false));
+      for e = 1:3
+        assert(isequaln(Fpart{e}, Fall{e}(part, :)), 'F differs with %d rows at once', nrow);
+      end
+    end
+  end
+end
