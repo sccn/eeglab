@@ -65,6 +65,12 @@ for scale = {'log', 'abs'}
 end
 
 % Add a bipolar channel after ICA. Its unit must not affect the cluster.
+% The datasets are saved with it, since measures belong to the data on disk.
+T = C;
+T.cache = [];
+T.filepath = fullfile(folder, 'bipolar');
+mkdir(T.filepath);
+[T.datasetinfo.filepath] = deal(T.filepath);
 B = M;
 B(1).data(end+1,:,:) = B(1).data(cz,:,:) - B(1).data(std_chaninds(A(1), 'Pz'),:,:);
 B(1).nbchan = B(1).nbchan + 1;
@@ -72,7 +78,11 @@ B(1).chanlocs(end+1).labels = 'Cz-Pz';
 B(1).chanlocs(end).type = 'EEG';
 B(1) = eeg_checkset(B(1));
 assert(~ismember(B(1).nbchan, B(1).icachansind));
-checkunit(C, B, mag, 'clusters', 2);
+for k = 1:2
+  B(k) = pop_saveset(B(k), 'filename', A(k).filename, 'filepath', T.filepath);
+end
+T = std_precomp(T, B, 'components', args{:});
+checkunit(T, B, mag, 'clusters', 2);
 checkunit(S, M, 'ITC', 'channels', {'Cz'}, 'datatype', 'itc');
 for trialbase = {'on', 'full'}
   params = struct('baseline', NaN, 'trialbase', trialbase{1});
