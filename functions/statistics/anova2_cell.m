@@ -119,16 +119,17 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     VR = b*c*sum( bsxfun(@minus, Xj, X).^2, nd);
     VC = a*c*sum( bsxfun(@minus, Xk, X).^2, nd+1 );
     VI = c*sum( sum( bsxfun(@plus, bsxfun(@minus, bsxfun(@minus, m, Xj), Xk), X).^2, nd+1 ), nd );
-    if unequal % Type III sums of squares, from differences of cell means (equal means give exactly 0)
+    if unequal % Type III sums of squares, from differences of cell means
         Da = [ eye(a-1) -ones(a-1,1) ];
         Db = [ eye(b-1) -ones(b-1,1) ];
         M  = reshape(m, [], a, b);
         DR = bsxfun(@minus, M( :,1:a-1,:), M( :,a,:));
         DC = bsxfun(@minus, M( :,:,1:b-1), M( :,:,b));
         DI = bsxfun(@minus, DR(:,:,1:b-1), DR(:,:,b));
-        VR = contrastss(sum(DR,3), n, kron(ones(1,b), Da), size(VE));
-        VC = contrastss(sum(DC,2), n, kron(Db, ones(1,a)), size(VE));
-        VI = contrastss(DI       , n, kron(Db, Da)       , size(VE));
+        tol = numel(n)^2*eps*max(abs(M(:,:)), [], 2); % above the largest rounding error of these differences
+        VR = contrastss(sum(DR,3), n, kron(ones(1,b), Da), tol, size(VE));
+        VC = contrastss(sum(DC,2), n, kron(Db, ones(1,a)), tol, size(VE));
+        VI = contrastss(DI       , n, kron(Db, Da)       , tol, size(VE));
     end
         
 % before bsxfun
@@ -237,10 +238,11 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     freeC = [ b-1 dfe ];
     freeI = [ (a-1)*(b-1) dfe ];
 
-function SS = contrastss(q, n, L, sz) % q contains the contrasts L of the cell means
+function SS = contrastss(q, n, L, tol, sz) % q contains the contrasts L of the cell means
     if isempty(L), SS = zeros(sz); return; end
     if any(n(:) == 0), SS = nan(sz); return; end
     q  = reshape(q, [], size(L,1));
+    q(bsxfun(@le, abs(q), tol)) = 0; % otherwise significant when the residual variance is as small
     W  = inv(chol(L*diag(1./n(:))*L')'); % weights that make the contrasts orthonormal
     SS = 0;
     for i = 1:size(L,1) % no matrix product, its rounding depends on the number of rows

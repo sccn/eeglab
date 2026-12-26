@@ -196,5 +196,17 @@ for k = 1:numel(sizes)
     assert(isequal(cellfun(@(x) x(5), res.stat), [alone.stat{:}]), 'Constant points change the other points');
   end
 end
+% same cell means in each row, in another order: no row effect, also when the data vary by rounding errors only
+for dev = [0 5e-17]
+  cells = {zeros(1,6), 0.1*ones(1,8), 0.4*ones(1,11); 0.1*ones(1,13), 0.4*ones(1,12), zeros(1,10)};
+  cells{1}(2:3) = [dev -dev];
+  for k = 1:2
+    res = statcond(cells, opt{:});
+    assert(isequal([res.mask{:}], [false true true]), 'Row effect found where the row means are equal');
+    res = statcond(cells', opt{:});
+    assert(isequal([res.mask{:}], [true false true]), 'Column effect found where the column means are equal');
+    cells = cells(:, end:-1:1);
+  end
+end
 res = statcond({0.1i*ones(1,3), 0.1i*ones(1,5), 0.1i*ones(1,7)}, opt{:});
 assert(isnan(res.stat) && ~res.mask, 'Constant complex data are significant');
