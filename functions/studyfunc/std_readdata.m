@@ -173,10 +173,17 @@ uniqueSessions = unique(allSessions);
 
 % check measure file stamps before spectrum correction or reading cache
 % ---------------------------------------------------------------------
+fileKeys = cell(1, length(subjectList));
 if ~strcmpi(opt.datatype, 'custom')
+    interplocs = struct([]);
+    if ~isempty(opt.channels), interplocs = eeg_mergelocs(ALLEEG.chanlocs); end % same as std_precomp
+    designFields = {};
+    if ~isnan(opt.design) && isfield(STUDY.design(opt.design).variable, 'label')
+        designFields = { STUDY.design(opt.design).variable.label };
+    end
     for iSubj = 1:length(subjectList)
         datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
-        checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, length(uniqueSessions) == 1);
+        fileKeys{iSubj} = checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, length(uniqueSessions) == 1, interplocs, designFields);
     end
 end
 
@@ -241,6 +248,7 @@ for iSubj = 1:length(subjectList)
     if (strcmpi(opt.datatype, 'ersp') || strcmpi(opt.datatype, 'itc')) && (length(opt.channels) > 1 || ~isempty(opt.clusters))
         bigstruct.tfdims = 4; % entries cached before issue 1163 may have lost the channel dimension
     end
+    bigstruct.files = fileKeys{iSubj}; % a file computed again must not be read from the cache
 
     % find component indices
     % ----------------------
@@ -272,7 +280,7 @@ for iSubj = 1:length(subjectList)
     hashcode = gethashcode(std_serialize(bigstruct));
     [STUDY.cache, tmpstruct] = eeg_cache(STUDY.cache, hashcode);
     
-    if ~isempty(tmpstruct)
+    if ~isempty(tmpstruct) && (strcmpi(opt.datatype, 'custom') || ~isempty(fileKeys{iSubj}))
         dataTmp{iSubj}     = tmpstruct{1};
         xvals              = tmpstruct{2};
         yvals              = tmpstruct{3};
@@ -679,18 +687,17 @@ if length(unique(filebase)) < length(filebase)
     filebase = unique(filebase); % order is not important
 end
 
-% check measure file stamps for one subject across sessions
-% ---------------------------------------------------------
-function checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, onlyOneSession)
+% check measure file stamps for one subject across sessions, and return what
+% identifies these files in the cache (empty when one of them is missing)
+% -------------------------------------------------------------------------
+function fileKey = checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, onlyOneSession, interplocs, designFields)
+fileKey = {};
 if isempty(datInds), return; end
 subj = STUDY.datasetinfo(datInds(1)).subject;
 if onlyOneSession
     oneFile = fullfile(STUDY.datasetinfo(datInds(1)).filepath, [ subj fileExt ]);
     if exist(oneFile, 'file')
-        [okStamp, msgStamp] = std_checkstamp(oneFile, ALLEEG(datInds));
-        if ~okStamp
-            error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', oneFile, msgStamp);
-        end
+        fileKey = checkonefile(STUDY, ALLEEG, datInds, oneFile, interplocs, designFields);
         return;
     end
 end
@@ -699,11 +706,26 @@ uniqSubjSess = unique(subjSess);
 for iS = 1:length(uniqSubjSess)
     sInds = datInds(strcmp(uniqSubjSess{iS}, subjSess));
     sFile = fullfile(STUDY.datasetinfo(sInds(1)).filepath, [ subj '_ses-' std_sessionstr(uniqSubjSess{iS}) fileExt ]);
-    if exist(sFile, 'file')
-        [okStamp, msgStamp] = std_checkstamp(sFile, ALLEEG(sInds));
-        if ~okStamp
-            error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', sFile, msgStamp);
-        end
+    if ~exist(sFile, 'file'), fileKey = {}; return; end
+    fileKey = [ fileKey checkonefile(STUDY, ALLEEG, sInds, sFile, interplocs, designFields) ];
+end
+
+% check one measure file and the trial labels used by the design
+% --------------------------------------------------------------
+function fileKey = checkonefile(STUDY, ALLEEG, datInds, fileName, interplocs, designFields)
+[okStamp, msgStamp, ~, stamp] = std_checkstamp(fileName, ALLEEG(datInds), [], [], interplocs);
+labels = {};
+if okStamp && ~isempty(designFields)
+    trialinfo = std_combtrialinfo(STUDY.datasetinfo, datInds, [ALLEEG.trials]);
+    okStamp   = std_checktrialinfo(fileName, trialinfo, designFields);
+    msgStamp  = 'trial labels';
+    for iField = 1:length(designFields)
+        if isfield(trialinfo, designFields{iField}), labels{iField} = { trialinfo.(designFields{iField}) }; end
     end
 end
+if ~okStamp
+    error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', fileName, msgStamp);
+end
+fileInfo = dir(fileName);
+fileKey  = { { fileName fileInfo.bytes fileInfo.datenum stamp labels } };
     

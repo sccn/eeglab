@@ -245,7 +245,7 @@ end
                                       'epochlim'   'real'    []         [0 1];
                                       'trialindices' { 'integer','cell' } []         [];
                                       'epochrecur' 'real'    []         0.5;
-                                      'rmcomps'    'cell'    []         cell(1,length(EEG));
+                                      'rmcomps'    'cell'    []         {};
                                       'nw'         'float'   []         4;
                                       'fileout'    'string'  []         '';
                                       'trialinfo'  'struct'  []         struct([]);
@@ -295,23 +295,32 @@ end
 stampOpts = { g, spec_opt };
 if exist(filename, 'file') && strcmpi(g.recompute, 'off')
     [okStamp, msgStamp] = std_checkstamp(filename, EEG, reqRows, stampOpts);
+    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(filename, g.trialinfo, 'update')
+        okStamp = false; msgStamp = 'trialinfo';
+    end
     if ~okStamp
         fprintf('Recomputing "%s" (%s changed)\n', filename, msgStamp);
     elseif ~std_fixfftfreqs(filename, EEG) % also corrects legacy FFT frequency labels
         fprintf('Cannot identify the frequencies of FFT spectrum file "%s", recomputing it\n', filename);
     else
         fprintf('File "%s" found on disk, no need to recompute\n', filename);
-        if strcmpi(prefix, 'comp')
-            [X,~,f] = std_readfile(filename, 'components', g.components, 'freqlimits', g.freqrange, 'measure', 'spec');
-        else
-            [X,~,f] = std_readfile(filename, 'channels', g.channels, 'freqlimits', g.freqrange, 'measure', 'spec');
+        if nargout > 0
+            fileData = load('-mat', filename); % all channels or components, as when computing
+            nRows = sum(~cellfun(@isempty, regexp(fieldnames(fileData), [ '^' prefix '\d+$' ])));
+            X = cell(nRows, 1);
+            for k = 1:nRows
+                X{k} = reshape(fileData.([ prefix int2str(k) ]), 1, length(fileData.freqs), []);
+            end
+            X = cat(1, X{:});
+            f = fileData.freqs;
         end
-        if ~isempty(X), return; end
+        return;
     end
 end
 if strcmpi(g.savefile, 'on')
     datastamp = std_datastamp(filename, EEG, allRows, stampOpts);
 end
+if isempty(g.rmcomps), g.rmcomps = cell(1,length(EEG)); end
 
 % No SPEC information found
 % -------------------------

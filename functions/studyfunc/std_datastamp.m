@@ -81,9 +81,13 @@
 %     checksum of little-endian float64 round(100*latency) (1-based latency
 %     as in .set, half away from zero, minus zero removed) and type_sum is
 %     the checksum of event types encoded as values and joined by ','.
-%   - ica: U = double(icaweights)*double(icasphere), each row divided by its
-%     largest absolute value, checksum of little-endian int32 round(1e4*U)
-%     in column order.
+%   - ica: '<sum1>,<sum2>'. U = double(icaweights)*double(icasphere) and M is
+%     the largest absolute value of each row (1 when it is 0 or not finite).
+%     Q = [U./M log(M)]*1e7, with log(M) as a last column. sum1 is the
+%     checksum of little-endian int32 round(Q) in column order and sum2 the
+%     one of round(Q+0.25), rounded half away from zero as above. Two
+%     decompositions are the same when sum1 or sum2 is equal: the rounding
+%     noise of a matrix product cannot change both, a real change does.
 %   - icachans: icachansind vector. rejected: find(reject.gcompreject).
 %   - data: checksum of all data values as little-endian float32,
 %     channels x (points * trials) in column order, after adding 0 to remove
@@ -97,7 +101,9 @@
 %   - opt.<name>: sorted by name, defaults filled in:
 %     * All except topographies: interp (encoded labels joined by ',', then
 %       ',' and the locs checksum; empty when no interp or for components),
-%       rmcomps (empty when all cells empty, and always for components),
+%       rmcomps (empty when the option is not given, and always for
+%       components; one cell per dataset when it is given, even with nothing
+%       to remove, as in '{}' for one dataset and '{;}' for two),
 %       savetrials, trialindices (empty when all cells empty or 1:trials).
 %     * ERP (daterp, icaerp): rmbase.
 %     * Spectrum (datspec, icaspec): burgorder, continuous, epochlim,
@@ -166,6 +172,12 @@ if ischar(filename) && ~isempty(filename) && filename(1) == '-'
       return;
     case '-data'
       [out1, out2] = compute_data_only(varargin{1});
+      return;
+    case '-interp'
+      out1 = encode_interp(varargin{1}, false);
+      return;
+    case '-sameica'
+      out1 = same_ica(varargin{1}, varargin{2});
       return;
     case '-relpaths'
       out1 = extract_relpaths(varargin{1});
@@ -326,10 +338,12 @@ if isfield(E, 'icaweights') && isfield(E, 'icasphere') && ...
   mx(mx == 0 | ~isfinite(mx)) = 1;
   U = bsxfun(@rdivide, U, mx);
   U(~isfinite(U)) = 0;
-  Ui = int32(round_half_away(1e4 * U));
-  info.ica = std_datasum(Ui(:));
+  Q = 1e7 * [U log(mx)];
+  Q1 = int32(round_half_away(Q));
+  Q2 = int32(round_half_away(Q + 0.25));
+  info.ica = [std_datasum(Q1(:)) ',' std_datasum(Q2(:))];
 else
-  info.ica = '0-0-0';
+  info.ica = '0-0-0,0-0-0';
 end
 
 if isfield(E, 'icachansind') && ~isempty(E.icachansind)
@@ -696,6 +710,12 @@ end
 parts{n + 1} = chanlocs_locs_sum(interpLocs);
 s = join_cells(parts, ',');
 
+function tf = same_ica(ica1, ica2)
+sums1 = split_char(ica1, ',');
+sums2 = split_char(ica2, ',');
+tf = numel(sums1) == 2 && numel(sums2) == 2 && ...
+  (strcmp(sums1{1}, sums2{1}) || strcmp(sums1{2}, sums2{2}));
+
 function s = encode_rmcomps(rmcomps, isComp)
 if isComp || isempty(rmcomps)
   s = '';
@@ -705,18 +725,7 @@ if isnumeric(rmcomps)
   rmcomps = {rmcomps};
 end
 if iscell(rmcomps)
-  allEmpty = true;
-  for i = 1:numel(rmcomps)
-    if ~isempty(rmcomps{i})
-      allEmpty = false;
-      break;
-    end
-  end
-  if allEmpty
-    s = '';
-  else
-    s = encode_val(reshape(rmcomps, 1, []));
-  end
+  s = encode_val(reshape(rmcomps, 1, []));
 else
   s = encode_val(rmcomps);
 end

@@ -115,7 +115,7 @@ g = finputcheck(options, { 'components' 'integer' []         [];
                            'channels'   'cell'    {}         {};
                            'rmbase'     'real'    []         [];
                            'trialindices' { 'integer','cell' } []         [];
-                           'rmcomps'    'cell'    []         cell(1,length(EEG));
+                           'rmcomps'    'cell'    []         {};
                            'fileout'    'string'  []         '';
                            'trialinfo'  'struct'  []         struct([]);
                            'savetrials' 'string'  { 'on','off' } 'off';
@@ -162,24 +162,29 @@ filename = filenameshort;
 % ---------------------------------
 if exist(filename, 'file') && strcmpi(g.recompute, 'off')
     [okStamp, msgStamp] = std_checkstamp(filename, EEG, reqRows, g);
+    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(filename, g.trialinfo, 'update')
+        okStamp = false; msgStamp = 'trialinfo';
+    end
     if okStamp
         fprintf('File "%s" found on disk, no need to recompute\n', filenameshort);
 
         if nargout > 0
-            if strcmpi(prefix, 'comp')
-                [X, ~, t] = std_readfile(filename, 'components', g.components, 'timelimits', g.timerange, 'measure', 'erp');
-            else
-                [X, ~, t] = std_readfile(filename, 'channels', g.channels,  'timelimits', g.timerange, 'measure', 'erp');
+            fileData = load('-mat', filename); % all channels or components, as when computing
+            nRows = sum(~cellfun(@isempty, regexp(fieldnames(fileData), [ '^' prefix '\d+$' ])));
+            X = cell(nRows, 1);
+            for k = 1:nRows
+                X{k} = reshape(fileData.([ prefix int2str(k) ]), 1, length(fileData.times), []);
             end
-            if ~isempty(X), return; end
-        else
-            return; 
+            X = cat(1, X{:});
+            t = fileData.times;
         end
+        return;
     else
         fprintf('Recomputing "%s" (%s changed)\n', filenameshort, msgStamp);
     end
 end
 datastamp = std_datastamp(filename, EEG, allRows, g); 
+if isempty(g.rmcomps), g.rmcomps = cell(1,length(EEG)); end
    
 % No ERP information found
 % ------------------------
@@ -240,6 +245,7 @@ end
 % Save ERPs in file (all components or channels)
 % ----------------------------------------------
 if isempty(timevals), timevals = linspace(EEG(1).xmin, EEG(1).xmax, EEG(1).pnts)*1000; end; % continuous data
+t = timevals;
 fileNames = computeFullFileName( { EEG.filepath }, { EEG.filename });
 if strcmpi(prefix, 'comp')
     savetofile( filename, timevals, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, g.trialinfo, datastamp);

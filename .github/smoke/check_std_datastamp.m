@@ -12,7 +12,7 @@ assert(ischar(epStamp) && size(epStamp, 1) == 1 && epStamp(end) == char(10));
 assert(~isempty(strfind(epStamp, ['eeglab-datastamp=1' char(10)])));
 assert(~isempty(strfind(epStamp, ['measure=daterp' char(10)])));
 assert(~isempty(strfind(epStamp, ['set1.dims=32,384,80,128,-1' char(10)])));
-assert(~isempty(strfind(epStamp, ['set1.ica=4096-29057301-39003936' char(10)])));
+assert(~isempty(strfind(epStamp, ['set1.ica=4224-11828229-12931907,4224-13625943-58637786' char(10)])));
 assert(~isempty(strfind(epStamp, ['opt.rmbase=-200,0' char(10)])));
 
 % Check NaN, minus zero, accents, structs, cells, matrices, and '?' non-matching

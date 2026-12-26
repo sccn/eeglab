@@ -38,10 +38,19 @@
 %                  std_erpimage for the list of arguments.
 %  'recompute'   - ['on'|'off'] force recomputing measure files ('on') or
 %                  reuse existing files whose stored datastamp matches the
-%                  current datasets and measure options ('off', default;
-%                  older files without datastamp are reused when datafiles
-%                  matches). When a dataset changes, stale stamped measure
-%                  files of that subject are removed before computing.
+%                  current datasets and measure options ('off', default).
+%                  When a dataset changes, the other stale measure files
+%                  computed from it are removed. When only trial labels
+%                  change (condition, group...), they are updated in the
+%                  files. 'off' is a quick check. Use 'on' in these cases:
+%                  - A few samples were edited in memory and the dataset is
+%                    not saved yet, or its field 'saved' still says 'yes'.
+%                    Only some time points of data in memory are compared.
+%                  - Another program changed a data file (.fdt) and kept
+%                    its size and date. Saving in EEGLAB changes the date.
+%                  - The files come from an older version of EEGLAB and have
+%                    no datastamp. Only the names of their datasets are
+%                    compared, not the data nor the options.
 %  'rmicacomps'  - ['on'|'off'|'processica'] remove ICA components pre-selected in
 %                  each dataset (EEGLAB menu item, "Tools > Reject data using ICA
 %                  > Reject components by map). This option is ignored when
@@ -264,7 +273,7 @@ if anyStdMeasure
                         [okStamp, msgStamp, hasStamp] = std_checkstamp(mfile, ALLEEG(inds));
                         if ~hasStamp
                             subjUnstamped{end+1} = mfile;
-                        elseif ~okStamp && ~strcmp(msgStamp, 'eeglab-datastamp') % unknown version: do not delete
+                        elseif ~okStamp && samesources(msgStamp)
                             fprintf('Removing stale measure file "%s" (%s changed)\n', mfile, msgStamp);
                             delete(mfile);
                             subjStale = true;
@@ -280,7 +289,7 @@ if anyStdMeasure
                             [okStamp, msgStamp, hasStamp] = std_checkstamp(topofile, ALLEEG(idx));
                             if ~hasStamp
                                 subjUnstamped{end+1} = topofile;
-                            elseif ~okStamp && ~strcmp(msgStamp, 'eeglab-datastamp') % unknown version: do not delete
+                            elseif ~okStamp && samesources(msgStamp)
                                 fprintf('Removing stale measure file "%s" (%s changed)\n', topofile, msgStamp);
                                 delete(topofile);
                                 subjStale = true;
@@ -599,6 +608,12 @@ else STUDY.cluster = curstruct;
 end
 
 return;
+
+% true when the stamp of a stale file names the same datasets, in which the
+% line msg changed. Other files are kept: they may belong to another STUDY.
+% ------------------------------------------------------------------------
+function res = samesources(msg)
+res = strncmp(msg, 'set', 3) && isempty(strfind(msg, '.path'));
 
 % get file base name
 % ------------------

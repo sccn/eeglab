@@ -3,6 +3,7 @@
 % Usage:
 %   >> [ok, msg, hasStamp] = std_checkstamp(filename, EEG);
 %   >> [ok, msg, hasStamp] = std_checkstamp(filename, EEG, rows, opts);
+%   >> [ok, msg, hasStamp, stamp] = std_checkstamp(filename, EEG, [], [], interplocs);
 %
 % Inputs:
 %   filename - path to the STUDY measure file on disk.
@@ -10,7 +11,11 @@
 %   rows     - (optional) requested channel labels (cell) or component
 %              indices (numeric vector). Must be a subset of stored rows.
 %   opts     - (optional) measure options struct or cell (see STD_DATASTAMP).
-%              When rows and opts are omitted, only the datasets are checked.
+%              When rows and opts are omitted or [], only the datasets are
+%              checked.
+%   interplocs - (optional) channel locations merged from all the datasets of
+%              the STUDY, to check the locations that the channels of this
+%              file were interpolated to.
 %
 % Outputs:
 %   ok       - true if the measure file is valid and can be reused.
@@ -18,6 +23,7 @@
 %              datastamp line (or legacy 'datafiles') that differs.
 %   hasStamp - true when the file contains a 'datastamp' variable, false
 %              for older unstamped measure files.
+%   stamp    - text of the datastamp, empty when there is none.
 %
 % See also: STD_DATASTAMP, STD_DATASUM, STD_PRECOMP, STD_READDATA
 
@@ -48,7 +54,7 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function [ok, msg, hasStamp] = std_checkstamp(filename, EEG, rows, opts)
+function [ok, msg, hasStamp, stamp] = std_checkstamp(filename, EEG, rows, opts, interplocs)
 
 persistent cacheKeys cacheVals;
 if isempty(cacheKeys)
@@ -59,6 +65,7 @@ end
 ok = false;
 msg = '';
 hasStamp = false;
+stamp = '';
 
 if nargin < 2
   help std_checkstamp;
@@ -72,7 +79,7 @@ end
 warnState = warning;
 warning('off');
 try
-  S = load('-mat', filename, 'datastamp', 'datafiles', 'datafile');
+  S = load('-mat', filename, 'datastamp', 'datafiles', 'datafile', 'labels');
 catch
   warning(warnState);
   msg = 'eeglab-datastamp';
@@ -83,6 +90,10 @@ warning(warnState);
 % 1. No stamp (older file): compare file names without folders
 if ~isfield(S, 'datastamp')
   hasStamp = false;
+  if nargin >= 3 && ~hasrows(filename, S, rows)
+    msg = 'rows';
+    return;
+  end
   if isfield(S, 'datafiles') && ~isempty(S.datafiles)
     storedList = S.datafiles;
   elseif isfield(S, 'datafile') && ~isempty(S.datafile)
@@ -119,6 +130,7 @@ if ~isfield(S, 'datastamp')
 end
 
 hasStamp = true;
+if ischar(S.datastamp), stamp = S.datastamp; end
 
 % 2. Unknown version or unreadable text: not valid, never an error
 [parsedOk, keys, vals] = parse_stamp(S.datastamp);
@@ -188,7 +200,7 @@ optMask = strncmp(keys, 'opt.', 4);
 storedOptKeys = keys(optMask);
 storedOptVals = vals(optMask);
 
-if nargin >= 4
+if nargin >= 4 && ~isnumeric(opts)
   [expOptNames, expOptVals] = std_datastamp('-options', expectedMeasure, EEG, opts);
   nExp = numel(expOptNames);
   nSto = numel(storedOptKeys);
@@ -225,13 +237,18 @@ isChan = strncmp(expectedMeasure, 'dat', 3);
 
 [~, storedRmcomps] = lookup_line(keys, vals, 'opt.rmcomps');
 [~, storedInterp] = lookup_line(keys, vals, 'opt.interp');
-hasRmcomps = ~isempty(storedRmcomps);
+hasRmcomps = any(storedRmcomps >= '0' & storedRmcomps <= '9');
 hasInterp = ~isempty(storedInterp);
 
 checkDimsLabelsEvents = ~isTopo;
 checkIca = isComp || isTopo || (isChan && hasRmcomps);
-checkRejected = isChan && hasRmcomps;
+checkRejected = isChan && ~isempty(storedRmcomps); % also when nothing was removed
 checkLocs = isTopo || hasInterp;
+
+if nargin >= 5 && hasInterp && ~strcmp(storedInterp, current_interp(storedInterp, interplocs))
+  msg = 'opt.interp';
+  return;
+end
 
 for k = 1:nset
   p = sprintf('set%.0f.', k);
@@ -247,7 +264,8 @@ for k = 1:nset
     if ~line_equals(keys, vals, [p 'events'], info.events), msg = [p 'events']; return; end
   end
   if checkIca
-    if ~line_equals(keys, vals, [p 'ica'], info.ica), msg = [p 'ica']; return; end
+    [~, storedIca] = lookup_line(keys, vals, [p 'ica']);
+    if ~std_datastamp('-sameica', storedIca, info.ica), msg = [p 'ica']; return; end
     if ~line_equals(keys, vals, [p 'icachans'], info.icachans), msg = [p 'icachans']; return; end
   end
   if checkRejected
@@ -292,6 +310,7 @@ if ~any(needDataCheck)
 end
 
 % 7 & 8. Otherwise compute data and compare (or warn & keep if data file missing)
+isImage = strcmp(expectedMeasure, 'daterpim') || strcmp(expectedMeasure, 'icaerpim');
 for k = find(needDataCheck)
   dkey = sprintf('set%.0f.data', k);
   [foundData, storedData] = lookup_line(keys, vals, dkey);
@@ -300,9 +319,11 @@ for k = find(needDataCheck)
     return;
   end
   info = infos{k};
+  dataEEG = EEG(k);
+  if isImage, dataEEG.data = 'in set file'; end % its commands read the data from disk
   useCache = ~info.hasZeroDate;
   if useCache
-    ckey = sprintf('%s|%s|%s|%s|%s', info.absKey, info.setfile, info.datafile, info.dims, sampleSums{k});
+    ckey = sprintf('%s|%s|%s|%s|%s|%d', info.absKey, info.setfile, info.datafile, info.dims, sampleSums{k}, isImage);
     hit = find(strcmp(ckey, cacheKeys), 1);
   else
     hit = [];
@@ -310,7 +331,7 @@ for k = find(needDataCheck)
   if ~isempty(hit)
     curData = cacheVals{hit};
   else
-    [curData, missingFile] = std_datastamp('-data', EEG(k));
+    [curData, missingFile] = std_datastamp('-data', dataEEG);
     if ~isempty(missingFile)
       warning('Data file "%s" not found; keeping measure file "%s".', missingFile, filename);
       continue;
@@ -331,6 +352,44 @@ for k = find(needDataCheck)
 end
 
 ok = true;
+
+% -------------------------------------------------------------------------
+% Older file: does it hold all the requested channels or components?
+% -------------------------------------------------------------------------
+function tf = hasrows(filename, S, rows)
+tf = true;
+if isempty(rows)
+  return;
+elseif iscell(rows)
+  if isfield(S, 'labels') && iscell(S.labels)
+    tf = all(ismember(lower(rows), lower(S.labels)));
+  end
+else
+  [~, ~, ext] = fileparts(filename);
+  prefix = 'comp';
+  suffix = '';
+  if strncmpi(ext, '.dat', 4), prefix = 'chan'; end
+  if strcmpi(ext, '.icatopo'), suffix = '_grid'; end
+  vars = whos('-file', filename);
+  for i = 1:numel(rows)
+    tf = tf && any(strcmp(sprintf('%s%d%s', prefix, rows(i), suffix), {vars.name}));
+  end
+end
+
+% -------------------------------------------------------------------------
+% opt.interp for the channels of the file, at their current merged locations
+% -------------------------------------------------------------------------
+function txt = current_interp(storedInterp, interplocs)
+txt = '';
+stored = split_comma(storedInterp);
+current = cell(1, numel(interplocs));
+for i = 1:numel(interplocs)
+  current{i} = std_datastamp('-rows', {interplocs(i).labels});
+end
+[found, inds] = ismember(stored(1:end-1), current);
+if all(found)
+  txt = std_datastamp('-interp', interplocs(inds));
+end
 
 % -------------------------------------------------------------------------
 % Stamp parsing helpers

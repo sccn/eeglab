@@ -187,7 +187,7 @@ end
                         'padratio'      'real'                  []          1;
                         'trialinfo'     'struct'                []          struct([]);
                         'freqs'         'real'                  []          [0 EEG(1).srate/2];
-                        'rmcomps'       'cell'                  []          cell(1,length(EEG));
+                        'rmcomps'       'cell'                  []          {};
                         'interp'        'struct'                { }         struct([]);
                         'freqscale'     'string'                []         'log';
                         'alpha'         'real'                  []          NaN;
@@ -256,6 +256,9 @@ end
 stampOpts = { g, timefargs };
 if exist(filenametrials, 'file') && strcmpi(g.recompute, 'off')
     [okStamp, msgStamp] = std_checkstamp(filenametrials, EEG, stampRows, stampOpts);
+    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(filenametrials, g.trialinfo, 'update')
+        okStamp = false; msgStamp = 'trialinfo';
+    end
     if okStamp
         fprintf('Use existing file for ERSP: %s; check the ''recompute checkbox'' to force recomputing.\n', filenameersp);
         return;
@@ -265,6 +268,7 @@ end
 if strcmpi(g.savefile, 'on') && ~strcmpi(g.getparams, 'on')
     datastamp = std_datastamp(filenametrials, EEG, stampRows, stampOpts);
 end
+if isempty(g.rmcomps), g.rmcomps = cell(1,length(EEG)); end
 
 % Compute ERSP parameters
 % -----------------------

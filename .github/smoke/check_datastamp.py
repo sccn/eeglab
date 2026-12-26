@@ -386,10 +386,11 @@ def build_datastamp(
             mx[(mx == 0.0) | ~np.isfinite(mx)] = 1.0
             U = U / mx
             U[~np.isfinite(U)] = 0.0
-            Ui = round_half_away(1e4 * U).astype("<i4")
-            lines.append(f"{p}ica={std_datasum(Ui.tobytes(order='F'))}")
+            Q = 1e7 * np.hstack([U, np.log(mx)])
+            sums = [std_datasum(round_half_away(Q + shift).astype("<i4").tobytes(order="F")) for shift in (0, 0.25)]
+            lines.append(f"{p}ica={','.join(sums)}")
         else:
-            lines.append(f"{p}ica=0-0-0")
+            lines.append(f"{p}ica=0-0-0,0-0-0")
 
         icachans = eeg.get("icachansind")
         if isinstance(icachans, np.ndarray) and icachans.size > 0:
@@ -431,14 +432,9 @@ def build_datastamp(
             parts.append(chanlocs_locs_sum(interp_locs))
             kv["interp"] = ",".join(parts)
 
+        # empty when the option is not given, "{}" when it is given with nothing to remove
         rmcomps = opts.get("rmcomps", [])
-        if is_comp or not rmcomps or all(
-            (x is None or (isinstance(x, np.ndarray) and x.size == 0) or (isinstance(x, list) and len(x) == 0))
-            for x in rmcomps
-        ):
-            kv["rmcomps"] = ""
-        else:
-            kv["rmcomps"] = encode_val(list(rmcomps))
+        kv["rmcomps"] = "" if is_comp or not rmcomps else encode_val(list(rmcomps))
 
         default_st = "on" if measure in ("daterpim", "icaerpim") else "off"
         kv["savetrials"] = encode_val(str(opts.get("savetrials", default_st)).lower())
@@ -520,6 +516,23 @@ def build_datastamp(
     return "\n".join(lines) + "\n"
 
 
+def same_stamp(stamp1: str, stamp2: str) -> bool:
+    """Same lines, except the file dates. The ICA lines agree when one of their two sums does."""
+    lines1, lines2 = strip_file_dates(stamp1), strip_file_dates(stamp2)
+    if len(lines1) != len(lines2):
+        return False
+    for line1, line2 in zip(lines1, lines2):
+        (key1, _, val1), (key2, _, val2) = line1.partition("="), line2.partition("=")
+        if key1 != key2:
+            return False
+        if key1.startswith("set") and key1.endswith(".ica"):
+            if not any(a == b for a, b in zip(val1.split(","), val2.split(","))):
+                return False
+        elif val1 != val2:
+            return False
+    return True
+
+
 def strip_file_dates(stamp: str) -> list[str]:
     """Compare every line except the file date in setfile and datafile (Git changes mtimes)."""
     out = []
@@ -548,7 +561,7 @@ def verify_test_vectors(repo_root: Path) -> None:
     sample_set = repo_root / "sample_data" / "eeglab_data_epochs_ica.set"
     eeg_ep = load_eeg_set(sample_set)
     stamp = build_datastamp(sample_set.parent / "S01.daterp", [eeg_ep], ["Fz", "Cz"])
-    assert "\nset1.ica=4096-29057301-39003936\n" in stamp
+    assert "\nset1.ica=4224-11828229-12931907,4224-13625943-58637786\n" in stamp
 
 
 def verify_fixtures(fixture_dir: Path) -> None:
@@ -580,7 +593,7 @@ def verify_fixtures(fixture_dir: Path) -> None:
         assert is_hdf5(mpath) == expect_h5, f"Unexpected MAT version for {mpath}"
         matlab_stamp = read_datastamp(mpath)
         python_stamp = build_datastamp(mpath, [eeg1, eeg2], chan_rows, erp_opts)
-        assert strip_file_dates(python_stamp) == strip_file_dates(matlab_stamp), (
+        assert same_stamp(python_stamp, matlab_stamp), (
             f"Mismatch on {fname}:\nPYTHON:\n{python_stamp}\nMATLAB:\n{matlab_stamp}"
         )
 
@@ -588,13 +601,14 @@ def verify_fixtures(fixture_dir: Path) -> None:
     spec_path = fixture_dir / "sub_v6.datspec"
     assert not is_hdf5(spec_path)
     spec_opts = {
+        "rmcomps": [np.zeros((0,))],
         "specmode": "fft",
         "savetrials": "on",
         "ft_freqanalysis_opt": ["fooof", {"power_line": "60"}],
     }
     py_spec = build_datastamp(spec_path, [eeg1], chan_rows, spec_opts, extra_opts=[("winsize", 8)])
     mat_spec = read_datastamp(spec_path)
-    assert strip_file_dates(py_spec) == strip_file_dates(mat_spec), (
+    assert same_stamp(py_spec, mat_spec), (
         f"Mismatch on sub_v6.datspec:\nPYTHON:\n{py_spec}\nMATLAB:\n{mat_spec}"
     )
 
@@ -603,7 +617,7 @@ def verify_fixtures(fixture_dir: Path) -> None:
     assert is_hdf5(topo_path)
     py_topo = build_datastamp(topo_path, [eeg2], [1, 2, 3])
     mat_topo = read_datastamp(topo_path)
-    assert strip_file_dates(py_topo) == strip_file_dates(mat_topo), (
+    assert same_stamp(py_topo, mat_topo), (
         f"Mismatch on S02.icatopo:\nPYTHON:\n{py_topo}\nMATLAB:\n{mat_topo}"
     )
 
