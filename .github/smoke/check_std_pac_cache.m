@@ -1,4 +1,9 @@
 % A changed PAC request must agree with a fresh computation on the same trials.
+% std_savedat needs datetime, which Octave lacks (#1340).
+if exist('OCTAVE_VERSION', 'builtin')
+  return
+end
+
 folder = tempname;
 mkdir(folder);
 cleanup = onCleanup(@() rmdir(folder, 's'));
