@@ -19,8 +19,9 @@
 % Other optional inputs are passed on to STD_PAC, including its PAC settings
 % ('freqs', 'freqphase', 'cycles', ...). Without any PAC setting, the settings
 % stored in the PAC file of each dataset are used, so the saved values are read
-% and the file is left unchanged. If any PAC setting is given, the others take
-% the default values of STD_PAC, and a file with other settings is replaced.
+% and the file is left unchanged. The files must all have the same settings. If
+% any PAC setting is given, the others take the default values of STD_PAC, and
+% a file with other settings is replaced.
 %
 % Output:
 %    STUDY     - (possibly) updated STUDY structure
@@ -148,6 +149,7 @@ for ind1 = 1:len1 % usually only one channel/component
             % read the data and select channels
             % ---------------------------------
             fprintf('Reading all PAC data...\n');
+            params1 = [];
             for c = 1:nc
                 for g = 1:ng
                     
@@ -165,13 +167,21 @@ for ind1 = 1:len1 % usually only one channel/component
                             if ~isempty(opt.channels1)
                                 labels1 = {EEG.chanlocs(allinds1{c,g}(inds1)).labels};
                                 labels2 = {EEG.chanlocs(allinds2{c,g}(inds2)).labels};
-                                [pacarraytmp, alltimes, allfreqs] = std_pac(EEG, 'channels1', labels1, 'channels2', labels2, ...
+                                [pacarraytmp, alltimes, allfreqs, params] = std_pac(EEG, 'channels1', labels1, 'channels2', labels2, ...
                                     'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, 'savedparams', 'on', moreopts{:});
                             else
-                                [pacarraytmp, alltimes, allfreqs] = std_pac(EEG, 'components1', allinds1{c,g}(inds1), 'components2', allinds2{c,g}(inds2), ...
+                                [pacarraytmp, alltimes, allfreqs, params] = std_pac(EEG, 'components1', allinds1{c,g}(inds1), 'components2', allinds2{c,g}(inds2), ...
                                     'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, 'savedparams', 'on', moreopts{:});
                             end
                             
+                            % never join files computed with different settings
+                            % (times may differ by less than one sample)
+                            params = rmfield(params, 'times');
+                            if isempty(params1), params1 = params; end
+                            if ~isequaln(params, params1)
+                                error('The PAC file of subject %s has other settings than the previous files. Give the PAC settings to compute all files again.', STUDY.subject{subj});
+                            end
+
                             % collapse first 2 dimensions (comps x comps)
                             if ndims(pacarraytmp) == 4
                                  pacarraytmp = reshape(pacarraytmp,    size(pacarraytmp,1)*size(pacarraytmp,2), size(pacarraytmp,3), size(pacarraytmp,4));

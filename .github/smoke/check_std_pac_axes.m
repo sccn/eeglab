@@ -92,4 +92,35 @@ for request = {{'freqphase', 6}, {'nfreqs', 6}, {'recompute', 'on'}}
   ref = std_pac(E, channels{:}, request{1}{:}, 'recompute', 'on');
   assert(isequaln(STUDY.changrp(1).pacdata{2}{1,1}, ref));
 end
+
+% Two subjects are joined only when their files have the same settings.
+E2 = pop_select(EEGep, 'trial', 21:40);
+E2.filepath = E.filepath;
+E2.filename = 'S2.set';
+E2.subject = 'S2';
+ALL = [E eeg_checkset(E2)];
+STUDY.subject = {'S1' 'S2'};
+STUDY.datasetinfo = struct('subject', STUDY.subject);
+for k = 1:2
+  STUDY.changrp(k).setinds = {[1 2]};
+  STUDY.changrp(k).allinds = {[k k]};
+end
+std_pac(ALL(1), channels{:}, opts{:}, 'recompute', 'on');
+ref = std_pac(ALL(2), channels{:}, opts{:}, 'rmcomps', 1);
+STUDY = std_readpac(STUDY, ALL, channels{:}, 'forceread', 'on');
+assert(isequal(size(STUDY.changrp(1).pacdata{2}{1,1}), [4 25 2]));
+assert(isequal(STUDY.changrp(1).pacdata{2}{1,1}(:,:,2), ref));
+for other = {{'freqs', [10 30]}, {'freqphase', 6}}
+  std_pac(ALL(2), channels{:}, opts{:}, other{1}{:});
+  message = '';
+  try
+    std_readpac(STUDY, ALL, channels{:}, 'forceread', 'on');
+  catch err
+    message = err.message;
+  end
+  assert(~isempty(strfind(message, 'subject S2 has other settings')));
+end
+STUDY = std_readpac(STUDY, ALL, channels{:}, 'forceread', 'on', opts{:});
+ref = std_pac(ALL(2), channels{:}, opts{:}, 'recompute', 'on');
+assert(isequal(STUDY.changrp(1).pacdata{2}{1,1}(:,:,2), ref));
 clear cleanup
