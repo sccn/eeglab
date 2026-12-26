@@ -459,31 +459,40 @@ if ~isempty(cluster)
     datasets = intersect(datasets, sets(:)');
 end
 
-% An averaged set index can hide other datasets pooled into the same cell.
-% Keep trials matching any level of each factor, as in std_readfile.
-if ~isempty(design.variable) && ~isempty(datasets)
-    trials = std_combtrialinfo(STUDY.datasetinfo, datasets, [ALLEEG.trials]);
-    keep = true(1, length(trials));
-    for factor = design.variable(:)'
-        values = factor.value;
-        if isfield(factor, 'vartype') && strcmpi(factor.vartype, 'continuous')
-            if ~ischar(values), values = ''; end
-            values = {values};
-        end
-        match = false(size(keep));
-        for k = 1:length(values)
-            match(std_gettrialsind(trials, factor.label, values{k})) = true;
-        end
-        keep = keep & match;
-    end
-    datasets = unique([trials(keep).index]);
-end
-
 sensors = struct('type', {}, 'unit', {});
+trialcounts = [ALLEEG.trials];
 for d = datasets(:)'
+    % Check each dataset separately. Subjects can have different event fields.
+    % An averaged set index can hide other datasets pooled into the same cell.
+    if ~isempty(design.variable)
+        trials = std_combtrialinfo(STUDY.datasetinfo, d, trialcounts);
+        if ~all(isfield(trials, {design.variable.label})), continue; end
+        keep = true(1, length(trials));
+        for factor = design.variable(:)'
+            values = factor.value;
+            if isfield(factor, 'vartype') && strcmpi(factor.vartype, 'continuous')
+                if ~ischar(values), values = ''; end
+                values = {values};
+            end
+            match = false(size(keep));
+            for k = 1:length(values)
+                match(std_gettrialsind(trials, factor.label, values{k})) = true;
+            end
+            keep = keep & match;
+        end
+        if ~any(keep), continue; end
+    end
+
     locs = ALLEEG(d).chanlocs;
     if isempty(cluster)
-        locs = locs(ismember(lower({locs.labels}), lower(opt.channels)));
+        labels = lower({locs.labels});
+        requested = lower(opt.channels);
+        use = ismember(labels, requested);
+        % A missing channel is interpolated from located sensors (eeg_interp).
+        if ~all(ismember(requested, labels)) && isfield(locs, 'theta')
+            use = use | ~cellfun('isempty', {locs.theta});
+        end
+        locs = locs(use);
     else
         locs = locs(ALLEEG(d).icachansind);
     end

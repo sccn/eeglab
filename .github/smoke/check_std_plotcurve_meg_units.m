@@ -151,8 +151,32 @@ P = std_precomp(P, B, 'components', 'erp', 'on', 'scalp', 'on', 'recompute', 'on
 assert(size(P.cluster(1).sets, 1) == 2);
 checkcurve(@std_erpplot, P, B, C, 'Amplitude (unit)', 'clusters', 1);
 P = std_makedesign(P, B, 2, 'variable1', 'condition', 'values1', {'a'});
+% Different event fields across subjects are valid for this design.
+[P.datasetinfo(2).trialinfo.extra] = deal(1);
+lastwarn('');
 checkcurve(@std_erpplot, P, B, C, 'Amplitude (T)', 'clusters', 1);
+assert(~contains(lastwarn, 'Trial information (event) field differ'));
+lastwarn('');
 checkcurve(@std_erpplot, P, B, C, 'Amplitude (T)', 'channels', {'Cz'});
+assert(~contains(lastwarn, 'Trial information (event) field differ'));
+
+% S02 has no Cz. Its interpolated curve uses the remaining located sensors.
+A(2) = pop_select(A(2), 'nochannel', {'Cz'});
+A(2) = pop_saveset(A(2), 'filename', 'S02.set', 'filepath', folder);
+[I, A] = std_editset([], A, 'updatedat', 'off', 'commands', ...
+  {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S02'}});
+I.filepath = folder;
+I = std_precomp(I, A, {}, 'interp', 'on', 'erp', 'on', 'spec', 'on', ...
+  'specparams', {'specmode', 'fft'}, 'recompute', 'on');
+M(2) = A(2);
+[M(2).chanlocs.type] = deal('MEGMAG');
+[M(2).chanlocs.unit] = deal('fT');
+checkcurve(@std_erpplot, I, A, M, 'Amplitude (fT)', 'channels', {'Cz'}, 'subject', 'S02');
+checkcurve(@std_erpplot, I, A, M, 'Amplitude (unit)', 'channels', {'Cz'});
+checkcurve(@std_specplot, I, A, M, 'Log Power 10*log_{10}(fT^{2})', 'channels', {'Cz'}, 'subject', 'S02');
+checkcurve(@std_specplot, I, A, M, 'Log Power 10*log_{10}(unit^{2})', 'channels', {'Cz'});
+M(2).chanlocs(1).unit = 'T';
+checkcurve(@std_erpplot, I, A, M, 'Amplitude (unit)', 'channels', pair, 'averagechan', 'on', 'subject', 'S02');
 clear cleanup
 
 function checkcurve(plotfn, S, A, M, expected, varargin)
