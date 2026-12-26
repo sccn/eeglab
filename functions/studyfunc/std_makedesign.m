@@ -45,7 +45,8 @@
 %               of 'variable1' in STUDY.datasetinfo}
 %  'variable2' - ['string'] - second independent variable name, if any. Typically, 
 %               this might refer to ('unpaired') subject group or (typically 
-%               'paired') session number, etc.
+%               'paired') session number, etc. Defaults to 'group' unless
+%               'group' is already the first variable.
 %  'values2'  - {cell array of 'strings'} - variable2 values to include in the 
 %               design {default: all}. Here, 'var[12]' must be field names 
 %               in STUDY.datasetinfo or  STUDY.datasetinfo.trialinfo. 
@@ -179,6 +180,12 @@ if ischar(opt), error(opt); end
 if ~isempty(opt.dataselect), opt.datselect = opt.dataselect; end
 if strcmpi(opt.variable1, 'none'), opt.variable1 = ''; end
 if strcmpi(opt.variable2, 'none'), opt.variable2 = ''; end
+% Skip only the implicit group, preserving explicit options and supplied designs.
+if strcmp(opt.variable1, 'group') && strcmp(opt.variable2, 'group') && ...
+        ~any(strcmpi(varargin(1:2:end), 'variable2')) && ...
+        (isempty(orivarargin) || ~isstruct(orivarargin{1}))
+    opt.variable2 = '';
+end
 %if iscell(opt.values1), for i = 1:length(opt.values1), if iscell(opt.values1{i}), opt.values1{i} = cell2str(opt.values1{i}); end; end; end
 %if iscell(opt.values2), for i = 1:length(opt.values2), if iscell(opt.values2{i}), opt.values2{i} = cell2str(opt.values2{i}); end; end; end
    
