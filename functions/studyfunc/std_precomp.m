@@ -594,6 +594,7 @@ if strcmpi(g.scalp, 'on') && ~strcmpi(computewhat, 'channels')
         curstruct = rmfield(curstruct, 'topoy');
         curstruct = rmfield(curstruct, 'topoall');
         curstruct = rmfield(curstruct, 'topopol');
+        if isfield(curstruct, 'topokey'), curstruct = rmfield(curstruct, 'topokey'); end
     end
 end
 

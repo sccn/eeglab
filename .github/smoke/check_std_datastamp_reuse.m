@@ -273,4 +273,95 @@ std_precomp(STUDY1, edited, 'channels', 'erp', 'on');
 assert(std_checkstamp(s01erp, edited(1:2)));
 assert(~exist(fullfile(reuseDir, 'S01.datspec'), 'file') && ~exist(fullfile(reuseDir, 'S01.daterpim'), 'file'));
 assert(exist(fullfile(reuseDir, 'S02.datspec'), 'file') && exist(fullfile(reuseDir, 'S02.daterpim'), 'file'));
+
+%% 13. The polarity of component ERPs follows the scalp maps of the current ICA
+polSet = []; polCmd = {};
+for k = 1:3 % the order of components 2 to 4 differs: datasets with the same ICA share one component
+  E = Ebase; order = 1:6; order([2 k+1]) = order([k+1 2]);
+  E.icaweights = E.icaweights(order,:); E.icawinv = E.icawinv(:,order); E.icaact = [];
+  polSet = eeg_store(polSet, pop_saveset(eeg_checkset(E), 'filename', sprintf('P%02d.set', k), 'filepath', reuseDir), k);
+  polCmd{k} = { 'index', k, 'subject', sprintf('P%02d', k), 'comps', 1 };
+end
+[STUDY1, ALLEEG1] = std_editset([], polSet, 'name', 'pol', 'updatedat', 'off', 'commands', polCmd);
+STUDY1.filepath = reuseDir;
+readComp = @(STUDY, ALLEEG) std_readdata(STUDY, ALLEEG, 'clusters', 1, 'datatype', 'erp');
+[STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, 'components', 'erp', 'on', 'scalp', 'on', 'recompute', 'on');
+[STUDY1, erpOld] = readComp(STUDY1, ALLEEG1);
+assert(isequal(STUDY1.cluster(1).topopol(:)', [1 1 1]));
+E = ALLEEG1(1); % same component with the opposite sign
+E.icaweights(1,:) = -E.icaweights(1,:); E.icawinv(:,1) = -E.icawinv(:,1); E.icaact = [];
+ALLEEG1 = eeg_store(ALLEEG1, pop_saveset(eeg_checkset(E), 'filename', 'P01.set', 'filepath', reuseDir), 1);
+[STUDY2, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, 'components', 'erp', 'on');
+refused = '';
+try, readComp(STUDY2, ALLEEG1); catch ME, refused = ME.message; end
+assert(~isempty(strfind(refused, 'P01.icatopo'))); % its scalp maps must be computed first
+[STUDY2, ALLEEG1] = std_precomp(STUDY2, ALLEEG1, 'components', 'scalp', 'on');
+STUDY3 = STUDY1; STUDY3.cluster = rmfield(STUDY3.cluster, 'topokey'); % saved by an older version
+for STUDYtmp = { STUDY2 STUDY1 STUDY3 } % the last two hold the polarities of the previous ICA
+  [STUDYpol, erpNew] = readComp(STUDYtmp{1}, ALLEEG1);
+  assert(isequal(size(erpNew{1}), size(erpOld{1})) && max(abs(erpNew{1}(:) - erpOld{1}(:))) < 1e-4);
+  assert(isequal(abs(diff(STUDYpol.cluster(1).topopol(:)')), [2 0]));
+end
+
+%% 14. Spectra of epochs treated as continuous: the windows have the labels of their dataset
+readSpec = @(STUDY) std_readdata(STUDY, ALLEEG0, 'channels', reuseLabels(1), 'datatype', 'spec', 'design', 1);
+epochFile = fullfile(reuseDir, 'S01.datspec');
+for specmode = { 'psd' 'fft' }
+  specOpts = { 'channels', 'spec', 'on', 'specparams', { 'specmode' specmode{1} 'continuous' 'on' } };
+  STUDY1 = std_precomp(STUDY0, ALLEEG0, specOpts{:}, 'recompute', 'on');
+  [~, specOld] = readSpec(STUDY1);
+  assert(max(abs(specOld{2}(:) - specOld{1}(:) - 20*log10(3))) < 1e-3); % condition b is 3 times a
+  fileOld = load('-mat', epochFile);
+  STUDY1 = std_precomp(STUDY1, ALLEEG0, specOpts{:});
+  assert(isequaln(fileOld, load('-mat', epochFile)));
+  olderFile = rmfield(fileOld, { 'datastamp' 'trialsource' });
+  STUDY2 = std_editset(STUDY1, ALLEEG0, 'updatedat', 'off', 'commands', { {'index', 1, 'condition', 'b'}, {'index', 2, 'condition', 'a'}, ...
+    {'index', 3, 'condition', 'b'}, {'index', 4, 'condition', 'a'} });
+  STUDY2.cache = [];
+  for older = [true false]
+    if older, std_savedat(epochFile, olderFile); else, std_savedat(epochFile, fileOld); end
+    [~, specGot] = readSpec(STUDY1);
+    assert(isequaln(specGot, specOld));
+    refused = '';
+    try, readSpec(STUDY2); catch ME, refused = ME.message; end
+    assert(~isempty(strfind(refused, 'trial labels')));
+  end
+  STUDY2 = std_precomp(STUDY2, ALLEEG0, specOpts{:});
+  fileNew = load('-mat', epochFile);
+  assert(isequaln(fileNew.chan1, fileOld.chan1) && isequal(fileNew.trialsource, fileOld.trialsource));
+  [~, specNew] = readSpec(STUDY2);
+  assert(isequaln(specNew{1}, specOld{2}) && isequaln(specNew{2}, specOld{1}));
+end
+
+%% 15. std_erp and std_spec save all channels or components and return the selected ones
+for what = { 'channels' 'components' }
+  if strcmp(what{1}, 'channels'), all6 = reuseLabels; asked = reuseLabels([4 2]); field = 'chan'; ext = 'dat';
+  else, all6 = 1:6; asked = [4 2]; field = 'comp'; ext = 'ica'; end
+  direct = { 'fileout', fullfile(reuseDir, 'direct'), 'savetrials', 'on' };
+  for measure = { 'erp' 'psd' 'fft' }
+    if strcmp(measure{1}, 'erp'), fun = @std_erp; args = direct; axisName = 'times'; fileName = [ ext 'erp' ]; lims = {};
+    else, fun = @std_spec; args = [ direct { 'specmode' measure{1} } ]; axisName = 'freqs'; fileName = [ ext 'spec' ]; lims = { 'freqrange' [8 12] }; end
+    fun(ALLEEG0(1), what{1}, all6, args{:}, 'recompute', 'on');
+    for recompute = { 'off' 'on' }
+      [vals, axisVals] = fun(ALLEEG0(1), what{1}, asked, args{:}, lims{:}, 'recompute', recompute{1});
+      saved = load('-mat', fullfile(reuseDir, [ 'direct.' fileName ]));
+      keep = true(1, length(saved.(axisName)));
+      if ~isempty(lims), keep = saved.freqs(:)' >= 8 & saved.freqs(:)' <= 12; end
+      assert(isfield(saved, [ field '6' ]) && isequal(axisVals(:), reshape(saved.(axisName)(keep), [], 1)));
+      assert(isequal(size(vals), [2 sum(keep) 18]) && sum(keep) > 2);
+      row1 = saved.([ field '4' ]); row2 = saved.([ field '2' ]);
+      assert(isequaln(squeeze(vals(1,:,:)), row1(keep,:)) && isequaln(squeeze(vals(2,:,:)), row2(keep,:)));
+    end
+  end
+end
+
+%% 16. Reused scalp maps get the new trial labels
+topoFile = fullfile(reuseDir, 'S01a.icatopo');
+[STUDY1, ALLEEG1] = std_precomp(STUDY0, ALLEEG0, 'components', 'scalp', 'on', 'recompute', 'on');
+fileOld = load('-mat', topoFile);
+STUDY1 = std_editset(STUDY1, ALLEEG1, 'updatedat', 'off', 'commands', { {'index', 1, 'group', 'newG'}, {'index', 2, 'group', 'newG'} });
+std_precomp(STUDY1, ALLEEG1, 'components', 'scalp', 'on');
+fileNew = load('-mat', topoFile);
+assert(strcmp(fileOld.trialinfo.group, 'g1') && strcmp(fileNew.trialinfo.group, 'newG'));
+assert(isequaln(rmfield(fileNew, 'trialinfo'), rmfield(fileOld, 'trialinfo')));
 clear interpCleanup reuseCleanup;

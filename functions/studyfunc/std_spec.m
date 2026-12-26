@@ -305,14 +305,14 @@ if exist(filename, 'file') && strcmpi(g.recompute, 'off')
     else
         fprintf('File "%s" found on disk, no need to recompute\n', filename);
         if nargout > 0
-            fileData = load('-mat', filename); % all channels or components, as when computing
-            nRows = sum(~cellfun(@isempty, regexp(fieldnames(fileData), [ '^' prefix '\d+$' ])));
-            X = cell(nRows, 1);
-            for k = 1:nRows
-                X{k} = reshape(fileData.([ prefix int2str(k) ]), 1, length(fileData.freqs), []);
+            fileData = load('-mat', filename);
+            if iscell(reqRows), [~, retRows] = ismember(lower(reqRows), lower(fileData.labels)); else retRows = reqRows; end
+            X = cell(length(retRows), 1);
+            for k = 1:length(retRows)
+                X{k} = reshape(fileData.([ prefix int2str(retRows(k)) ]), 1, length(fileData.freqs), []);
             end
             X = cat(1, X{:});
-            f = fileData.freqs;
+            [X, f] = selectfreqs(X, fileData.freqs, g.freqrange);
         end
         return;
     end
@@ -351,6 +351,8 @@ if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
     epochCount  = 1;
     sampleCount = 1;
     for iEEG = 1:length(EEG)
+        iInfo = iEEG; % the first trial of the dataset when there is one element per trial
+        if length(g.trialinfo) ~= length(EEG), iInfo = 1 + sum([EEG(1:iEEG-1).trials]); end
         TMP = EEG(1);
         TMP.data = X;
         TMP.icaweights = [];
@@ -384,13 +386,13 @@ if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
         disp('Warning: continuous data, extracting 1-second epochs');
         if iEEG == 1
             XX = TMP.data;
-            newTrialInfo = g.trialinfo(iEEG);
-            newTrialInfo(1:size(TMP.data,3)) = g.trialinfo(iEEG);
+            newTrialInfo = g.trialinfo(iInfo);
+            newTrialInfo(1:size(TMP.data,3)) = g.trialinfo(iInfo);
         else
             XX(:,:,end+1:end+size(TMP.data,3)) = TMP.data;
-            newTrialInfo(end+1:end+size(TMP.data,3)) = g.trialinfo(iEEG);
+            newTrialInfo(end+1:end+size(TMP.data,3)) = g.trialinfo(iInfo);
         end
-        trialsource(end+1:end+size(TMP.data,3)) = iEEG;
+        trialsource(end+1:end+size(TMP.data,3)) = iInfo;
     end
     g.trialinfo = newTrialInfo;
     X = XX;
@@ -581,7 +583,24 @@ if strcmpi(g.savefile, 'on')
         end
     end
 end
+
+% Return the selected channels or components and frequencies
+% ----------------------------------------------------------
+if nargout > 0
+    if iscell(reqRows), [~, reqRows] = ismember(lower(reqRows), lower(allRows)); end
+    if any(reqRows == 0), error('std_spec: at least one of the requested channels is not in the dataset'); end
+    [X, f] = selectfreqs(X(reqRows,:,:), f, g.freqrange);
+end
 return;
+
+% frequencies in a range, as in std_readfile
+% ------------------------------------------
+function [X, f] = selectfreqs(X, f, freqrange)
+if ~isempty(freqrange)
+    keep = f >= freqrange(1) & f <= freqrange(end);
+    X = X(:,keep,:);
+    f = f(keep);
+end
 
 % compute full file names
 % -----------------------

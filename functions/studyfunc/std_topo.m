@@ -86,6 +86,9 @@ else
 end
 if exist(tmpfile, 'file') && strcmpi(g.recompute, 'off')
     [okStamp, msgStamp] = std_checkstamp(tmpfile, EEG, stampRows, struct());
+    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(tmpfile, g.trialinfo, 'update')
+        okStamp = false; msgStamp = 'trialinfo';
+    end
     if okStamp
         fprintf('File "%s" found on disk, no need to recompute\n', tmpfile);
         return;

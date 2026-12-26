@@ -276,6 +276,8 @@ for iSubj = 1:length(subjectList)
         end
     end
     
+    if ~isempty(opt.clusters), bigstruct.polarity = polList; end % also depends on the maps of the other subjects
+
     % read all channels/components at once
     hashcode = gethashcode(std_serialize(bigstruct));
     [STUDY.cache, tmpstruct] = eeg_cache(STUDY.cache, hashcode);

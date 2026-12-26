@@ -169,11 +169,11 @@ if exist(filename, 'file') && strcmpi(g.recompute, 'off')
         fprintf('File "%s" found on disk, no need to recompute\n', filenameshort);
 
         if nargout > 0
-            fileData = load('-mat', filename); % all channels or components, as when computing
-            nRows = sum(~cellfun(@isempty, regexp(fieldnames(fileData), [ '^' prefix '\d+$' ])));
-            X = cell(nRows, 1);
-            for k = 1:nRows
-                X{k} = reshape(fileData.([ prefix int2str(k) ]), 1, length(fileData.times), []);
+            fileData = load('-mat', filename);
+            if iscell(reqRows), [~, retRows] = ismember(lower(reqRows), lower(fileData.labels)); else retRows = reqRows; end
+            X = cell(length(retRows), 1);
+            for k = 1:length(retRows)
+                X{k} = reshape(fileData.([ prefix int2str(retRows(k)) ]), 1, length(fileData.times), []);
             end
             X = cat(1, X{:});
             t = fileData.times;
@@ -258,6 +258,14 @@ else
         savetofile( filename, timevals, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, g.trialinfo, datastamp);
     end
     %[X,t] = std_readerp( EEG, 1, g.channels, g.timerange);
+end
+
+% Return the selected channels or components
+% ------------------------------------------
+if nargout > 0
+    if iscell(reqRows), [~, reqRows] = ismember(lower(reqRows), lower(allRows)); end
+    if any(reqRows == 0), error('std_erp: at least one of the requested channels is not in the dataset'); end
+    X = X(reqRows,:,:);
 end
 
 % compute full file names

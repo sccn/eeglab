@@ -59,15 +59,18 @@ end
 
 warnState = warning;
 warning('off');
-S = load('-mat', filename, 'trialinfo', 'trialsource', 'parameters');
+S = load('-mat', filename, 'trialinfo', 'trialsource', 'parameters', 'datafiles');
 warning(warnState);
 if ~isfield(S, 'trialinfo'), S.trialinfo = []; end
 
-% spectrum of continuous data: the windows of a dataset have the same labels
-if ~isfield(S, 'trialsource') && numel(S.trialinfo) > numel(trialinfo) && isfield(S.trialinfo, 'index')
-  S.trialsource = cumsum([1 diff([S.trialinfo.index]) ~= 0]); % older file
+given = trialinfo;
+
+% spectrum of continuous data: labels of each window, those of the first trial of its dataset
+if ~isfield(S, 'trialsource') && iscontinuous(S, trialinfo) % older file
+  firstTrial    = find([1 diff([trialinfo.index]) ~= 0]);
+  S.trialsource = firstTrial(cumsum([1 diff([S.trialinfo.index]) ~= 0]));
 end
-if isfield(S, 'trialsource') && max(S.trialsource) == numel(trialinfo)
+if isfield(S, 'trialsource') && max(S.trialsource) <= numel(trialinfo)
   trialinfo = trialinfo(S.trialsource);
 end
 
@@ -82,7 +85,7 @@ if ischar(fields) % 'update'
       pos = find(strcmp('trialinfo', S.parameters));
       if ~isempty(pos)
         parameters = S.parameters;
-        parameters{pos(end)+1} = trialinfo;
+        parameters{pos(end)+1} = given;
         save(filename, '-mat', '-append', 'parameters');
       end
     end
@@ -100,4 +103,17 @@ for iField = 1:length(fields)
       return;
     end
   end
+end
+
+% true for an older spectrum file of windows, whose labels tell the dataset of each window
+% ----------------------------------------------------------------------------------------
+function res = iscontinuous(S, trialinfo)
+res = false;
+if ~isfield(S.trialinfo, 'index') || ~isfield(trialinfo, 'index') || ~isfield(S, 'datafiles'), return; end
+nDatasets = 1 + sum(diff([trialinfo.index]) ~= 0);
+if 1 + sum(diff([S.trialinfo.index]) ~= 0) ~= nDatasets || numel(S.datafiles) ~= nDatasets, return; end
+res = numel(trialinfo) == nDatasets && numel(S.trialinfo) > nDatasets;
+if ~res && isfield(S, 'parameters') && iscell(S.parameters)
+  pos = find(strcmpi('continuous', S.parameters));
+  res = ~isempty(pos) && strcmpi(S.parameters{pos(end)+1}, 'on');
 end
