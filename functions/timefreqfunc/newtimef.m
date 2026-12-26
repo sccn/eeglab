@@ -1696,8 +1696,10 @@ switch lower(g.plotersp)
 
         if isnan(g.baseline)              % Ramon :for bug 1657
             E = zeros(size(freqs));
+            baseunit = ''; % the zero line is a placeholder
         else
             E = mbase;
+            baseunit = basespecunit(g);
         end
 
         if ~isnan(E(1))
@@ -1754,10 +1756,24 @@ switch lower(g.plotersp)
             else
                 set(gca,'xdir','normal');
             end
-            ylabel(g.unitpower)
+            baselabel = ylabel(baseunit);
+            if iscell(baseunit)
+                % Keep both lines clear of the ERSP traces in a 560 pixel figure.
+                set(baselabel, 'FontSize', 7)
+            end
             tick = get(h(5),'YTick');
             if (length(tick)>2)
                 set(h(5),'YTick',[tick(1) ; tick(end-1)])
+            end
+            % In narrow subplots, leave room for the traces on the right
+            % and move below the unit label of the preceding subplot.
+            set(baselabel, 'Units', 'normalized')
+            labext = get(baselabel, 'Extent');
+            if labext(1) + labext(3) > 1
+                labpos = get(baselabel, 'Position');
+                labpos(1) = 0.9; % inset by one pixel even on a 12 pixel panel
+                labpos(2) = labpos(2) - labext(4)/2;
+                set(baselabel, 'HorizontalAlignment', 'right', 'Position', labpos)
             end
         end
 end
@@ -1991,6 +2007,21 @@ if g.plot
     try, axcopy(gcf); catch, end
 end
 colormap(g.colormap);
+
+% Unit of the baseline spectrum drawn to the left of the ERSP image
+function unit = basespecunit(g)
+if strcmpi(g.trialbase, 'off') || ~isnan(g.powbase(1))
+    % Mean baseline power or the spectrum supplied in powbase
+    if strcmpi(g.scale, 'log') && strcmpi(g.trialbase, 'off')
+        unit = {'10*log10', '(\muV^{2})'};
+    else
+        unit = '\muV^{2}';
+    end
+elseif strcmpi(g.basenorm, 'on')
+    unit = 'std.';
+else
+    unit = {'power', 'ratio'};
+end
 
 % ---------------
 % Plotting curves
