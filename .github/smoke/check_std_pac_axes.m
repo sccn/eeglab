@@ -123,4 +123,29 @@ end
 STUDY = std_readpac(STUDY, ALL, channels{:}, 'forceread', 'on', opts{:});
 ref = std_pac(ALL(2), channels{:}, opts{:}, 'recompute', 'on');
 assert(isequal(STUDY.changrp(1).pacdata{2}{1,1}(:,:,2), ref));
+
+% The same settings on other epoch limits: a shift below one sample is read
+% with the times of the first file, other times give an error.
+long = ALL(2);
+short = pop_select(long, 'time', [long.xmin 1.5]);
+for shift = [0.001 0.5 0]
+  if shift > 0, ALL(2) = long; else ALL(2) = eeg_checkset(short); end
+  ALL(2).xmin = ALL(2).xmin + shift;
+  ALL(2).xmax = ALL(2).xmax + shift;
+  [~, t] = std_pac(ALL(1), channels{:}, opts{1:6}, 'recompute', 'on');
+  [~, t2] = std_pac(ALL(2), channels{:}, opts{1:6}, 'recompute', 'on');
+  assert(~isequal(t, t2));
+  message = '';
+  try
+    S = std_readpac(STUDY, ALL, channels{:}, 'forceread', 'on');
+    assert(isequal(S.changrp(1).pactimes, t));
+  catch err
+    message = err.message;
+  end
+  if shift == 0.001
+    assert(isempty(message));
+  else
+    assert(~isempty(strfind(message, 'subject S2 has other times')));
+  end
+end
 clear cleanup

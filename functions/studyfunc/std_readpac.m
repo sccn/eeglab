@@ -18,10 +18,11 @@
 %
 % Other optional inputs are passed on to STD_PAC, including its PAC settings
 % ('freqs', 'freqphase', 'cycles', ...). Without any PAC setting, the settings
-% stored in the PAC file of each dataset are used, so the saved values are read
-% and the file is left unchanged. The files must all have the same settings. If
-% any PAC setting is given, the others take the default values of STD_PAC, and
-% a file with other settings is replaced.
+% stored in the PAC file of each dataset are used. Saved pairs are then read and
+% the file is left unchanged, but a pair absent from the file is computed and
+% replaces the saved pairs. If any PAC setting is given, the others take the
+% default values of STD_PAC, and a file with other settings is replaced. All
+% files must have the same settings, frequencies and times.
 %
 % Output:
 %    STUDY     - (possibly) updated STUDY structure
@@ -167,19 +168,20 @@ for ind1 = 1:len1 % usually only one channel/component
                             if ~isempty(opt.channels1)
                                 labels1 = {EEG.chanlocs(allinds1{c,g}(inds1)).labels};
                                 labels2 = {EEG.chanlocs(allinds2{c,g}(inds2)).labels};
-                                [pacarraytmp, alltimes, allfreqs, params] = std_pac(EEG, 'channels1', labels1, 'channels2', labels2, ...
+                                [pacarraytmp, tmptimes, allfreqs, params] = std_pac(EEG, 'channels1', labels1, 'channels2', labels2, ...
                                     'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, 'savedparams', 'on', moreopts{:});
                             else
-                                [pacarraytmp, alltimes, allfreqs, params] = std_pac(EEG, 'components1', allinds1{c,g}(inds1), 'components2', allinds2{c,g}(inds2), ...
+                                [pacarraytmp, tmptimes, allfreqs, params] = std_pac(EEG, 'components1', allinds1{c,g}(inds1), 'components2', allinds2{c,g}(inds2), ...
                                     'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, 'savedparams', 'on', moreopts{:});
                             end
                             
-                            % never join files computed with different settings
-                            % (times may differ by less than one sample)
+                            % never join files with different settings or times
                             params = rmfield(params, 'times');
-                            if isempty(params1), params1 = params; end
+                            if isempty(params1), params1 = params; alltimes = tmptimes; end
                             if ~isequaln(params, params1)
-                                error('The PAC file of subject %s has other settings than the previous files. Give the PAC settings to compute all files again.', STUDY.subject{subj});
+                                error('The PAC file of subject %s has other settings or frequencies than the previous files. Give the PAC settings to compute all files again.', STUDY.subject{subj});
+                            elseif length(tmptimes) ~= length(alltimes) || any(abs(tmptimes - alltimes) >= 1000/EEG.srate)
+                                error('The PAC of subject %s has other times than the previous files. Use datasets with the same sampling rate and epoch limits.', STUDY.subject{subj});
                             end
 
                             % collapse first 2 dimensions (comps x comps)
