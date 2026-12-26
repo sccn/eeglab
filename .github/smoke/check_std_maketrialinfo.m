@@ -29,7 +29,8 @@ for k = 1:size(cases, 1)
   if isempty(expected)
     assert(isempty(r{1}), 'Unexpected labels for %s', mat2str(samples));
     assert(~isfield(T.datasetinfo, 'trialinfo') || isempty(T.datasetinfo.trialinfo));
-    assert(contains(msg, 'epoch lacks a matching event') && contains(msg, 'trial info ignored'));
+    assert(~isempty(strfind(msg, 'epoch lacks a matching event')));
+    assert(~isempty(strfind(msg, 'trial info ignored')));
   else
     assert(isequal({r{1}.type}, expected), 'Wrong labels for %s', mat2str(samples));
     assert(isequal({T.datasetinfo.trialinfo.type}, expected));
@@ -38,6 +39,6 @@ for k = 1:size(cases, 1)
   if k == 1
     msg = evalc('[T, r] = std_maketrialinfo([], A);');
     assert(isempty(r{1}) && isempty(T));
-    assert(contains(msg, 'trial info ignored'));
+    assert(~isempty(strfind(msg, 'trial info ignored')));
   end
 end
