@@ -2,8 +2,8 @@
 %                 in a STUDY measure file with the current ones.
 %
 % Usage:
-%   >> ok = std_checktrialinfo(filename, trialinfo, fields);
-%   >> ok = std_checktrialinfo(filename, trialinfo, 'update');
+%   >> [ok, current] = std_checktrialinfo(filename, trialinfo, fields);
+%   >> [ok, current] = std_checktrialinfo(filename, trialinfo, 'update');
 %
 % Inputs:
 %   filename  - path to the STUDY measure file on disk.
@@ -15,11 +15,15 @@
 %               of each dataset are compared with those of its windows.
 %   'update'  - compare all the labels, and write the current ones in the
 %               file when they differ. The values of the measure do not
-%               depend on them, so nothing is computed again.
+%               depend on them, so nothing is computed again. The index of
+%               the dataset is not compared: it is its position in one
+%               STUDY, and several STUDYs may share the file.
 %
 % Outputs:
 %   ok        - false when a label differs, or when the number of trials
 %               differs (the file must then be computed again).
+%   current   - [struct array] current labels, one element per trial (or
+%               window) of the file. Empty when their number differs.
 %
 % See also: STD_CHECKSTAMP, STD_COMBTRIALINFO, STD_PRECOMP, STD_READDATA
 
@@ -50,7 +54,7 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function ok = std_checktrialinfo(filename, trialinfo, fields)
+function [ok, trialinfo] = std_checktrialinfo(filename, trialinfo, fields)
 
 if nargin < 3
   help std_checktrialinfo;
@@ -75,10 +79,10 @@ if isfield(S, 'trialsource') && max(S.trialsource) <= numel(trialinfo)
 end
 
 ok = numel(S.trialinfo) == numel(trialinfo);
-if ~ok, return; end
+if ~ok, trialinfo = struct([]); return; end
 
 if ischar(fields) % 'update'
-  if ~isequaln(S.trialinfo, trialinfo)
+  if ~isequaln(removeindex(S.trialinfo), removeindex(trialinfo))
     fprintf('Updating the trial labels of file "%s"\n', filename);
     save(filename, '-mat', '-append', 'trialinfo');
     if isfield(S, 'parameters') && iscell(S.parameters) % ERP images also have them there
@@ -104,6 +108,11 @@ for iField = 1:length(fields)
     end
   end
 end
+
+% labels without the position of the dataset in the STUDY
+% ------------------------------------------------------
+function trialinfo = removeindex(trialinfo)
+if isfield(trialinfo, 'index'), trialinfo = rmfield(trialinfo, 'index'); end
 
 % true for an older spectrum file of windows, whose labels tell the dataset of each window
 % ----------------------------------------------------------------------------------------

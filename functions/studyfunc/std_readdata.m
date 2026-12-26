@@ -173,7 +173,8 @@ uniqueSessions = unique(allSessions);
 
 % check measure file stamps before spectrum correction or reading cache
 % ---------------------------------------------------------------------
-fileKeys = cell(1, length(subjectList));
+fileKeys  = cell(1, length(subjectList));
+fileInfos = cell(1, length(subjectList)); % trial labels of the current STUDY for each file
 if ~strcmpi(opt.datatype, 'custom')
     interplocs = struct([]);
     if ~isempty(opt.channels), interplocs = eeg_mergelocs(ALLEEG.chanlocs); end % same as std_precomp
@@ -183,7 +184,7 @@ if ~strcmpi(opt.datatype, 'custom')
     end
     for iSubj = 1:length(subjectList)
         datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
-        fileKeys{iSubj} = checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, length(uniqueSessions) == 1, interplocs, designFields);
+        [fileKeys{iSubj}, fileInfos{iSubj}] = checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, length(uniqueSessions) == 1, interplocs, designFields);
     end
 end
 
@@ -249,6 +250,7 @@ for iSubj = 1:length(subjectList)
         bigstruct.tfdims = 4; % entries cached before issue 1163 may have lost the channel dimension
     end
     bigstruct.files = fileKeys{iSubj}; % a file computed again must not be read from the cache
+    if nargout > 6, bigstruct.trialinfo = fileInfos{iSubj}; end % labels returned as output
 
     % find component indices
     % ----------------------
@@ -294,9 +296,10 @@ for iSubj = 1:length(subjectList)
 
         if isempty(opt.customread)
             fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
+            infoOpt  = currentinfo(fileName, fileInfos{iSubj}); % the file may hold the labels of another STUDY
             if ~isempty(opt.channels)
-                 [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, 'channels', opt.channels);
-            else [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, 'components', compList);
+                 [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, infoOpt{:}, 'channels', opt.channels);
+            else [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, infoOpt{:}, 'components', compList);
             end
         else
             % read custom data
@@ -690,16 +693,18 @@ if length(unique(filebase)) < length(filebase)
 end
 
 % check measure file stamps for one subject across sessions, and return what
-% identifies these files in the cache (empty when one of them is missing)
+% identifies these files in the cache (empty when one of them is missing), and
+% the current trial labels of each file
 % -------------------------------------------------------------------------
-function fileKey = checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, onlyOneSession, interplocs, designFields)
-fileKey = {};
+function [fileKey, fileInfo] = checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, onlyOneSession, interplocs, designFields)
+fileKey  = {};
+fileInfo = {};
 if isempty(datInds), return; end
 subj = STUDY.datasetinfo(datInds(1)).subject;
 if onlyOneSession
     oneFile = fullfile(STUDY.datasetinfo(datInds(1)).filepath, [ subj fileExt ]);
     if exist(oneFile, 'file')
-        fileKey = checkonefile(STUDY, ALLEEG, datInds, oneFile, interplocs, designFields);
+        [fileKey, fileInfo] = checkonefile(STUDY, ALLEEG, datInds, oneFile, interplocs, designFields);
         return;
     end
 end
@@ -708,24 +713,37 @@ uniqSubjSess = unique(subjSess);
 for iS = 1:length(uniqSubjSess)
     sInds = datInds(strcmp(uniqSubjSess{iS}, subjSess));
     sFile = fullfile(STUDY.datasetinfo(sInds(1)).filepath, [ subj '_ses-' std_sessionstr(uniqSubjSess{iS}) fileExt ]);
-    if ~exist(sFile, 'file'), fileKey = {}; return; end
-    fileKey = [ fileKey checkonefile(STUDY, ALLEEG, sInds, sFile, interplocs, designFields) ];
+    if ~exist(sFile, 'file'), fileKey = {}; fileInfo = {}; return; end
+    [oneKey, oneInfo] = checkonefile(STUDY, ALLEEG, sInds, sFile, interplocs, designFields);
+    fileKey  = [ fileKey  oneKey ];
+    fileInfo = [ fileInfo oneInfo ];
 end
+
+% trial labels of the current STUDY for the files to read, as option of std_readfile
+% ---------------------------------------------------------------------------------
+function infoOpt = currentinfo(fileName, fileInfo)
+infoOpt = {};
+[found, pos] = ismember(fileName, cellfun(@(x)x{1}, fileInfo, 'uniformoutput', false));
+if isempty(fileInfo) || ~all(found), return; end
+trialinfo = cellfun(@(x)x{2}, fileInfo(pos), 'uniformoutput', false);
+if ischar(fileName), trialinfo = trialinfo{1}; end
+infoOpt = { 'trialinfo' trialinfo };
 
 % check one measure file and the trial labels used by the design
 % --------------------------------------------------------------
-function fileKey = checkonefile(STUDY, ALLEEG, datInds, fileName, interplocs, designFields)
+function [fileKey, fileInfo] = checkonefile(STUDY, ALLEEG, datInds, fileName, interplocs, designFields)
 [okStamp, msgStamp, ~, stamp] = std_checkstamp(fileName, ALLEEG(datInds), [], [], interplocs);
 labels = {};
 events = [];
+trialinfo = struct([]);
 if okStamp && any(regexp(fileName, 'erpim$'))
     [okStamp, events] = std_checkerpimevents(fileName, ALLEEG(datInds));
     msgStamp = 'values sorting the trials';
 end
-if okStamp && ~isempty(designFields)
+if okStamp
     trialinfo = std_combtrialinfo(STUDY.datasetinfo, datInds, [ALLEEG.trials]);
-    okStamp   = std_checktrialinfo(fileName, trialinfo, designFields);
-    msgStamp  = 'trial labels';
+    [okLabels, trialinfo] = std_checktrialinfo(fileName, trialinfo, designFields);
+    if ~isempty(designFields), okStamp = okLabels; msgStamp = 'trial labels'; end
     for iField = 1:length(designFields)
         if isfield(trialinfo, designFields{iField}), labels{iField} = { trialinfo.(designFields{iField}) }; end
     end
@@ -733,6 +751,7 @@ end
 if ~okStamp
     error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', fileName, msgStamp);
 end
-fileInfo = dir(fileName);
-fileKey  = { { fileName fileInfo.bytes fileInfo.datenum stamp labels events } };
+dirInfo  = dir(fileName);
+fileKey  = { { fileName dirInfo.bytes dirInfo.datenum stamp labels events } };
+fileInfo = { { fileName trialinfo } };
     

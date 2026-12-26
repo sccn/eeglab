@@ -33,6 +33,9 @@
 %   'getparamonly'   - { 'on','off'} Get only parameters. Default 'off'
 %   'concatenate'    - { 'on','off'} In case of ERP images this function
 %                      set 'singletrials' to 'on'. Default 'off'
+%   'trialinfo'      - [struct array] trial labels to use instead of those in
+%                      the file, one element per trial of the file. With
+%                      several files, cell array with one structure per file.
 %   'dataindices'    - obsolete input
 %
 % Outputs:
@@ -90,6 +93,7 @@ if nargin < 1
     return;
 end
 
+infoPos = 2*find(strcmp('trialinfo', varargin(1:2:end)));
 if iscell(fileBaseName)
     % this is when the data of a subject is split across sessions
     % then we need to call std_readfile several times and combine
@@ -97,7 +101,9 @@ if iscell(fileBaseName)
     % ------------------------------------------------------------
     if length(fileBaseName) > 1
         for iFile = 1:length(fileBaseName)
-            [measureDataTmp{iFile}, parameters, measureRange1, measureRange2, eventsTmp{iFile}, trialInfoTmp{iFile}] = std_readfile(fileBaseName{iFile}, varargin{:});
+            fileArgs = varargin;
+            if ~isempty(infoPos), fileArgs{infoPos} = varargin{infoPos}{iFile}; end
+            [measureDataTmp{iFile}, parameters, measureRange1, measureRange2, eventsTmp{iFile}, trialInfoTmp{iFile}] = std_readfile(fileBaseName{iFile}, fileArgs{:});
         end
     
         % get the size of each session cond x group and sum 3rd dim (trials) for each cond and group
@@ -143,6 +149,7 @@ if iscell(fileBaseName)
         return
     else
         fileBaseName = fileBaseName{1};
+        if ~isempty(infoPos), varargin{infoPos} = varargin{infoPos}{1}; end
     end
 end
 
@@ -227,6 +234,7 @@ if v6Flag
     else fileData = load('-mat', [ fileBaseName fileExt ], 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall', 'datastamp', 'datafiles');
     end
     fileData = updateerpimpaths(fileData, [ fileBaseName fileExt ]);
+    if ~isempty(opt.trialinfo), fileData.trialinfo = opt.trialinfo; end
     % read all channels ERPimage only
     if length(opt.channels) > 2 && isfield(fileData, 'chanall')
         chanlocsforinterp = fileData.chanlocsforinterp;

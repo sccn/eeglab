@@ -473,4 +473,52 @@ movefile(actFile, [ actFile '.old' ]);
 assert(std_checkstamp(fullfile(reuseDir, 'MA20.icaerp'), setA, 1:6));
 erpReused = std_erp(setA, 'components', 1, 'fileout', fullfile(reuseDir, 'MA20'), 'savetrials', 'on');
 assert(isequaln(squeeze(erpReused), got.comp1));
+
+%% 21. The dataset indices and labels are those of the STUDY that reads the file
+all21 = { 'erp' 'spec' 'ersp' 'erpim' };
+content21 = @(subject) arrayfun(@(x)fileread(fullfile(reuseDir, x.name)), dir(fullfile(reuseDir, [ subject '*.dat*' ])), 'uniformoutput', false);
+args21 = { 'erp', 'on', 'spec', 'on', 'specparams', { 'specmode' 'fft' }, 'ersp', 'on', 'erspparams', { 'cycles' 0 'nfreqs' 5 'ntimesout' 6 }, ...
+  'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 } };
+for sessions = [false true] % two datasets in one file, or one file per session
+  STUDY21 = STUDY0; ALL21 = ALLEEG0; order = 1:4;
+  if sessions
+    order = [2 1 4 3]; % the second session comes first
+    [STUDY21, ALL21] = std_editset([], ALLEEG0(order), 'name', 'ses', 'updatedat', 'off', 'commands', { ...
+      {'index', 1, 'subject', 'T01', 'session', 2, 'condition', 'b'}, {'index', 2, 'subject', 'T01', 'session', 1, 'condition', 'a'}, ...
+      {'index', 3, 'subject', 'T02', 'session', 2, 'condition', 'b'}, {'index', 4, 'subject', 'T02', 'session', 1, 'condition', 'a'} });
+    STUDY21.filepath = reuseDir;
+    STUDY21 = std_makedesign(STUDY21, ALL21, 1, 'variable1', 'condition', 'values1', { 'a' 'b' }, 'variable2', 'none', 'subjselect', { 'T01' 'T02' });
+  end
+  [STUDY21, ALL21] = std_precomp(STUDY21, ALL21, 'channels', args21{:}, 'recompute', 'on');
+  [SUB21, SUBALL21] = std_substudy(STUDY21, ALL21, 'dataset', 3:4);
+  SUB21.filepath = reuseDir;
+  SUB21 = std_makedesign(SUB21, SUBALL21, 1, 'variable1', 'condition', 'values1', { 'a' 'b' }, 'variable2', 'none', 'subjselect', unique({ SUB21.datasetinfo.subject }));
+  for pass = 1:3 % the two STUDYs in turn. The last time, the second one has its own group names
+    if pass == 3, SUB21 = std_editset(SUB21, SUBALL21, 'updatedat', 'off', 'commands', { {'index', 1, 'group', 'other'}, {'index', 2, 'group', 'other'} }); end
+    before21 = content21(SUB21.datasetinfo(1).subject);
+    [SUB21, SUBALL21] = std_precomp(SUB21, SUBALL21, 'channels', args21{:});
+    assert(isequal(before21, content21(SUB21.datasetinfo(1).subject)) == (pass < 3)); % an index alone is not a reason to write the files
+    for which21 = 1:2
+      if which21 == 1, S = STUDY21; A = ALL21; else, S = SUB21; A = SUBALL21; end
+      if pass == 2, S.cache = []; end
+      for type21 = all21
+        for single = { 'off' 'on' }
+          for design = [1 NaN]
+            [S, ~, ~, ~, ~, ~, ind21, info21] = std_readdata(S, A, 'channels', reuseLabels(1), 'datatype', type21{1}, 'singletrials', single{1}, 'design', design);
+            for c = 1:numel(ind21)
+              own = S.datasetinfo(ind21{c}); % each trial finds its own dataset
+              assert(~isempty(own) && isequal({ own.subject }, { info21{c}.subject }) && isequal({ own.condition }, { info21{c}.condition }));
+              assert(isequal({ own.group }, { info21{c}.group }) && isequal({ own.session }, { info21{c}.session }));
+              if ~isnan(design), assert(all(strcmp({ own.condition }, S.design(1).variable(1).value{c}))); end
+            end
+            if strcmp(single{1}, 'on') && ~strcmp(type21{1}, 'erpim')
+              assert(numel(unique([ ind21{:} ])) == numel(S.datasetinfo) && numel([ ind21{:} ]) == 18 * numel(S.datasetinfo));
+            end
+          end
+        end
+      end
+      if which21 == 1, STUDY21 = S; else, SUB21 = S; end
+    end
+  end
+end
 clear interpCleanup reuseCleanup;
