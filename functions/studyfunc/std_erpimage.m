@@ -168,10 +168,12 @@ end
 stampOpts = { opt, moreopts };
 if exist(filename, 'file') && strcmpi(opt.recompute, 'off')
     [okStamp, msgStamp] = std_checkstamp(filename, EEG, stampRows, stampOpts);
-    if okStamp && ~isempty(opt.trialinfo) && ~std_checktrialinfo(filename, opt.trialinfo, 'update')
+    if strcmpi(opt.savefile, 'on'), labels = 'update'; events = { 'update' };
+    else labels = {}; events = {}; end % only count the trials and compare the events, write nothing
+    if okStamp && ~isempty(opt.trialinfo) && ~std_checktrialinfo(filename, opt.trialinfo, labels)
         okStamp = false; msgStamp = 'trialinfo';
     end
-    if okStamp && ~std_checkerpimevents(filename, EEG, 'update')
+    if okStamp && ~std_checkerpimevents(filename, EEG, events{:})
         okStamp = false; msgStamp = 'events';
     end
     if okStamp
@@ -180,6 +182,7 @@ if exist(filename, 'file') && strcmpi(opt.recompute, 'off')
     end
     fprintf('Recomputing "%s" (%s changed)\n', filenameshort, msgStamp);
 end
+[EEG.icaact] = deal([]); % old activations may not match the data and weights: computed again
 if strcmpi(opt.savefile, 'on')
     datastamp = std_datastamp(filename, EEG, stampRows, stampOpts);
     if strcmpi(opt.concatenate, 'on')

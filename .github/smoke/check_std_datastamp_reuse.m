@@ -364,4 +364,70 @@ std_precomp(STUDY1, ALLEEG1, 'components', 'scalp', 'on');
 fileNew = load('-mat', topoFile);
 assert(strcmp(fileOld.trialinfo.group, 'g1') && strcmp(fileNew.trialinfo.group, 'newG'));
 assert(isequaln(rmfield(fileNew, 'trialinfo'), rmfield(fileOld, 'trialinfo')));
+
+%% 17. Data changed in memory without the saved flag: the dates of the file are not trusted
+layouts = { 'onefile' 'twofiles' };
+for k = 1:2
+  pop_saveset(ALLEEG0(1), 'filename', sprintf('M%d.set', k), 'filepath', reuseDir, 'savemode', layouts{k});
+end
+pause(3.1); % the date of a more recent file is never trusted
+for k = 1:2
+  measureFile = fullfile(reuseDir, sprintf('M%d.daterp', k));
+  loaded = pop_loadset('filename', sprintf('M%d.set', k), 'filepath', reuseDir);
+  header = pop_loadset('filename', sprintf('M%d.set', k), 'filepath', reuseDir, 'loadmode', 'info');
+  changed = eeg_checkset(pop_rmbase(loaded, [-125 0]));
+  assert(~strcmp(changed.saved, 'no'));
+  opts17 = { 'channels', reuseLabels, 'fileout', fullfile(reuseDir, sprintf('M%d', k)) };
+  erpChanged = std_erp(changed, opts17{:}, 'recompute', 'on');
+  assert(std_checkstamp(measureFile, changed, reuseLabels));
+  [okHeader, msgHeader] = std_checkstamp(measureFile, header, reuseLabels);
+  assert(~okHeader && strcmp(msgHeader, 'set1.data'));
+  erpDisk = std_erp(header, opts17{:});
+  assert(max(abs(erpDisk(:) - erpChanged(:))) > 1 && isequaln(erpDisk, std_erp(loaded, opts17{:}, 'recompute', 'on')));
+  stamp17 = load('-mat', measureFile, 'datastamp'); % same data as in the file: its date is trusted
+  assert(~isempty(regexp(stamp17.datastamp, 'set1\.setfile=\d+,[1-9]', 'once')) && std_checkstamp(measureFile, header, reuseLabels));
+end
+
+%% 18. Old activations kept in the dataset are not used
+E = Ebase;
+E.icaact = reshape(E.icaweights * E.icasphere * E.data(:,:), size(E.data));
+E.data(:,100:200,:) = 2 * E.data(:,100:200,:);
+stale = pop_saveset(eeg_checkset(E), 'filename', 'A18.set', 'filepath', reuseDir);
+assert(~isempty(stale.icaact));
+clean = pop_loadset('filename', 'A18.set', 'filepath', reuseDir); clean.icaact = [];
+what18 = { { 'components', 1:6 } { 'channels', reuseLabels, 'rmcomps', {2} } };
+for k = 1:2
+  files18 = {};
+  for source = { stale clean }
+    out = fullfile(reuseDir, sprintf('A18_%d', numel(files18))); args = { what18{k}{:}, 'fileout', out, 'savetrials', 'on', 'recompute', 'on' };
+    std_erp(source{1}, args{:});
+    std_spec(source{1}, args{:}, 'specmode', 'fft');
+    std_ersp(source{1}, args{:}, 'type', 'ersp', 'cycles', 0, 'nfreqs', 5, 'ntimesout', 6);
+    std_erpimage(source{1}, args{:}, 'nlines', 5, 'smoothing', 2);
+    files18{end+1} = out;
+  end
+  if k == 1, pre = 'ica'; field = 'comp1'; else, pre = 'dat'; field = 'chan1'; end
+  for ext = { 'erp' 'spec' 'timef' }
+    got = load('-mat', [ files18{1} '.' pre ext{1} ]); ref = load('-mat', [ files18{2} '.' pre ext{1} ]);
+    if strcmp(ext{1}, 'timef') && ~isfield(got, field), field18 = [ field '_timef' ]; else, field18 = field; end
+    assert(max(abs(got.(field18)(:) - ref.(field18)(:))) <= 1e-4 * max(abs(ref.(field18)(:))));
+  end
+end
+
+%% 19. With savefile off, a file that is used again is not written
+labels19 = @(name) struct('condition', repmat({ name }, 1, 18));
+readBytes = @(name) fileread(name);
+direct19 = { 'channels', reuseLabels, 'fileout', fullfile(reuseDir, 'P19'), 'savetrials', 'on' };
+calls = { { @std_spec 'datspec' 'specmode' 'fft' } { @std_ersp 'dattimef' 'type' 'ersp' 'cycles' 0 'nfreqs' 5 'ntimesout' 6 } ...
+  { @std_erpimage 'daterpim' 'nlines' 5 'smoothing' 2 } };
+for k = 1:3
+  name19 = fullfile(reuseDir, [ 'P19.' calls{k}{2} ]);
+  calls{k}{1}(ALLEEG0(1), direct19{:}, calls{k}{3:end}, 'trialinfo', labels19('original'), 'recompute', 'on');
+  before = readBytes(name19);
+  calls{k}{1}(ALLEEG0(1), direct19{:}, calls{k}{3:end}, 'trialinfo', labels19('preview'), 'savefile', 'off');
+  assert(isequal(before, readBytes(name19)));
+  calls{k}{1}(ALLEEG0(1), direct19{:}, calls{k}{3:end}, 'trialinfo', labels19('preview'));
+  after19 = load('-mat', name19, 'trialinfo');
+  assert(strcmp(after19.trialinfo(1).condition, 'preview'));
+end
 clear interpCleanup reuseCleanup;

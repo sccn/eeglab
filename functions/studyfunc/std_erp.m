@@ -183,6 +183,7 @@ if exist(filename, 'file') && strcmpi(g.recompute, 'off')
         fprintf('Recomputing "%s" (%s changed)\n', filenameshort, msgStamp);
     end
 end
+[EEG.icaact] = deal([]); % old activations may not match the data and weights: computed again
 datastamp = std_datastamp(filename, EEG, allRows, g); 
 if isempty(g.rmcomps), g.rmcomps = cell(1,length(EEG)); end
    

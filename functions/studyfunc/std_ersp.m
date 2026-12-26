@@ -256,7 +256,8 @@ end
 stampOpts = { g, timefargs };
 if exist(filenametrials, 'file') && strcmpi(g.recompute, 'off')
     [okStamp, msgStamp] = std_checkstamp(filenametrials, EEG, stampRows, stampOpts);
-    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(filenametrials, g.trialinfo, 'update')
+    if strcmpi(g.savefile, 'on'), labels = 'update'; else labels = {}; end % {}: only count the trials, write nothing
+    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(filenametrials, g.trialinfo, labels)
         okStamp = false; msgStamp = 'trialinfo';
     end
     if okStamp
@@ -265,6 +266,7 @@ if exist(filenametrials, 'file') && strcmpi(g.recompute, 'off')
     end
     fprintf('Recomputing "%s" (%s changed)\n', filenametrials, msgStamp);
 end
+[EEG.icaact] = deal([]); % old activations may not match the data and weights: computed again
 if strcmpi(g.savefile, 'on') && ~strcmpi(g.getparams, 'on')
     datastamp = std_datastamp(filenametrials, EEG, stampRows, stampOpts);
 end

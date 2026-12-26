@@ -295,7 +295,8 @@ end
 stampOpts = { g, spec_opt };
 if exist(filename, 'file') && strcmpi(g.recompute, 'off')
     [okStamp, msgStamp] = std_checkstamp(filename, EEG, reqRows, stampOpts);
-    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(filename, g.trialinfo, 'update')
+    if strcmpi(g.savefile, 'on'), labels = 'update'; else labels = {}; end % {}: only count the trials, write nothing
+    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(filename, g.trialinfo, labels)
         okStamp = false; msgStamp = 'trialinfo';
     end
     if ~okStamp
@@ -317,6 +318,7 @@ if exist(filename, 'file') && strcmpi(g.recompute, 'off')
         return;
     end
 end
+[EEG.icaact] = deal([]); % old activations may not match the data and weights: computed again
 if strcmpi(g.savefile, 'on')
     datastamp = std_datastamp(filename, EEG, allRows, stampOpts);
 end

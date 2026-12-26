@@ -70,8 +70,9 @@
 %   - datafile: '<encoded_name>,<bytes>,<date>' of the .fdt or .dat file, or
 %     empty when the data are stored inside the .set file.
 %   - Dates are whole UTC seconds rounded down. Date is written 0 ("always
-%     check content") when the file is less than 3 seconds old or when
-%     EEG.data is numeric and EEG.saved is 'no'.
+%     check content") when the file is less than 3 seconds old, when
+%     EEG.data is numeric and EEG.saved is 'no', or when the numeric
+%     EEG.data differ from the data on disk.
 %   - dims: 'nbchan,pnts,trials,srate,xmin'.
 %   - labels: checksum of the encoded channel labels joined by ','.
 %   - locs: checksum of little-endian int32 round(1e4*[X Y Z theta radius]),
@@ -206,6 +207,11 @@ for k = 1:numel(EEG)
   p = sprintf('set%.0f.', k);
   info = build_setinfo(measureFolder, EEG(k));
   [sampleSum, dataSum] = compute_sample_and_data(EEG(k));
+  if ~info.hasZeroDate && isnumeric(EEG(k).data) && ~strcmp(dataSum, disk_data_sum(EEG(k), info))
+    E = EEG(k); % changed since it was loaded: the dates of the files say nothing of these data
+    E.saved = 'no';
+    info = build_setinfo(measureFolder, E);
+  end
   lines{end+1} = [p 'path=' info.path];
   lines{end+1} = [p 'setfile=' info.setfile];
   lines{end+1} = [p 'datafile=' info.datafile];
@@ -401,6 +407,18 @@ if ~isempty(missingFile)
   return;
 end
 dataSum = float32_sum(raw);
+
+function dataSum = disk_data_sum(E, info)
+persistent diskKeys diskSums; % each version of a file is read once
+if isempty(diskKeys), diskKeys = {}; diskSums = {}; end
+key = sprintf('%s|%s|%s|%s', info.absKey, info.setfile, info.datafile, info.dims);
+hit = find(strcmp(key, diskKeys), 1);
+if ~isempty(hit), dataSum = diskSums{hit}; return; end
+E.data = 'in set file';
+dataSum = compute_data_only(E);
+if numel(diskKeys) >= 1024, diskKeys(1) = []; diskSums(1) = []; end
+diskKeys{end+1} = key;
+diskSums{end+1} = dataSum;
 
 function [sampleSum, dataSum] = compute_sample_and_data(E)
 nbchan = double(E.nbchan);
