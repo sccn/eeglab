@@ -488,10 +488,13 @@ for d = datasets(:)'
         labels = lower({locs.labels});
         requested = lower(opt.channels);
         use = ismember(labels, requested);
-        % A missing channel is interpolated from located sensors (eeg_interp).
-        if ~all(ismember(requested, labels)) && isfield(locs, 'theta')
+        % Only a missing channel saved in this measure was interpolated.
+        missing = requested(~ismember(requested, labels));
+        if ~isempty(missing) && isfield(locs, 'theta') && ...
+                hasinterpolated(STUDY.datasetinfo, d, opt.datatype, missing)
             use = use | ~cellfun('isempty', {locs.theta});
         end
+        if ~any(use), continue; end
         locs = locs(use);
     else
         locs = locs(ALLEEG(d).icachansind);
@@ -503,6 +506,26 @@ for d = datasets(:)'
     sensors = [sensors selected];
 end
 unit = eeg_chanunit(sensors);
+
+% Match std_readdata's subject and session files. Read only the labels.
+function found = hasinterpolated(info, d, datatype, missing)
+
+sessions = {info.session};
+sessions(cellfun(@isempty, sessions)) = {1};
+sessions = cellfun(@num2str, sessions, 'uniformoutput', false);
+subject = info(d).subject;
+same = strcmp({info.subject}, subject) & strcmp(sessions, sessions{d});
+folder = info(find(same, 1)).filepath;
+suffix = ['.dat' datatype];
+file = fullfile(folder, [subject suffix]);
+if length(unique(sessions)) > 1 || ~exist(file, 'file')
+    file = fullfile(folder, [subject '_ses-' std_sessionstr(info(d).session) suffix]);
+end
+found = false;
+if exist(file, 'file')
+    saved = load('-mat', file, 'labels');
+    found = any(ismember(missing, lower(saved.labels)));
+end
 
 % Keep the x axis unit for figure titles. SPEC omits DC and is not per Hz.
 function unit = curveunit(unit, fileparams)

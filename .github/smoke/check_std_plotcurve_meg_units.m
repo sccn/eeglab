@@ -160,15 +160,28 @@ lastwarn('');
 checkcurve(@std_erpplot, P, B, C, 'Amplitude (T)', 'channels', {'Cz'});
 assert(~contains(lastwarn, 'Trial information (event) field differ'));
 
-% S02 has no Cz. Its interpolated curve uses the remaining located sensors.
+% Without interpolation, only S01 contributes to Cz.
 A(2) = pop_select(A(2), 'nochannel', {'Cz'});
 A(2) = pop_saveset(A(2), 'filename', 'S02.set', 'filepath', folder);
 [I, A] = std_editset([], A, 'updatedat', 'off', 'commands', ...
   {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S02'}});
 I.filepath = folder;
-I = std_precomp(I, A, {}, 'interp', 'on', 'erp', 'on', 'spec', 'on', ...
+I = std_precomp(I, A, {}, 'interp', 'off', 'erp', 'on', 'spec', 'on', ...
   'specparams', {'specmode', 'fft'}, 'recompute', 'on');
 M(2) = A(2);
+[M(2).chanlocs.type] = deal('MEGPLANAR');
+[M(2).chanlocs.unit] = deal('T/m');
+mixed = M;
+mixed(1).chanlocs(cz).type = 'EEG';
+mixed(1).chanlocs(cz).unit = 'uV';
+checkcurve(@std_erpplot, I, A, mixed, 'Potential (\muV)', 'channels', {'Cz'});
+checkcurve(@std_specplot, I, A, mixed, 'Log Power 10*log_{10}(\muV^{2})', 'channels', {'Cz'});
+checkcurve(@std_erpplot, I, A, M, 'Amplitude (T)', 'channels', {'Cz'});
+checkcurve(@std_specplot, I, A, M, 'Log Power 10*log_{10}(T^{2})', 'channels', {'Cz'});
+
+% With interpolation, Cz also uses the remaining located sensors of S02.
+I = std_precomp(I, A, {}, 'interp', 'on', 'erp', 'on', 'spec', 'on', ...
+  'specparams', {'specmode', 'fft'}, 'recompute', 'on');
 [M(2).chanlocs.type] = deal('MEGMAG');
 [M(2).chanlocs.unit] = deal('fT');
 checkcurve(@std_erpplot, I, A, M, 'Amplitude (fT)', 'channels', {'Cz'}, 'subject', 'S02');
