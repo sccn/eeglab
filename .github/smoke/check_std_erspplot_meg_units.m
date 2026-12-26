@@ -108,6 +108,18 @@ P = std_makedesign(P, B, 2, 'variable1', 'condition', 'values1', {'a'});
 checkunit(P, B, mag, 'channels', {'Cz'});
 checkunit(P, B, mag, 'clusters', 1);
 
+% Only S01b lacks a numeric event field. It has no trial in a design on it.
+for k = 1:2
+  [P.datasetinfo(k).trialinfo.load] = deal(1, 2, 2);
+end
+P = std_precomp(P, B, {}, args{:});
+P = std_precomp(P, B, 'components', args{:});
+P = std_makedesign(P, B, 3, 'variable1', 'load', 'values1', {1 2});
+checkunit(P, B, mag, 'channels', {'Cz'});
+checkunit(P, B, mag, 'clusters', 1);
+P = std_makedesign(P, B, 4, 'variable1', 'load', 'vartype1', 'continuous');
+checkunit(P, B, mag, 'channels', {'Cz'});
+
 % Cz is interpolated only in S02. Its inputs have a different unit from S01.
 A(2) = pop_select(A(2), 'nochannel', {'Cz'});
 A(2) = pop_saveset(A(2), 'filename', 'S02.set', 'filepath', folder);
@@ -119,6 +131,10 @@ M(2) = A(2);
 [M(2).chanlocs.unit] = deal('fT');
 checkunit(I, M, 'fT^{2}', 'channels', {'Cz'}, 'subject', 'S02');
 checkunit(I, M, mixed, 'channels', {'Cz'});
+
+% Without interpolation, S02 has no Cz and only S01 contributes.
+I = std_precomp(I, A, {}, 'interp', 'off', args{:});
+checkunit(I, M, mag, 'channels', {'Cz'});
 clear cleanup
 
 function checkunit(S, A, expected, varargin)

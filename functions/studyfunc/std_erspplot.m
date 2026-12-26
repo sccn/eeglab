@@ -549,6 +549,8 @@ sensors = struct('type', {}, 'unit', {});
 for d = datasets(:)'
     if ~isempty(design.variable)
         trials = std_combtrialinfo(STUDY.datasetinfo, d, [ALLEEG.trials]);
+        % A dataset without a field of the design has no trial in it.
+        if ~all(isfield(trials, {design.variable.label})), continue; end
         keep = true(1, length(trials));
         for factor = design.variable(:)'
             levels = factor.value;
@@ -570,8 +572,10 @@ for d = datasets(:)'
         labels = lower({locs.labels});
         requested = lower(opt.channels);
         use = ismember(labels, requested);
-        % eeg_interp uses the located sensors for an absent channel.
-        if ~all(ismember(requested, labels)) && isfield(locs, 'theta')
+        % eeg_interp uses the located sensors for an absent channel, but
+        % only if that channel was interpolated when the ERSP was saved.
+        missing = requested(~ismember(requested, labels));
+        if ~isempty(missing) && isfield(locs, 'theta') && hasinterpolated(STUDY.datasetinfo, d, missing)
             use = use | ~cellfun('isempty', {locs.theta});
         end
         locs = locs(use);
@@ -584,6 +588,25 @@ for d = datasets(:)'
     sensors = [sensors selected];
 end
 label = newtimefpowerunit(params, eeg_chanunit(sensors));
+
+% Match std_readdata's subject and session files. Read only the labels.
+function found = hasinterpolated(info, d, missing)
+
+sessions = {info.session};
+sessions(cellfun(@isempty, sessions)) = {1};
+sessions = cellfun(@num2str, sessions, 'uniformoutput', false);
+subject = info(d).subject;
+same = strcmp({info.subject}, subject) & strcmp(sessions, sessions{d});
+folder = info(find(same, 1)).filepath;
+file = fullfile(folder, [subject '.dattimef']);
+if length(unique(sessions)) > 1 || ~exist(file, 'file')
+    file = fullfile(folder, [subject '_ses-' std_sessionstr(info(d).session) '.dattimef']);
+end
+found = false;
+if exist(file, 'file')
+    saved = load('-mat', file, 'labels');
+    found = any(ismember(missing, lower(saved.labels)));
+end
 
 % remove fields and ignore fields who are absent
 % ----------------------------------------------
