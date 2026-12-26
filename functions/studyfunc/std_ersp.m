@@ -354,7 +354,10 @@ if ~isempty(g.channels)
     elseif ~isempty(EEG(1).chanlocs)
         tmpchanlocs = EEG(1).chanlocs;
         all_trials.labels = { tmpchanlocs(g.indices).labels };
+    else
+        all_trials.labels = arrayfun(@int2str, g.indices(:)', 'UniformOutput', false);
     end
+    all_trials.chanorder = 1; % the labels are those of the channels (see std_readfile)
 end
 all_trials.trialinfo = g.trialinfo;
 

@@ -438,6 +438,12 @@ try
       assert(isequal(gotTf.(sprintf('chan%d', c)), oneTf.chan1));
     end
   end
+  noLocsTf = pop_select(ALLEEGe(1), 'channel', 1:3);
+  noLocsTf.chanlocs = [];
+  std_ersp(noLocsTf, 'channels', [3 2], numArgs{:}, [numFile '_nolocs'], erspParams{:});
+  gotTf = load('-mat', [numFile '_nolocs.dattimef']);
+  assert(isequal(gotTf.labels, {'2', '3'}));
+  assert(isequal(size(std_readfile([numFile '_nolocs.dattimef'], 'channels', {'3'})), [1 1]));
 catch numError
 end
 if ~isempty(poolSettings), poolSettings.Pool.AutoCreate = poolAuto; end
@@ -452,7 +458,7 @@ for interpOpt = {'off', 'on'}
   [STUDYc, ALLEEGc] = std_precomp(STUDYc, ALLEEGc, 'channels', ...
     'interp', interpOpt{1}, 'recompute', 'on', 'erpim', 'on', 'erpimparams', erpimParams);
   oldName = fullfile(constDir, 'S01.daterpim');
-  sOld = rmfield(load('-mat', oldName), {'chan3', 'chan4', 'chan5', 'chan6'});
+  sOld = rmfield(load('-mat', oldName), {'chan3', 'chan4', 'chan5', 'chan6', 'chanorder'});
   sOld.chanall = regexprep(sOld.chanall, '''channel'',\s*\[[^\]]*\]\s*,', '');
   assert(isempty(strfind(sOld.chanall, '''channel''')));
   firstTwo = sOld.labels(1:2);
@@ -474,6 +480,64 @@ for interpOpt = {'off', 'on'}
         assert(failedOrder, 'Expected error for an old file with labels in another order');
       end
     end
+  end
+end
+
+% Error 5: with interp on, develop named the channels in the order of the montage but saved them in the
+% order of the dataset when it had them all. Subject 2 then has Pz under the label Cz, Subject 1 is right.
+% With Pz interpolated, eeg_interp puts the channels of the montage last: all channels are then right,
+% but std_ersp saved Oz, C3 and C4 (the first ones) when asked Fz, Cz and Pz.
+orderDir = fullfile(folder, 'order');
+mkdir(orderDir);
+E1r = pop_saveset(ALLEEGe(1), 'filename', 'S01.set', 'filepath', orderDir);
+for noPz = [false true]
+  E2r = ALLEEGe(2);
+  if noPz, E2r = pop_select(E2r, 'nochannel', {'Pz'}); end
+  E2r = pop_saveset(E2r, 'filename', 'S02.set', 'filepath', orderDir);
+  ALLEEGr = [E1r E2r];
+  [STUDYr, ALLEEGr] = std_editset([], ALLEEGr, 'name', 'order', 'updatedat', 'off', ...
+    'commands', {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S02'}});
+  STUDYr.filepath = orderDir;
+  for subSet = {'channels', {'Fz', 'Cz', 'Pz'}}
+    delete(fullfile(orderDir, '*.dat*'));
+    [STUDYr, ALLEEGr] = std_precomp(STUDYr, ALLEEGr, subSet{1}, 'interp', 'on', 'recompute', 'on', 'erp', 'on', ...
+      'spec', 'on', 'specparams', {'specmode', 'fft'}, 'ersp', 'on', 'erspparams', erspParams);
+    for ext = {'.daterp', '.datspec', '.dattimef'}
+      for s = 1:2
+        oldName = fullfile(orderDir, sprintf('S%02d%s', s, ext{1}));
+        newData = std_readfile(oldName, 'channels', {'Cz'});
+        sOld = rmfield(load('-mat', oldName), 'chanorder');
+        isWrong = s == 2 && (~noPz || (iscell(subSet{1}) && strcmp(ext{1}, '.dattimef')));
+        if isWrong, [sOld.chan2, sOld.chan3] = deal(sOld.chan3, sOld.chan2); end
+        save('-v6', oldName, '-struct', 'sOld');
+        failedOrder = false;
+        try
+          oldData = std_readfile(oldName, 'channels', {'Cz'});
+        catch ME
+          failedOrder = ~isempty(strfind(ME.message, 'recompute'));
+        end
+        assert(failedOrder == isWrong, 'S%02d%s: only an old file in the wrong order must be refused', s, ext{1});
+        if ~isWrong, assert(isequal(oldData, newData)); end
+      end
+    end
+  end
+end
+
+% Channel numbers of a dataset without channel locations: the numbers are the labels.
+noLocs = ALLEEGc(1);
+noLocs.chanlocs = [];
+noLocs.urchanlocs = [];
+noLocs = eeg_checkset(noLocs);
+noLocs = pop_saveset(noLocs, 'filename', 'S01.set', 'filepath', numDir);
+noLocsFile = fullfile(numDir, 'nolocs');
+for asked = {[2 3], [4 2 3]}
+  names = arrayfun(@int2str, asked{1}, 'UniformOutput', false);
+  std_erpimage(noLocs, 'channels', asked{1}, numArgs{:}, noLocsFile, 'nlines', 10, 'smoothing', 5);
+  gotIm = std_readfile([noLocsFile '.daterpim'], 'channels', names);
+  for c = 1:length(names)
+    oneIm = std_readfile([noLocsFile '.daterpim'], 'channels', names(c));
+    assert(max(abs(double(oneIm{1}(:)) - levels{1}(asked{1}(c)))) < 1e-4);
+    assert(max(abs(reshape(double(gotIm{1}(:, :, c)), [], 1) - levels{1}(asked{1}(c)))) < 1e-4);
   end
 end
 

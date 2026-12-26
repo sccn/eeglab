@@ -263,7 +263,10 @@ if strcmpi(opt.savefile, 'on')
         std_savedat(filename, allerpimage);
     else
         if ~isempty(opt.interp), tmpchanlocs = opt.interp; else tmpchanlocs = EEG(1).chanlocs; end
-        allerpimage.labels = { tmpchanlocs(opt.indices).labels };
+        if ~isempty(tmpchanlocs), allerpimage.labels = { tmpchanlocs(opt.indices).labels };
+        else                      allerpimage.labels = arrayfun(@int2str, opt.indices(:)', 'UniformOutput', false);
+        end
+        allerpimage.chanorder = 1; % the labels are those of the channels (see std_readfile)
         std_savedat(filename, allerpimage);
     end
 end
