@@ -100,6 +100,7 @@ end
 STUDY = pop_erpparams(STUDY, 'default');
 STUDY = pop_specparams(STUDY, 'default');
 STUDY = pop_erspparams(STUDY, 'default');
+STUDY = pop_erpimparams(STUDY, 'default');
 [opt, moreopts] = finputcheck( varargin, { ...
     'design'        'integer' []             STUDY.currentdesign;
     'channels'      'cell'    []             {};
@@ -163,6 +164,30 @@ if ~isempty(opt.freqrange), opts = { opts{:} 'freqlimits', opt.freqrange }; end
 opts = { opts{:} 'singletrials' opt.singletrials };
 fprintf('Reading subjects'' data or looking up measure values in EEGLAB cache\n');
 
+% get all sessions (same code as std_readdat)
+% -------------------------------------------
+allSessions = { STUDY.datasetinfo.session };
+allSessions(cellfun(@isempty, allSessions)) = { 1 };
+allSessions = cellfun(@num2str, allSessions, 'uniformoutput', false);
+uniqueSessions = unique(allSessions);
+
+% check measure file stamps before spectrum correction or reading cache
+% ---------------------------------------------------------------------
+fileKeys  = cell(1, length(subjectList));
+fileInfos = cell(1, length(subjectList)); % trial labels of the current STUDY for each file
+if ~strcmpi(opt.datatype, 'custom')
+    interplocs = struct([]);
+    if ~isempty(opt.channels), interplocs = eeg_mergelocs(ALLEEG.chanlocs); end % same as std_precomp
+    designFields = {};
+    if ~isnan(opt.design) && isfield(STUDY.design(opt.design).variable, 'label')
+        designFields = { STUDY.design(opt.design).variable.label };
+    end
+    for iSubj = 1:length(subjectList)
+        datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
+        [fileKeys{iSubj}, fileInfos{iSubj}] = checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, length(uniqueSessions) == 1, interplocs, designFields);
+    end
+end
+
 % determining component polarity if necessary
 % -------------------------------------------
 if isempty(opt.customread) && isempty(opt.channels) && strcmpi(dtype, 'erp') && strcmpi(opt.componentpol, 'on')
@@ -174,13 +199,6 @@ if isempty(opt.customread) && isempty(opt.channels) && strcmpi(dtype, 'erp') && 
         disp('Cluster topographies absent - cannot adjust single component ERP polarities');
     end
 end
-
-% get all sessions (same code as std_readdat)
-% -------------------------------------------
-allSessions = { STUDY.datasetinfo.session };
-allSessions(cellfun(@isempty, allSessions)) = { 1 };
-allSessions = cellfun(@num2str, allSessions, 'uniformoutput', false);
-uniqueSessions = unique(allSessions);
 
 % correct the frequency labels of FFT spectrum files saved before issue 994
 % was fixed, for all subjects before reading any of them or the cache
@@ -257,6 +275,8 @@ for iSubj = 1:length(subjectList)
     if (strcmpi(opt.datatype, 'ersp') || strcmpi(opt.datatype, 'itc')) && (length(opt.channels) > 1 || ~isempty(opt.clusters))
         bigstruct.tfdims = 4; % entries cached before issue 1163 may have lost the channel dimension
     end
+    bigstruct.files = fileKeys{iSubj}; % a file computed again must not be read from the cache
+    if nargout > 6, bigstruct.trialinfo = fileInfos{iSubj}; end % labels returned as output
     if ~isempty(opt.channels) && any(strcmpi(opt.datatype, { 'erp' 'spec' 'erpim' 'ersp' 'itc' }))
         bigstruct.chanorder = 1; % entries cached before issue 1166 may hold another channel
     end
@@ -287,11 +307,20 @@ for iSubj = 1:length(subjectList)
         end
     end
     
+    if ~isempty(opt.clusters), bigstruct.polarity = polList; end % also depends on the maps of the other subjects
+
+    datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
+    lastLabels = [];
+    if isempty(opt.customread)
+        fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
+        [infoOpt, lastLabels] = currentinfo(fileName, fileInfos{iSubj}); % the file may hold the labels of another STUDY
+    end
+
     % read all channels/components at once
     hashcode = gethashcode(std_serialize(bigstruct));
     [STUDY.cache, tmpstruct] = eeg_cache(STUDY.cache, hashcode);
     
-    if ~isempty(tmpstruct)
+    if ~isempty(tmpstruct) && (strcmpi(opt.datatype, 'custom') || ~isempty(fileKeys{iSubj}))
         dataTmp{iSubj}     = tmpstruct{1};
         xvals              = tmpstruct{2};
         yvals              = tmpstruct{3};
@@ -299,13 +328,10 @@ for iSubj = 1:length(subjectList)
         params             = tmpstruct{5};
         dataTmpSubj{iSubj} = tmpstruct{6};
     else
-        datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
-
         if isempty(opt.customread)
-            fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
             if ~isempty(opt.channels)
-                 [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, 'channels', opt.channels);
-            else [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, 'components', compList);
+                 [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, infoOpt{:}, 'channels', opt.channels);
+            else [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, infoOpt{:}, 'components', compList);
             end
         else
             % read custom data
@@ -353,6 +379,7 @@ for iSubj = 1:length(subjectList)
         end
         STUDY.cache = eeg_cache(STUDY.cache, hashcode, { dataTmp{iSubj} xvals yvals eventsTmp{iSubj} params dataTmpSubj{iSubj} });
     end
+    if ~isempty(lastLabels) && isfield(params, 'trialinfo'), params.trialinfo = lastLabels; end % params is the one of the last file
 end
 if strcmpi(opt.datatype, 'erpim')
     yvals = yvalsERPim;
@@ -654,11 +681,11 @@ function [dataout, eventout] = processerpim(dataSubject, events, xvals, g)
          lastx  = sum(~isnan(events));
     else lastx  = size(dataSubject,2);
     end
-    if lastx < finallines + floor((g.smoothing-1)/2) + 3
+    if lastx < finallines + floor((smoothing-1)/2) + 3
         error('The default number of ERPimage lines is too large for one of the dataset');
     end
     firstx = 1;
-    xwidth = g.smoothing;
+    xwidth = smoothing;
     %xadv   = lastx/finallines;
     nout   = finallines; %floor(((lastx-firstx+xadv+1)-xwidth)/xadv);
     nlines = (lastx-xwidth)/(nout-0.5)*i; % make it imaginary
@@ -697,4 +724,71 @@ end
 if length(unique(filebase)) < length(filebase)
     filebase = unique(filebase); % order is not important
 end
+
+% check measure file stamps for one subject across sessions, and return what
+% identifies these files in the cache (empty when one of them is missing), and
+% the current trial labels of each file
+% -------------------------------------------------------------------------
+function [fileKey, fileInfo] = checksubjectfiles(STUDY, ALLEEG, datInds, allSessions, fileExt, onlyOneSession, interplocs, designFields)
+fileKey  = {};
+fileInfo = {};
+if isempty(datInds), return; end
+subj = STUDY.datasetinfo(datInds(1)).subject;
+if onlyOneSession
+    oneFile = fullfile(STUDY.datasetinfo(datInds(1)).filepath, [ subj fileExt ]);
+    if exist(oneFile, 'file')
+        [fileKey, fileInfo] = checkonefile(STUDY, ALLEEG, datInds, oneFile, interplocs, designFields);
+        return;
+    end
+end
+subjSess = allSessions(datInds);
+uniqSubjSess = unique(subjSess);
+for iS = 1:length(uniqSubjSess)
+    sInds = datInds(strcmp(uniqSubjSess{iS}, subjSess));
+    sFile = fullfile(STUDY.datasetinfo(sInds(1)).filepath, [ subj '_ses-' std_sessionstr(uniqSubjSess{iS}) fileExt ]);
+    if ~exist(sFile, 'file'), fileKey = {}; fileInfo = {}; return; end
+    [oneKey, oneInfo] = checkonefile(STUDY, ALLEEG, sInds, sFile, interplocs, designFields);
+    fileKey  = [ fileKey  oneKey ];
+    fileInfo = [ fileInfo oneInfo ];
+end
+
+% trial labels of the current STUDY for the files to read, as option of std_readfile,
+% and those of the last file as std_precomp gives them (one per trial of the datasets)
+% ---------------------------------------------------------------------------------
+function [infoOpt, lastLabels] = currentinfo(fileName, fileInfo)
+infoOpt    = {};
+lastLabels = [];
+[found, pos] = ismember(fileName, cellfun(@(x)x{1}, fileInfo, 'uniformoutput', false));
+if isempty(fileInfo) || ~all(found), return; end
+trialinfo = cellfun(@(x)x{2}, fileInfo(pos), 'uniformoutput', false);
+if ~isempty(trialinfo{end}), lastLabels = fileInfo{pos(end)}{3}; end
+if ischar(fileName), trialinfo = trialinfo{1}; end
+infoOpt = { 'trialinfo' trialinfo };
+
+% check one measure file and the trial labels used by the design
+% --------------------------------------------------------------
+function [fileKey, fileInfo] = checkonefile(STUDY, ALLEEG, datInds, fileName, interplocs, designFields)
+[okStamp, msgStamp, ~, stamp] = std_checkstamp(fileName, ALLEEG(datInds), [], [], interplocs);
+labels = {};
+events = [];
+trialinfo = struct([]);
+allLabels = struct([]);
+if okStamp && any(regexp(fileName, 'erpim$'))
+    [okStamp, events] = std_checkerpimevents(fileName, ALLEEG(datInds));
+    msgStamp = 'values sorting the trials';
+end
+if okStamp
+    allLabels = std_combtrialinfo(STUDY.datasetinfo, datInds, [ALLEEG.trials]);
+    [okLabels, trialinfo] = std_checktrialinfo(fileName, allLabels, designFields);
+    if ~isempty(designFields), okStamp = okLabels; msgStamp = 'trial labels'; end
+    for iField = 1:length(designFields)
+        if isfield(trialinfo, designFields{iField}), labels{iField} = { trialinfo.(designFields{iField}) }; end
+    end
+end
+if ~okStamp
+    error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', fileName, msgStamp);
+end
+dirInfo  = dir(fileName);
+fileKey  = { { fileName dirInfo.bytes dirInfo.datenum stamp labels events } };
+fileInfo = { { fileName trialinfo allLabels } };
     

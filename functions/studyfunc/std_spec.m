@@ -245,7 +245,7 @@ end
                                       'epochlim'   'real'    []         [0 1];
                                       'trialindices' { 'integer','cell' } []         [];
                                       'epochrecur' 'real'    []         0.5;
-                                      'rmcomps'    'cell'    []         cell(1,length(EEG));
+                                      'rmcomps'    'cell'    []         {};
                                       'nw'         'float'   []         4;
                                       'fileout'    'string'  []         '';
                                       'trialinfo'  'struct'  []         struct([]);
@@ -274,24 +274,55 @@ if isempty(g.fileout), g.fileout = fullfile(EEG(1).filepath, EEG(1).filename(1:e
 if ~isempty(g.channels)
     filename = [ g.fileout '.datspec'];
     prefix = 'chan';
+    reqRows = g.channels;
+    if ~isempty(g.interp)
+        allRows = { g.interp.labels };
+    elseif ~isempty(EEG(1).chanlocs)
+        tmpchanlocs = EEG(1).chanlocs;
+        allRows = { tmpchanlocs.labels };
+    else
+        allRows = g.channels;
+    end
 else    
     filename = [ g.fileout '.icaspec'];
     prefix = 'comp';
+    reqRows = g.components;
+    allRows = 1:size(EEG(1).icaweights, 1);
 end
 
 % SPEC information found in datasets
 % ---------------------------------
-if exist(filename) && strcmpi(g.recompute, 'off') && ~std_fixfftfreqs(filename, EEG) % also corrects legacy FFT frequency labels
-    fprintf('Cannot identify the frequencies of FFT spectrum file "%s", recomputing it\n', filename);
-elseif exist(filename) && strcmpi(g.recompute, 'off')
-    fprintf('File "%s" found on disk, no need to recompute\n', filename);
-    if strcmpi(prefix, 'comp')
-        [X,~,f] = std_readfile(filename, 'components', g.components, 'freqlimits', g.freqrange, 'measure', 'spec');
-    else
-        [X,~,f] = std_readfile(filename, 'channels', g.channels, 'freqlimits', g.freqrange, 'measure', 'spec');
+stampOpts = { g, spec_opt };
+if exist(filename, 'file') && strcmpi(g.recompute, 'off')
+    [okStamp, msgStamp] = std_checkstamp(filename, EEG, reqRows, stampOpts);
+    if strcmpi(g.savefile, 'on'), labels = 'update'; else labels = {}; end % {}: only count the trials, write nothing
+    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(filename, g.trialinfo, labels)
+        okStamp = false; msgStamp = 'trialinfo';
     end
-    if ~isempty(X), return; end
+    if ~okStamp
+        fprintf('Recomputing "%s" (%s changed)\n', filename, msgStamp);
+    elseif ~std_fixfftfreqs(filename, EEG) % also corrects legacy FFT frequency labels
+        fprintf('Cannot identify the frequencies of FFT spectrum file "%s", recomputing it\n', filename);
+    else
+        fprintf('File "%s" found on disk, no need to recompute\n', filename);
+        if nargout > 0
+            fileData = load('-mat', filename);
+            if iscell(reqRows), [~, retRows] = ismember(lower(reqRows), lower(fileData.labels)); else retRows = reqRows; end
+            X = cell(length(retRows), 1);
+            for k = 1:length(retRows)
+                X{k} = reshape(fileData.([ prefix int2str(retRows(k)) ]), 1, length(fileData.freqs), []);
+            end
+            X = cat(1, X{:});
+            [X, f] = selectfreqs(X, fileData.freqs, g.freqrange);
+        end
+        return;
+    end
 end
+[EEG.icaact] = deal([]); % old activations may not match the data and weights: computed again
+if strcmpi(g.savefile, 'on')
+    datastamp = std_datastamp(filename, EEG, allRows, stampOpts);
+end
+if isempty(g.rmcomps), g.rmcomps = cell(1,length(EEG)); end
 
 % No SPEC information found
 % -------------------------
@@ -317,10 +348,13 @@ end
 
 % extract epochs if necessary
 % ---------------------------
+trialsource = []; % for continuous data, element of g.trialinfo that gives the labels of each window
 if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
     epochCount  = 1;
     sampleCount = 1;
     for iEEG = 1:length(EEG)
+        iInfo = iEEG; % the first trial of the dataset when there is one element per trial
+        if length(g.trialinfo) ~= length(EEG), iInfo = 1 + sum([EEG(1:iEEG-1).trials]); end
         TMP = EEG(1);
         TMP.data = X;
         TMP.icaweights = [];
@@ -354,12 +388,13 @@ if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
         disp('Warning: continuous data, extracting 1-second epochs');
         if iEEG == 1
             XX = TMP.data;
-            newTrialInfo = g.trialinfo(iEEG);
-            newTrialInfo(1:size(TMP.data,3)) = g.trialinfo(iEEG);
+            newTrialInfo = g.trialinfo(iInfo);
+            newTrialInfo(1:size(TMP.data,3)) = g.trialinfo(iInfo);
         else
             XX(:,:,end+1:end+size(TMP.data,3)) = TMP.data;
-            newTrialInfo(end+1:end+size(TMP.data,3)) = g.trialinfo(iEEG);
+            newTrialInfo(end+1:end+size(TMP.data,3)) = g.trialinfo(iInfo);
         end
+        trialsource(end+1:end+size(TMP.data,3)) = iInfo;
     end
     g.trialinfo = newTrialInfo;
     X = XX;
@@ -540,17 +575,34 @@ fileNames = computeFullFileName( { EEG.filepath }, { EEG.filename });
 if strcmpi(g.savefile, 'on')
     options = { options{:} spec_opt{:} 'timerange' g.timerange 'nfft' g.nfft 'specmode' g.specmode };
     if strcmpi(prefix, 'comp')
-        savetofile( filename, f, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, datatype , g.trialinfo);
+        savetofile( filename, f, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
     else
         if ~isempty(g.interp)
-            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, datatype , g.trialinfo);
+            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
         else
             tmpchanlocs = EEG(1).chanlocs;
-            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, datatype , g.trialinfo);
+            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
         end
     end
 end
+
+% Return the selected channels or components and frequencies
+% ----------------------------------------------------------
+if nargout > 0
+    if iscell(reqRows), [~, reqRows] = ismember(lower(reqRows), lower(allRows)); end
+    if any(reqRows == 0), error('std_spec: at least one of the requested channels is not in the dataset'); end
+    [X, f] = selectfreqs(X(reqRows,:,:), f, g.freqrange);
+end
 return;
+
+% frequencies in a range, as in std_readfile
+% ------------------------------------------
+function [X, f] = selectfreqs(X, f, freqrange)
+if ~isempty(freqrange)
+    keep = f >= freqrange(1) & f <= freqrange(end);
+    X = X(:,keep,:);
+    f = f(keep);
+end
 
 % compute full file names
 % -----------------------
@@ -562,7 +614,7 @@ end
 % -------------------------------------
 % saving SPEC information to Matlab file
 % -------------------------------------
-function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, dataTrials, datatype , trialInfo);
+function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, dataTrials, datatype , trialInfo, datastamp, trialsource);
     
     disp([ 'Saving SPECTRAL file ''' filename '''' ]);
     allspec = [];
@@ -579,7 +631,9 @@ function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, da
     allspec.datafiles   = dataFiles;
     allspec.datatrials  = dataTrials;
     allspec.trialinfo   = trialInfo;
+    if ~isempty(trialsource), allspec.trialsource = trialsource; end
     allspec.average_spec = mean(X,1);
+    allspec.datastamp   = datastamp;
     std_savedat(filename, allspec);
     
 % -------------------------------------    

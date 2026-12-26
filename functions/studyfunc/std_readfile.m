@@ -33,6 +33,10 @@
 %   'getparamonly'   - { 'on','off'} Get only parameters. Default 'off'
 %   'concatenate'    - { 'on','off'} In case of ERP images this function
 %                      set 'singletrials' to 'on'. Default 'off'
+%   'trialinfo'      - [struct array] trial labels to use instead of those in
+%                      the file, one element per trial of the file. With
+%                      several files, cell array with one structure per file.
+%                      The labels in the output params stay those of the file.
 %   'dataindices'    - obsolete input
 %
 % Outputs:
@@ -90,6 +94,7 @@ if nargin < 1
     return;
 end
 
+infoPos = 2*find(strcmp('trialinfo', varargin(1:2:end)));
 if iscell(fileBaseName)
     % this is when the data of a subject is split across sessions
     % then we need to call std_readfile several times and combine
@@ -97,7 +102,9 @@ if iscell(fileBaseName)
     % ------------------------------------------------------------
     if length(fileBaseName) > 1
         for iFile = 1:length(fileBaseName)
-            [measureDataTmp{iFile}, parameters, measureRange1, measureRange2, eventsTmp{iFile}, trialInfoTmp{iFile}] = std_readfile(fileBaseName{iFile}, varargin{:});
+            fileArgs = varargin;
+            if ~isempty(infoPos), fileArgs{infoPos} = varargin{infoPos}{iFile}; end
+            [measureDataTmp{iFile}, parameters, measureRange1, measureRange2, eventsTmp{iFile}, trialInfoTmp{iFile}] = std_readfile(fileBaseName{iFile}, fileArgs{:});
         end
     
         % get the size of each session cond x group and sum 3rd dim (trials) for each cond and group
@@ -143,6 +150,7 @@ if iscell(fileBaseName)
         return
     else
         fileBaseName = fileBaseName{1};
+        if ~isempty(infoPos), varargin{infoPos} = varargin{infoPos}{1}; end
     end
 end
 
@@ -231,9 +239,11 @@ if v6Flag
     end
     warning('off', 'MATLAB:load:variableNotFound');
     if ~isempty(opt.dataindices)
-        fileData = load('-mat', [ fileBaseName fileExt ], chanList{:}, 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall');
-    else fileData = load('-mat', [ fileBaseName fileExt ], 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall');
+        fileData = load('-mat', [ fileBaseName fileExt ], chanList{:}, 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall', 'datastamp', 'datafiles');
+    else fileData = load('-mat', [ fileBaseName fileExt ], 'trialinfo', 'times', 'freqs', 'parameters', 'events', 'chanlocsforinterp', 'chanall', 'datastamp', 'datafiles');
     end
+    fileData = updateerpimpaths(fileData, [ fileBaseName fileExt ]);
+    if ~isempty(opt.trialinfo), fileData.trialinfo = opt.trialinfo; end
     % read all channels ERPimage only
     if length(opt.channels) > 2 && isfield(fileData, 'chanall')
         chanlocsforinterp = fileData.chanlocsforinterp;
@@ -461,7 +471,15 @@ for index = 1:length(chan)
         chanlocsforinterp = fileData.chanlocsforinterp;
         
         % caching for ERPimage only
-        cachekey = { fileData.(fieldToRead), chanlocsforinterp };
+        stampKey = '';
+        if isstruct(fileData)
+            if isfield(fileData, 'datastamp') && ischar(fileData.datastamp)
+                stampKey = fileData.datastamp;
+            end
+        else
+            try, stampKey = fileData.datastamp; catch, end
+        end
+        cachekey = { fileData.(fieldToRead), chanlocsforinterp, stampKey };
         if isequal(hashcode, cachekey) && size(tmpcache, 2) == length(fileData.trialinfo)
             tmpFieldData = tmpcache;
         else
@@ -532,6 +550,42 @@ tmp = fclose(fid);
 txt=[txt,char(0)];
 txt=txt(1:find(txt==0,1,'first')-1);
 if ~isempty(strfind(txt, 'MATLAB 5.0')), v6 = true; else v6 = false; end
+
+% update dataset paths stored in ERP-image commands when a STUDY moved
+function fileData = updateerpimpaths(fileData, fullFileName)
+
+if ~isstruct(fileData) || ~isfield(fileData, 'datastamp') || ~ischar(fileData.datastamp) || ...
+    isempty(fileData.datastamp) || ~isfield(fileData, 'datafiles') || isempty(fileData.datafiles)
+    return;
+end
+relPaths = std_datastamp('-relpaths', fileData.datastamp);
+dataFiles = fileData.datafiles;
+if ischar(dataFiles), dataFiles = { dataFiles }; end
+if ~iscell(dataFiles) || numel(relPaths) ~= numel(dataFiles)
+    return;
+end
+measureFolder = fileparts(fullFileName);
+if isempty(measureFolder), measureFolder = pwd; end
+fnames = fieldnames(fileData);
+for k = 1:numel(relPaths)
+    rp = relPaths{k};
+    if isempty(rp) || ~ischar(dataFiles{k}), continue; end
+    isAbs = rp(1) == '/' || (length(rp) >= 2 && isletter(rp(1)) && rp(2) == ':');
+    if isAbs
+        newPath = strrep(rp, '/', filesep);
+    else
+        newPath = fullfile(measureFolder, strrep(rp, '/', filesep));
+    end
+    oldLit = [ '''' strrep(dataFiles{k}, '''', '''''') '''' ];
+    newLit = [ '''' strrep(newPath, '''', '''''') '''' ];
+    if strcmp(oldLit, newLit), continue; end
+    for iF = 1:numel(fnames)
+        fn = fnames{iF};
+        if (strncmp(fn, 'chan', 4) || strncmp(fn, 'comp', 4)) && ischar(fileData.(fn))
+            fileData.(fn) = strrep(fileData.(fn), oldLit, newLit);
+        end
+    end
+end
 
 function checktrialinfo(nTrials, trialinfo)
 

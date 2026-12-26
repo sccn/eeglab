@@ -97,7 +97,7 @@ allerpimage = [];
     'recompute'     'string'      { 'on','off' }        'off';
     'savefile'      'string'      { 'on','off' }        'on';
     'fileout'       'string'      []                    '';
-    'rmcomps'       'cell'        []                    cell(1,length(EEG));
+    'rmcomps'       'cell'        []                    {};
     'interp'        'struct'      { }                   struct([]);
     'nlines'        ''            []                    10;
     'smoothing'     ''            []                    10;
@@ -153,10 +153,43 @@ filename = filenameshort;
 
 % ERP information found in datasets
 % ---------------------------------
-if exist(filename) && strcmpi(opt.recompute, 'off')
-    fprintf('Use existing file for ERSP: %s; check the ''recompute checkbox'' to force recomputing.\n', filenameshort);
-    return;
+if ~isempty(opt.channels)
+    if ~isempty(opt.interp)
+        stampRows = { opt.interp(opt.indices).labels };
+    elseif ~isempty(EEG(1).chanlocs)
+        tmpchanlocs = EEG(1).chanlocs;
+        stampRows = { tmpchanlocs(opt.indices).labels };
+    else
+        stampRows = opt.indices;
+    end
+else
+    stampRows = opt.indices;
 end
+stampOpts = { opt, moreopts };
+if exist(filename, 'file') && strcmpi(opt.recompute, 'off')
+    [okStamp, msgStamp] = std_checkstamp(filename, EEG, stampRows, stampOpts);
+    if strcmpi(opt.savefile, 'on'), labels = 'update'; events = { 'update' };
+    else labels = {}; events = {}; end % only count the trials and compare the events, write nothing
+    if okStamp && ~isempty(opt.trialinfo) && ~std_checktrialinfo(filename, opt.trialinfo, labels)
+        okStamp = false; msgStamp = 'trialinfo';
+    end
+    if okStamp && ~std_checkerpimevents(filename, EEG, events{:})
+        okStamp = false; msgStamp = 'events';
+    end
+    if okStamp
+        fprintf('Use existing file for ERSP: %s; check the ''recompute checkbox'' to force recomputing.\n', filenameshort);
+        return;
+    end
+    fprintf('Recomputing "%s" (%s changed)\n', filenameshort, msgStamp);
+end
+[EEG.icaact] = deal([]); % old activations may not match the data and weights: computed again
+if strcmpi(opt.savefile, 'on')
+    datastamp = std_datastamp(filename, EEG, stampRows, stampOpts);
+    if strcmpi(opt.concatenate, 'on')
+        checksaved(EEG, strcmpi(prefix, 'comp') || ~all(cellfun(@isempty, opt.rmcomps)), ~isempty(opt.interp));
+    end
+end
+if isempty(opt.rmcomps), opt.rmcomps = cell(1,length(EEG)); end
 
 allerpimage = [];
 if strcmpi(opt.concatenate, 'off')
@@ -259,6 +292,7 @@ allerpimage.trialinfo   = opt.trialinfo;
 % Save ERPimages in file (all components or channels)
 % ----------------------------------------------
 if strcmpi(opt.savefile, 'on')
+    allerpimage.datastamp = datastamp;
     if strcmpi(prefix, 'comp')
         std_savedat(filename, allerpimage);
     else
@@ -268,6 +302,26 @@ if strcmpi(opt.savefile, 'on')
         end
         allerpimage.chanorder = 1; % the labels are those of the channels (see std_readfile)
         std_savedat(filename, allerpimage);
+    end
+end
+
+% The file stores commands that read the datasets from disk, so changes in
+% memory that are not saved would be ignored
+% ----------------------------------------------------------------------
+function checksaved(EEG, useICA, useLocs)
+for dat = 1:length(EEG)
+    onDisk = pop_loadset('filename', EEG(dat).filename, 'filepath', EEG(dat).filepath, 'loadmode', 'info', 'verbose', 'off');
+    info1  = std_datastamp('-setinfo', EEG(dat).filepath, EEG(dat));
+    info2  = std_datastamp('-setinfo', EEG(dat).filepath, onDisk);
+    same   = strcmp(info1.dims, info2.dims) && strcmp(info1.labels, info2.labels);
+    if useLocs, same = same && strcmp(info1.locs, info2.locs); end
+    if useICA,  same = same && std_datastamp('-sameica', info1.ica, info2.ica) && strcmp(info1.icachans, info2.icachans); end
+    if same && isnumeric(EEG(dat).data)
+        same = strcmp(std_datastamp('-data', EEG(dat)), std_datastamp('-data', onDisk));
+    end
+    if ~same
+        error([ 'Dataset "%s" has changes that are not saved. ERP images are' 10 ...
+                'read from the dataset on disk: save it, then run std_precomp again.' ], EEG(dat).filename);
     end
 end
 

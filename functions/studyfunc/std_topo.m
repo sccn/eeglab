@@ -71,10 +71,31 @@ if nargin > 2 && ( strcmpi(varargin{1}, 'none') || strcmpi(varargin{1}, 'gradien
 end
 
 g = finputcheck( varargin, { 'recompute'   'string'   { 'on','off' }   'off' ; ...
-                             'trialinfo'   'struct'   []                []; ...
+                             'trialinfo'   'struct'   []                struct([]); ...
                              'fileout'     'string'   []                EEG(1).filepath},...
                              'std_topo');
 if ischar(g), error(g); end
+
+% topographies found on disk
+% -------------------------
+tmpfile = fullfile( g.fileout, [ EEG(1).filename(1:end-3) 'icatopo' ]);
+if isempty(comps)
+    stampRows = 1:size(EEG(1).icawinv, 2);
+else
+    stampRows = comps;
+end
+if exist(tmpfile, 'file') && strcmpi(g.recompute, 'off')
+    [okStamp, msgStamp] = std_checkstamp(tmpfile, EEG, stampRows, struct());
+    if okStamp && ~isempty(g.trialinfo) && ~std_checktrialinfo(tmpfile, g.trialinfo, 'update')
+        okStamp = false; msgStamp = 'trialinfo';
+    end
+    if okStamp
+        fprintf('File "%s" found on disk, no need to recompute\n', tmpfile);
+        return;
+    end
+    fprintf('Recomputing "%s" (%s changed)\n', tmpfile, msgStamp);
+end
+datastamp = std_datastamp(tmpfile, EEG, stampRows, struct());
 
 % scan datasets
 % -------------
@@ -120,5 +141,5 @@ end
 % ------------------
 all_topos.datatype  = 'TOPO';
 all_topos.trialinfo = g.trialinfo;
-tmpfile = fullfile( g.fileout, [ EEG.filename(1:end-3) 'icatopo' ]); 
+all_topos.datastamp = datastamp;
 std_savedat(tmpfile, all_topos);
