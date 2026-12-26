@@ -83,20 +83,19 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     b = size(data,2);
     nd = max(cellfun(@myndims, data(:)));   % the first cell may hold one observation
     n  = cellfun('size', data, nd);         % observations per cell
+    if any(n(:) ~= n(1))
+        [FC, FR, FI, freeC, freeR, freeI] = anova2_unequal(data, n, nd);
+        return;
+    end
     c  = n(1);
-    dfe = sum(n(:)) - a*b;
-    sz = size(data{1}); sz(end+1:nd) = 1;
+    sz = size(data{1});
     
-    unequal = any(n(:) ~= c);
     VE = zeros( [ sz(1:end-1) 1], 'double' );
     m  = zeros( [ sz(1:end-1) size(data) ], 'double' );
     for i = 1:a
         for ii = 1:b
             vals = double(data{i,ii});
-            if unequal && n(i,ii) > 0
-                 tmpm = exactmean(vals, nd);
-            else tmpm = mymean(vals, nd);
-            end
+            tmpm = mymean(vals, nd);
             switch nd
                 case 1, m(i,ii) = tmpm;
                 case 2, m(:,i,ii) = tmpm;
@@ -119,18 +118,6 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     VR = b*c*sum( bsxfun(@minus, Xj, X).^2, nd);
     VC = a*c*sum( bsxfun(@minus, Xk, X).^2, nd+1 );
     VI = c*sum( sum( bsxfun(@plus, bsxfun(@minus, bsxfun(@minus, m, Xj), Xk), X).^2, nd+1 ), nd );
-    if unequal % Type III sums of squares, from differences of cell means
-        Da = [ eye(a-1) -ones(a-1,1) ];
-        Db = [ eye(b-1) -ones(b-1,1) ];
-        M  = reshape(m, [], a, b);
-        DR = bsxfun(@minus, M( :,1:a-1,:), M( :,a,:));
-        DC = bsxfun(@minus, M( :,:,1:b-1), M( :,:,b));
-        DI = bsxfun(@minus, DR(:,:,1:b-1), DR(:,:,b));
-        tol = numel(n)^2*eps*max(abs(M(:,:)), [], 2); % above the largest rounding error of these differences
-        VR = contrastss(sum(DR,3), n, kron(ones(1,b), Da), tol, size(VE));
-        VC = contrastss(sum(DC,2), n, kron(Db, ones(1,a)), tol, size(VE));
-        VI = contrastss(DI       , n, kron(Db, Da)       , tol, size(VE));
-    end
         
 % before bsxfun
 %     VR = b*c*sum( (Xj-repmat(X, [ones(1,nd-1) size(Xj,nd  )])).^2, nd   );
@@ -228,39 +215,86 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     SR2 = VR/(a-1);
     SC2 = VC/(b-1);
     SI2 = VI/(a-1)/(b-1);
-    SE2 = VE/dfe;
+    SE2 = VE/(a*b*(c-1));
     
     FR = SR2./SE2; % rows
     FC = SC2./SE2; % columns
     FI = SI2./SE2; % interaction
     
-    freeR = [ a-1 dfe ];
-    freeC = [ b-1 dfe ];
-    freeI = [ (a-1)*(b-1) dfe ];
+    freeR = [ a-1 a*b*(c-1) ];
+    freeC = [ b-1 a*b*(c-1) ];
+    freeI = [ (a-1)*(b-1) a*b*(c-1) ];
 
-function SS = contrastss(q, n, L, tol, sz) % q contains the contrasts L of the cell means
-    if isempty(L), SS = zeros(sz); return; end
-    if any(n(:) == 0), SS = nan(sz); return; end
-    q  = reshape(q, [], size(L,1));
-    q(bsxfun(@le, abs(q), tol)) = 0; % otherwise significant when the residual variance is as small
+% unequal cells: Type III sums of squares, from contrasts of the cell means
+% ------------------------------------------------------------------------
+function [FC, FR, FI, freeC, freeR, freeI] = anova2_unequal(data, n, nd)
+
+    [a, b] = size(n);
+    dfe    = sum(n(:)) - a*b;
+    freeR  = [ a-1 dfe ];
+    freeC  = [ b-1 dfe ];
+    freeI  = [ (a-1)*(b-1) dfe ];
+    sz     = size(data{1}); sz(end+1:nd) = 1;
+    sz     = [ sz(1:nd-1) 1 1 ];
+    if any(n(:) == 0), FC = nan(sz); FR = FC; FI = FC; return; end
+    
+    % cell mean = first observation + mean difference from it. The two parts are 
+    % kept apart so that no digit is lost when the data hardly vary
+    first = zeros(prod(sz), a*b);
+    delta = zeros(prod(sz), a*b);
+    VE    = 0;
+    for i = 1:a*b
+        vals = reshape(double(data{i}), prod(sz), n(i));
+        ref  = vals(:,1);
+        vals = bsxfun(@minus, vals, ref);
+        tmpm = mean(vals, 2);
+        if ~isreal(data{i}) % deal with complex numbers
+            vals = absdiff(vals, ref);
+            tmpm = absdiff(tmpm, ref);
+            ref  = abs(ref);
+        end
+        first(:,i) = ref;
+        delta(:,i) = tmpm;
+        VE = VE+sum( bsxfun(@minus, vals, tmpm).^2, 2);
+    end
+    
+    Da = [ eye(a-1) -ones(a-1,1) ];
+    Db = [ eye(b-1) -ones(b-1,1) ];
+    VR = contrastss(first, delta, n, kron(ones(1,b), Da));
+    VC = contrastss(first, delta, n, kron(Db, ones(1,a)));
+    VI = contrastss(first, delta, n, kron(Db, Da));
+    FR = reshape( VR/(a-1)./(VE/dfe), sz);
+    FC = reshape( VC/(b-1)./(VE/dfe), sz);
+    FI = reshape( VI/(a-1)/(b-1)./(VE/dfe), sz);
+
+% sum of squares of the contrasts L (0, 1 and -1) of the cell means first+delta
+% no matrix product because its rounding depends on the number of rows
+function SS = contrastss(first, delta, n, L)
+    SS = zeros(size(first,1), 1);
+    if isempty(L), return; end
     W  = inv(chol(L*diag(1./n(:))*L')'); % weights that make the contrasts orthonormal
-    SS = 0;
-    for i = 1:size(L,1) % no matrix product, its rounding depends on the number of rows
+    q  = zeros(size(first,1), size(L,1));
+    for i = 1:size(L,1)
+        s = 0; err = 0; d = 0;
+        for j = find(L(i,:))
+            x   = L(i,j)*first(:,j);
+            t   = s + x;
+            z   = t - s;
+            err = err + ((s - (t - z)) + (x - z)); % rounding error of s + x (Knuth's two sum)
+            s   = t;
+            d   = d + L(i,j)*delta(:,j);
+        end
+        q(:,i) = (s + err) + d;
         z = 0;
-        for k = 1:i
-            z = z + W(i,k)*q(:,k);
+        for j = 1:i
+            z = z + W(i,j)*q(:,j);
         end
         SS = SS + z.^2;
     end
-    SS = reshape(SS, sz);
 
-function res = exactmean(data, nd) % same as mymean, without rounding error when the data are constant
-    sz    = size(data); sz(end+1:nd) = 1;
-    first = reshape(data(1:numel(data)/sz(nd)), [ sz(1:nd-1) 1 1 ]);
-    res   = first + mean(bsxfun(@minus, data, first), nd);
-    if ~isreal(data)
-        res = abs( res );
-    end
+function d = absdiff(x, ref) % abs(ref+x) - abs(ref), without loss of digits when x is small
+    d = (2*real(bsxfun(@times, conj(ref), x)) + abs(x).^2) ./ bsxfun(@plus, abs(bsxfun(@plus, ref, x)), abs(ref));
+    d(x == 0) = 0;
 
 function val = myndims(a)
     if ndims(a) > 2

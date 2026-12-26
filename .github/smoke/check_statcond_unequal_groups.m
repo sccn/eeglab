@@ -208,5 +208,23 @@ for dev = [0 5e-17]
     cells = cells(:, end:-1:1);
   end
 end
+% data that vary by a few rounding units: same F as for the integers behind them, in every order
+g1 = {[-6 6], [0 12 0 12], [6 18 6 18 6 18]};
+g2 = {[-18 18], [-6 30 -6 30], [6 42 6 42 6 42]};
+near = @(g) cellfun(@(x) 1+eps*x, g, 'UniformOutput', false);
+orders = perms(1:3);
+for k = 1:size(orders, 1)
+  res = statcond(near(g1(orders(k, :))), opt{:});
+  assert(abs(res.stat - 2.5) < tol && ~res.mask, 'Wrong F for nearly constant data');
+  res = statcond(cellfun(@(x) 1i*x, near(g1(orders(k, :))), 'UniformOutput', false), opt{:});
+  assert(abs(res.stat - 2.5) < tol && ~res.mask, 'Wrong F for nearly constant complex data');
+  g = g2([1 1], orders(k, :));
+  res = statcond(near(g), opt{:});
+  ref = statcond(g, opt{:});
+  for e = 1:3
+    assert(abs(res.stat{e} - ref.stat{e}) < tol && ~res.mask{e}, 'Wrong F for nearly constant data');
+  end
+  assert(abs(res.pval{2} - 0.137238) < 1e-6);
+end
 res = statcond({0.1i*ones(1,3), 0.1i*ones(1,5), 0.1i*ones(1,7)}, opt{:});
 assert(isnan(res.stat) && ~res.mask, 'Constant complex data are significant');
