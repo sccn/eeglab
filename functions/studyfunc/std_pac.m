@@ -91,7 +91,6 @@ if nargin < 1
     return;
 end
 
-options = {};
 [g timefargs] = finputcheck(varargin, { ...
                         'components1'    'integer'     []      [];
                         'channels1'      { 'cell','integer' }  { [],[] }     {};
@@ -153,14 +152,11 @@ parameters = { 'wavelet', g.cycles, 'padratio', g.padratio, ...
                'freqs2', g.freqphase, 'wavelet2', g.cyclephase, 'freqscale', g.freqscale, timefargs{:} };
 if length(g.freqs)>0, parameters = { parameters{:} 'freqs' g.freqs }; end
 
-% Check if PAC information found in datasets and if fits requested parameters 
-% ----------------------------------------------------------------------------
-if exist( filenamepac ) && strcmpi(g.recompute, 'off')
+% Compare the requested parameters before reading EEG data. The reader
+% replaces the requested frequency limits with the computed frequency grid.
+if strcmpi(g.recompute, 'off') && pac_matches(filenamepac, prefix, g, parameters)
     fprintf('Use existing file for PAC: %s\n', filenamepac);
-    if ~isempty(g.components1)
-         [X, times, freqs, parameters] = std_readpac(EEG, 1,  g.indices1,  g.indices2, g.timerange, g.freqrange);
-    else [X, times, freqs, parameters] = std_readpac(EEG, 1, -g.indices1, -g.indices2, g.timerange, g.freqrange);
-    end
+    [X, times, freqs, parameters] = std_readpac(filenamepac, prefix, g.indices1, g.indices2, g.timerange, g.freqrange);
     return;
 end
 
@@ -171,22 +167,19 @@ if strcmpi(g.getparams, 'on')
     return;
 end
 
-options = {};
 if ~isempty(g.components1)
     tmpdata = eeg_getdatact(EEG, 'component', [1:size(EEG(1).icaweights,1)]);
 else
     EEG.data = eeg_getdatact(EEG, 'channel', [1:EEG.nbchan], 'rmcomps', g.rmcomps);
-    if ~isempty(g.rmcomps), options = { options{:} 'rmcomps' g.rmcomps }; end
     if ~isempty(g.interp), 
         EEG = eeg_interp(EEG, g.interp, 'spherical'); 
-        options = { options{:} 'interp' g.interp };
     end
     tmpdata = EEG.data;
 end;        
 
 % Compute PAC
 % -----------
-all_pac = [];
+all_pac = struct();
 for k = 1:length(g.indices1)  % for each (specified) component
     for l = 1:length(g.indices2)  % for each (specified) component
         tmpparams = parameters;
@@ -198,7 +191,7 @@ for k = 1:length(g.indices1)  % for each (specified) component
         if strcmpi(g.plot, 'on'), figure; end
         %[logersp,logitc,logbase,times,logfreqs,logeboot,logiboot,alltfX] ...
         [pacvals, times, freqs1, freqs2] = pac( timefdata1, timefdata2, EEG(1).srate, 'tlimits', [EEG.xmin EEG.xmax]*1000, tmpparams{1:end});
-        all_pac = setfield( all_pac, [ prefix int2str(g.indices1(k)) '_' int2str(g.indices2(l)) '_pac' ], squeeze(single(pacvals )));
+        all_pac.(pac_name(prefix, g.indices1(k), g.indices2(l))) = squeeze(single(pacvals));
     end
 end
 
@@ -210,6 +203,8 @@ all_pac.datatype   = 'PAC';
 all_pac.parameters = tmpparams;
 
 if ~isempty(g.channels1)
+    all_pac.rmcomps = g.rmcomps;
+    all_pac.interp = g.interp;
     if ~isempty(EEG(1).chanlocs)
         tmpchanlocs = EEG(1).chanlocs;
         all_pac.chanlabels1   = { tmpchanlocs(g.indices1).labels };
@@ -218,70 +213,72 @@ if ~isempty(g.channels1)
 end
 
 std_savedat( filenamepac , all_pac );
-if ~isempty(g.components1)
-     [X, times, freqs, parameters] = std_readpac(EEG, 1,  g.indices1,  g.indices2, g.timerange, g.freqrange);
-else [X, times, freqs, parameters] = std_readpac(EEG, 1, -g.indices1, -g.indices2, g.timerange, g.freqrange);
+[X, times, freqs, parameters] = std_readpac(filenamepac, prefix, g.indices1, g.indices2, g.timerange, g.freqrange);
+
+function name = pac_name(prefix, i, j)
+name = sprintf('%s%d_%d_pac', prefix, i, j);
+
+function matches = pac_matches(filename, prefix, g, parameters)
+matches = false;
+if ~exist(filename, 'file'), return; end
+metadata = {'parameters'};
+if strcmp(prefix, 'chan')
+    metadata = [metadata {'rmcomps' 'interp'}];
 end
+try
+    names = who('-file', filename);
+    if ~all(ismember([metadata {'times' 'freqs'}], names)), return; end
+    saved = load('-mat', filename, metadata{:});
+catch
+    return;
+end
+if ~isequaln(saved.parameters, parameters), return; end
+if strcmp(prefix, 'chan') && (~isequaln(saved.rmcomps, g.rmcomps) || ~isequaln(saved.interp, g.interp))
+    return;
+end
+for i = g.indices1(:)'
+    for j = g.indices2(:)'
+        if ~any(strcmp(pac_name(prefix, i, j), names)), return; end
+    end
+end
+matches = true;
 
 % --------------------------------------------------------
 % -------------------- READ PAC DATA ---------------------
 % --------------------------------------------------------
-function [pacvals, freqs, timevals, params] = std_readpac(ALLEEG, abset, comp1, comp2, timewindow, freqrange);
-
-if nargin < 5
-    timewindow = [];
-end
-if nargin < 6
-    freqrange = [];
-end
+function [pacvals, freqs, timevals, params] = std_readpac(filename, prefix, comp1, comp2, timewindow, freqrange)
 
 % multiple entry
 % --------------
 if length(comp1) > 1 || length(comp2) > 1
     for index1 = 1:length(comp1)
         for index2 = 1:length(comp2)
-            [tmppac, freqs, timevals, params] = std_readpac(ALLEEG, abset, comp1(index1), comp2(index2), timewindow, freqrange);
+            [tmppac, freqs, timevals, params] = std_readpac(filename, prefix, comp1(index1), comp2(index2), timewindow, freqrange);
             pacvals(index1,index2,:,:,:) = tmppac;
         end
     end
     return;
 end
 
-for k = 1: length(abset)    
-    
-    if comp1 < 0
-        filename = fullfile( ALLEEG(abset(k)).filepath,[ ALLEEG(abset(k)).filename(1:end-3) 'datpac']);
-        comp1   = -comp1;
-        comp2   = -comp2;
-        prefix = 'chan';
-    else    
-        filename = fullfile( ALLEEG(abset(k)).filepath,[ ALLEEG(abset(k)).filename(1:end-3) 'icapac']);
-        prefix = 'comp';
-    end
-    try
-        tmppac = load( '-mat', filename, 'parameters', 'times', 'freqs');
-    catch
-        error( [ 'Cannot read file ''' filename '''' ]);
-    end
-    
-    tmppac.parameters = removedup(tmppac.parameters);
-    params    = struct(tmppac.parameters{:});
-    params.times = tmppac.times;
-    params.freqs = tmppac.freqs;
-    if isempty(comp1)
-        pacvals    = [];
-        freqs  = [];
-        timevals  = [];
-        return;
-    end
-    tmppac   = load( '-mat', filename, 'parameters', 'times', 'freqs', ...
-                     [ prefix int2str(comp1) '_' int2str(comp2) '_pac']);
-    
-    pacall{k} = double(getfield(tmppac, [ prefix int2str(comp1) '_' int2str(comp2) '_pac']));
-    tlen      = length(tmppac.times);
-    flen      = length(tmppac.freqs);
-
+name = pac_name(prefix, comp1, comp2);
+try
+    tmppac = load('-mat', filename, 'parameters', 'times', 'freqs', name);
+catch
+    error( [ 'Cannot read file ''' filename '''' ]);
 end
+tmppac.parameters = removedup(tmppac.parameters);
+params = struct(tmppac.parameters{:});
+params.times = tmppac.times;
+params.freqs = tmppac.freqs;
+if isempty(comp1)
+    pacvals = [];
+    freqs = [];
+    timevals = [];
+    return;
+end
+pacall = double(tmppac.(name));
+tlen = length(tmppac.times);
+flen = length(tmppac.freqs);
 
 % select plotting or clustering time/freq range
 % ---------------------------------------------
@@ -312,13 +309,10 @@ end
 
 % return parameters
 % ----------------
-for cond  = 1:length(abset)
-    try
-        pac = pacall{cond}(fminind:fmaxind,minind:maxind);
-    catch
-        pac = pacall{cond}; % for 'method', 'latphase'
-    end
-    pacvals(:,:,cond) = pac;
+try
+    pacvals = pacall(fminind:fmaxind,minind:maxind);
+catch
+    pacvals = pacall; % for 'method', 'latphase'
 end
 freqs    = tmppac.freqs(fminind:fmaxind);
 timevals = tmppac.times(minind:maxind);
