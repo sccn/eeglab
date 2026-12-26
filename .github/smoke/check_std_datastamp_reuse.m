@@ -430,4 +430,47 @@ for k = 1:3
   after19 = load('-mat', name19, 'trialinfo');
   assert(strcmp(after19.trialinfo(1).condition, 'preview'));
 end
+
+%% 20. An .icaact file, as EEGLAB saved in 2008, is not used
+act20 = @(E) reshape(E.icaweights * E.icasphere * E.data(:,:), size(E.data));
+E = Ebase; oldAct = act20(E); actFile = fullfile(reuseDir, 'A20.icaact');
+fid = fopen(actFile, 'w', 'ieee-le'); fwrite(fid, oldAct(:,:)', 'float32'); fclose(fid);
+E.data(:,100:200,:) = 2 * E.data(:,100:200,:); E.icaact = [];
+for name20 = { 'A20' 'B20' } % the second one has no .icaact file
+  pop_saveset(eeg_checkset(E), 'filename', [ name20{1} '.set' ], 'filepath', reuseDir, 'savemode', 'twofiles');
+end
+actBytes = fileread(actFile);
+what20 = { { 'components', 1:6 } { 'channels', reuseLabels, 'rmcomps', {2} } };
+for loadmode = { 'all' 'info' }
+  setA = pop_loadset('filename', 'A20.set', 'filepath', reuseDir, 'loadmode', loadmode{1});
+  setB = pop_loadset('filename', 'B20.set', 'filepath', reuseDir, 'loadmode', loadmode{1});
+  got = eeg_getdatact(setA, 'component', 1:6); expected = act20(E);
+  assert(max(abs(got(:) - expected(:))) <= 1e-5 * max(abs(expected(:))));
+  for k = 1:2
+    for source = { setA setB }
+      args = { what20{k}{:}, 'fileout', fullfile(reuseDir, [ 'M' source{1}.filename(1:3) ]), ...
+        'savetrials', 'on', 'recompute', 'on', 'trialinfo', struct('condition', repmat({ 'a' }, 1, 18)) };
+      std_erp(source{1}, args{:});
+      std_spec(source{1}, args{:}, 'specmode', 'fft');
+      std_ersp(source{1}, args{:}, 'type', 'ersp', 'cycles', 0, 'nfreqs', 5, 'ntimesout', 6);
+      std_erpimage(source{1}, args{:}, 'nlines', 5, 'smoothing', 2);
+    end
+    if k == 1, pre = 'ica'; field = 'comp1'; what = 'components'; asked = 1; else, pre = 'dat'; field = 'chan1'; what = 'channels'; asked = reuseLabels(1); end
+    for ext = { 'erp' 'spec' 'timef' }
+      got = load('-mat', fullfile(reuseDir, [ 'MA20.' pre ext{1} ])); ref = load('-mat', fullfile(reuseDir, [ 'MB20.' pre ext{1} ]));
+      if ~isfield(got, field), field20 = [ field '_timef' ]; else, field20 = field; end
+      assert(max(abs(got.(field20)(:) - ref.(field20)(:))) <= 1e-5 * max(abs(ref.(field20)(:))));
+    end
+    got = std_readfile(fullfile(reuseDir, [ 'MA20.' pre 'erpim' ]), what, asked); ref = std_readfile(fullfile(reuseDir, [ 'MB20.' pre 'erpim' ]), what, asked);
+    assert(max(abs(got{1}(:) - ref{1}(:))) <= 1e-5 * max(abs(ref{1}(:))));
+  end
+  got = load('-mat', fullfile(reuseDir, 'MA20.icaerp')); % direct projection, in RMS microvolt
+  expected = sqrt(mean(double(setA.icawinv(:,1)).^2)) * reshape(expected(1,:,:), E.pnts, E.trials);
+  assert(max(abs(got.comp1(:) - expected(:))) <= 1e-5 * max(abs(expected(:))));
+end
+assert(isequal(actBytes, fileread(actFile))); % the file of the user is kept
+movefile(actFile, [ actFile '.old' ]);
+assert(std_checkstamp(fullfile(reuseDir, 'MA20.icaerp'), setA, 1:6));
+erpReused = std_erp(setA, 'components', 1, 'fileout', fullfile(reuseDir, 'MA20'), 'savetrials', 'on');
+assert(isequaln(squeeze(erpReused), got.comp1));
 clear interpCleanup reuseCleanup;
