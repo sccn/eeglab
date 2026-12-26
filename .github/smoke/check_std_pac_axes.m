@@ -63,4 +63,33 @@ STUDY = std_readpac(STUDY, E, 'clusters1', 1, 'clusters2', 2, 'forceread', 'on')
 assert(isequal(STUDY.cluster(1).pactimes, comp.times));
 assert(isequal(STUDY.cluster(1).pacfreqs, comp.freqs));
 assert(isequal(STUDY.cluster(1).pacdata{2}{1,1}, double(comp.comp1_2_pac)));
+
+% Reading without PAC settings left both files unchanged (#1354).
+chanfile = fullfile(E.filepath, 'S1.datpac');
+assert(isequaln(load('-mat', chanfile), chan));
+assert(isequaln(load('-mat', fullfile(E.filepath, 'S1.icapac')), comp));
+
+% The saved rmcomps and interp are used too. Marked values show a real read.
+std_pac(E, channels{:}, opts{:}, 'rmcomps', 1, 'interp', E.chanlocs);
+marked = load('-mat', chanfile);
+marked.chan1_2_pac(1) = 12345;
+std_savedat(chanfile, marked);
+marked = load('-mat', chanfile);
+STUDY = std_readpac(STUDY, E, channels{:}, 'forceread', 'on');
+assert(isequal(STUDY.changrp(1).pacdata{2}{1,1}, double(marked.chan1_2_pac)));
+assert(isequaln(load('-mat', chanfile), marked));
+
+% A pair absent from the file is computed with the saved settings.
+STUDY = std_readpac(STUDY, E, 'channels1', L(2), 'channels2', L(1), 'forceread', 'on');
+ref = std_pac(E, 'channels1', L(2), 'channels2', L(1), opts{:}, ...
+  'rmcomps', 1, 'interp', E.chanlocs, 'recompute', 'on');
+assert(isequaln(STUDY.changrp(2).pacdata{1}{1,1}, ref));
+
+% A setting from the caller, or a recomputation, does not use the saved ones.
+for request = {{'freqphase', 6}, {'nfreqs', 6}, {'recompute', 'on'}}
+  std_pac(E, channels{:}, opts{:}, 'recompute', 'on');
+  STUDY = std_readpac(STUDY, E, channels{:}, 'forceread', 'on', request{1}{:});
+  ref = std_pac(E, channels{:}, request{1}{:}, 'recompute', 'on');
+  assert(isequaln(STUDY.changrp(1).pacdata{2}{1,1}, ref));
+end
 clear cleanup

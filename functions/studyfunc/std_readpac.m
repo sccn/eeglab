@@ -14,6 +14,13 @@
 %                the parent cluster (1) and any 'NotClust' clusters}
 %  'freqrange' - [min max] frequency range {default: whole measure range}
 %  'timerange' - [min max] time range {default: whole measure epoch}
+%  'recompute' - ['on'|'off'] 'on' forces recomputation of PAC {default: 'off'}
+%
+% Other optional inputs are passed on to STD_PAC, including its PAC settings
+% ('freqs', 'freqphase', 'cycles', ...). Without any PAC setting, the settings
+% stored in the PAC file of each dataset are used, so the saved values are read
+% and the file is left unchanged. If any PAC setting is given, the others take
+% the default values of STD_PAC, and a file with other settings is replaced.
 %
 % Output:
 %    STUDY     - (possibly) updated STUDY structure
@@ -159,10 +166,10 @@ for ind1 = 1:len1 % usually only one channel/component
                                 labels1 = {EEG.chanlocs(allinds1{c,g}(inds1)).labels};
                                 labels2 = {EEG.chanlocs(allinds2{c,g}(inds2)).labels};
                                 [pacarraytmp, alltimes, allfreqs] = std_pac(EEG, 'channels1', labels1, 'channels2', labels2, ...
-                                    'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, moreopts{:});
+                                    'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, 'savedparams', 'on', moreopts{:});
                             else
                                 [pacarraytmp, alltimes, allfreqs] = std_pac(EEG, 'components1', allinds1{c,g}(inds1), 'components2', allinds2{c,g}(inds2), ...
-                                    'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, moreopts{:});
+                                    'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, 'savedparams', 'on', moreopts{:});
                             end
                             
                             % collapse first 2 dimensions (comps x comps)
