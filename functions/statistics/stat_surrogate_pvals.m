@@ -14,8 +14,9 @@
 %                   distribution(i,j,k,...,:) is a collection of n samples
 %                   from a surrogate distribution.
 %   observed:       [d1 x d2 x ... x dM] matrix of observations.
-%   tail:           'one' or 'right' (right tail), 'left' (left tail), or
-%                   'both' (two sided test, twice the smaller tail capped at 1)
+%   tail:           'one', 'right' or 'upper' (right tail), 'left' or 'lower'
+%                   (left tail), or 'both' (two sided test, twice the smaller
+%                   tail capped at 1)
 % Outputs:
 %   
 %   pvals:          [d1 x d2 x ... x dM] matrix of p values specifying
@@ -67,14 +68,14 @@ tol(isinf(tol)) = 0;
 p_right = (1 + sum(bsxfun(@ge, distribution, observed-tol), numDims)) / (n+1);
 p_left  = (1 + sum(bsxfun(@le, distribution, observed+tol), numDims)) / (n+1);
 
-if any(strcmpi(tail, {'right', 'one'}))
+if any(strcmpi(tail, {'right', 'upper', 'one'}))
 	pvals = p_right;
-elseif strcmpi(tail, 'left')
+elseif any(strcmpi(tail, {'left', 'lower'}))
 	pvals = p_left;
 elseif strcmpi(tail, 'both')
 	pvals = min(1, 2*min(p_right, p_left));
 else
-	error('invalid value for tail: "%s", should be left, right, one or both', tail);
+	error('invalid value for tail: "%s", should be left, lower, right, upper, one or both', tail);
 end
 pvals(isnan(observed)) = NaN; % undefined statistic, for example identical conditions
 
