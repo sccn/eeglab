@@ -271,6 +271,8 @@ if isempty(chans) || all(~ishandle(chans))
     % insert "no data channels" in channel structure
     % ----------------------------------------------
     nbchan = length(chans);
+    emptychans = isempty(chans) && nargincopy < 3; % window call with no channel: placeholder channel
+    if emptychans, chans = struct('labels', 'E1'); end
     [tmp, chaninfo, chans] = eeg_checkchanlocs(chans, chaninfo);
 
     if isfield(chaninfo, 'shrink') && ~isempty(chaninfo.shrink)
@@ -299,7 +301,9 @@ if nargincopy < 3 && isstruct(chans)
     % lookup channel locations if necessary
     % -------------------------------------
     if ~all(cellfun('isempty', {chans.labels})) && all(cellfun('isempty', {chans.theta}))
-        [chans chaninfo urchans com] = pop_chanedit(chans, chaninfo, 'lookupgui', []);
+        lookupmode = 'lookupgui';
+        if emptychans, lookupmode = 'importgui'; end
+        [chans chaninfo urchans com] = pop_chanedit(chans, chaninfo, lookupmode, []);
         for index = 1:length(chans)
             chans(index).ref       = '';
             chans(index).datachan  = 1;
@@ -874,7 +878,7 @@ else
                     error('Wrong value for nose direction');
                 end
                 
-            case 'lookupgui'
+            case { 'lookupgui' 'importgui' }
                     standardchans = { 'Fp1' 'Fpz' 'Fp2' 'Nz' 'AF9' 'AF7' 'AF3' 'AFz' 'AF4' 'AF8' 'AF10' 'F9' 'F7' 'F5' ...
                         'F3' 'F1' 'Fz' 'F2' 'F4' 'F6' 'F8' 'F10' 'FT9' 'FT7' 'FC5' 'FC3' 'FC1' 'FCz' 'FC2' ...
                         'FC4' 'FC6' 'FT8' 'FT10' 'T9' 'T7' 'C5' 'C3' 'C1' 'Cz' 'C2' 'C4' 'C6' 'T8' 'T10' ...
@@ -957,11 +961,14 @@ else
                             'tmpval = get(gcbo, ''value'');' ...
                             'set(findobj(gcbf, ''tag'', ''elec''), ''string'', tmpdat(tmpval).filename);' ...
                             'clear tmpval tmpdat;' ];
-                        if ~isfield(chans, 'theta'),                    message =1;
-                        elseif all(cellfun('isempty', {chans.theta })), message =1;
-                        else                                            message =2;
-                        end
-                        if message == 1
+                        emptychans = strcmpi(args{curfield}, 'importgui');
+                        defaultfile = chantemplate(defaulttemplate).filename;
+                        if emptychans
+                            defaultfile = '';
+                            textcomment = strvcat('There are no channel locations. To load a location file, click "..."', ...
+                                'and select a file, then click OK. To open the editor without a file,', ...
+                                'leave the field blank and click OK, or click Cancel.');
+                        elseif ~isfield(chans, 'theta') || all(cellfun('isempty', {chans.theta}))
                             textcomment = strvcat('Only channel labels are present currently, but some of these labels have known', ...
                                 'positions. Do you want to look up coordinates for these channels using the electrode', ...
                                 'file below? If you have a channel location file for this dataset, press cancel, then', ...
@@ -975,15 +982,15 @@ else
                             { 'style' 'popupmenu'  'string' { chantemplate.description } ...
                             'callback' setmodel 'value' defaulttemplate } ...
                             { } ...
-                            { 'style' 'edit'       'string' chantemplate(defaulttemplate).filename 'tag' 'elec' } ...
+                            { 'style' 'edit'       'string' defaultfile 'tag' 'elec' } ...
                             { 'style' 'pushbutton' 'string' '...' 'callback' commandload } ...
                             { } ...
-                            { 'style' 'checkbox'   'string' 'Import file instead and erase all channels' } ...
+                            { 'style' 'checkbox'   'string' 'Import file instead and erase all channels' 'value' emptychans } ...
                             { } };
 %                             { 'Style', 'checkbox', 'value', 0, 'string','Overwrite Original Channels' } };
 
                         res = inputgui( { 1 [1 0.3] [1 0.3] 1 1 1 }, uilist, 'pophelp(''pop_chanedit'')', 'Look up channel locations?', chantemplate, 'normal', [3 1 1 1 1 1] );
-                        if ~isempty(res)
+                        if ~isempty(res) && (~emptychans || ~isempty(strtrim(res{2})))
                             chaninfo.filename = res{2};
                             if res{3}
                                 args{ curfield   } = 'load';
