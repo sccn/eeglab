@@ -52,7 +52,8 @@
 %                to compute a more accurate value for the degree of freedom
 %                using the formula for inhomogenous variance (see
 %                ttest2_cell function). Default is 'inhomegenous'.
-%   'surrog'   = surrogate data array (see output).
+%   'surrog'   = surrogate data array (see output). The supplied number of
+%                draws overrides 'naccu'.
 %   'stats'    = F- or T-value array (see output).
 %   'tail'     = ['one'|'two'] run one-tailed (F-test) or two tailed
 %                (T-test). This option is only relevant when using the
@@ -443,8 +444,25 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         end
         myfprintf(verb,'\n');
     else
-        surrogval = g.surrog;
-        ori_vals  = g.stats;
+        % Use the same points by draws layout as internally generated surrogates.
+        npts = prod(nd);
+        if iscell(g.surrog)
+            nrows = cellfun('size', g.surrog, 1);
+        else
+            nrows = size(g.surrog, 1);
+        end
+        if npts > 1 && any(nrows(:) ~= nd(1) & nrows(:) ~= npts)
+            error('statcond:surrogSize', 'Surrogates must match the data or have %d rows, with draws last.', npts);
+        end
+        if iscell(g.surrog)
+            surrogval = cellfun(@(x) reshape(x, npts, []), g.surrog, 'UniformOutput', false);
+            ori_vals  = cellfun(@(x) reshape(x, npts, 1), g.stats, 'UniformOutput', false);
+            g.naccu   = size(surrogval{1}, 2);
+        else
+            surrogval = reshape(g.surrog, npts, []);
+            ori_vals  = reshape(g.stats, npts, 1);
+            g.naccu   = size(surrogval, 2);
+        end
         df        = [];
     end
     
