@@ -349,9 +349,10 @@ if ~isempty(opt.channels)
         std_chantopo(erpdata, 'groupstats', pgroup, 'condstats', pcond, 'interstats', pinter, 'caxis', params.ylim, ...
                                  'mode', opt.avgmode, 'chanlocs', locs, 'threshold', alpha, 'titles', alltitles, 'topoplotopt', opt.topoplotopt, 'effect', stats.effect);
     else
+        chanunit = signalunit(STUDY, ALLEEG, opt, []);
         std_plotcurve(alltimes, erpdata, 'groupstats', pgroup, 'legend', alllegends, 'condstats', pcond, 'interstats', pinter, ...
             'chanlocs', locs, 'titles', alltitles, 'plotsubjects', opt.plotsubjects, 'plotstderr', params.plotstderr, ...
-            'condnames', allconditions, 'groupnames', allgroups, 'unitx', unity, plotcurveopt{:});
+            'condnames', allconditions, 'groupnames', allgroups, 'unitx', unity, 'chanunit', chanunit, plotcurveopt{:});
     end
 
     set(gcf,'name',['Channel ' datatypestr ]);
@@ -417,9 +418,10 @@ else
                                  'effect', stats.effect, 'factor1', condname, 'factor2', groupname);
         
         if length(opt.clusters) > 1 && index < length(opt.clusters), alllegends = {}; end
+        chanunit = signalunit(STUDY, ALLEEG, opt, opt.clusters(index));
         std_plotcurve(alltimes, erpdata2, 'condnames', allconditions, 'legend', alllegends, 'groupnames', allgroups, 'plotstderr', params.plotstderr, ...
                                           'titles', alltitles, 'groupstats', pgroup, 'condstats', pcond, 'interstats', pinter, ...
-                                          'plotsubjects', opt.plotsubjects, 'unitx', unity, plotcurveopt{:});
+                                          'plotsubjects', opt.plotsubjects, 'unitx', unity, 'chanunit', chanunit, plotcurveopt{:});
 %--------------------------------------------------------------------------                                      
         if all([strcmp(opt.plotsubjects,'on') strcmp(opt.detachplots,'on')])
             
@@ -442,6 +444,87 @@ else
             axcopy(haxis(i));
         end
     end 
+end
+
+% Use the original sensors, before merging locations or averaging channels.
+function unit = signalunit(STUDY, ALLEEG, opt, cluster)
+
+design = STUDY.design(opt.design);
+subjects = design.cases.value;
+if isempty(cluster) && ~isempty(opt.subject), subjects = {opt.subject}; end
+datasets = find(ismember({STUDY.datasetinfo.subject}, subjects));
+if ~isempty(cluster)
+    sets = STUDY.cluster(cluster).sets;
+    if ~isempty(opt.comps), sets = sets(:,opt.comps); end
+    datasets = intersect(datasets, sets(:)');
+end
+
+sensors = struct('type', {}, 'unit', {});
+trialcounts = [ALLEEG.trials];
+for d = datasets(:)'
+    % Check each dataset separately. Subjects can have different event fields.
+    % An averaged set index can hide other datasets pooled into the same cell.
+    if ~isempty(design.variable)
+        trials = std_combtrialinfo(STUDY.datasetinfo, d, trialcounts);
+        if ~all(isfield(trials, {design.variable.label})), continue; end
+        keep = true(1, length(trials));
+        for factor = design.variable(:)'
+            values = factor.value;
+            if isfield(factor, 'vartype') && strcmpi(factor.vartype, 'continuous')
+                if ~ischar(values), values = ''; end
+                values = {values};
+            end
+            match = false(size(keep));
+            for k = 1:length(values)
+                match(std_gettrialsind(trials, factor.label, values{k})) = true;
+            end
+            keep = keep & match;
+        end
+        if ~any(keep), continue; end
+    end
+
+    locs = ALLEEG(d).chanlocs;
+    if isempty(cluster)
+        labels = lower({locs.labels});
+        requested = lower(opt.channels);
+        use = ismember(labels, requested);
+        % Only a missing channel saved in this measure was interpolated.
+        missing = requested(~ismember(requested, labels));
+        if ~isempty(missing) && isfield(locs, 'theta') && ...
+                hasinterpolated(STUDY.datasetinfo, d, opt.datatype, missing)
+            use = use | ~cellfun('isempty', {locs.theta});
+        end
+        if ~any(use), continue; end
+        locs = locs(use);
+    else
+        locs = locs(ALLEEG(d).icachansind);
+    end
+    % Location structures need not have the same fields across datasets.
+    selected = struct('type', cell(1, length(locs)), 'unit', []);
+    if isfield(locs, 'type'), [selected.type] = locs.type; end
+    if isfield(locs, 'unit'), [selected.unit] = locs.unit; end
+    sensors = [sensors selected];
+end
+unit = eeg_chanunit(sensors);
+
+% Match std_readdata's subject and session files. Read only the labels.
+function found = hasinterpolated(info, d, datatype, missing)
+
+sessions = {info.session};
+sessions(cellfun(@isempty, sessions)) = {1};
+sessions = cellfun(@num2str, sessions, 'uniformoutput', false);
+subject = info(d).subject;
+same = strcmp({info.subject}, subject) & strcmp(sessions, sessions{d});
+folder = info(find(same, 1)).filepath;
+suffix = ['.dat' datatype];
+file = fullfile(folder, [subject suffix]);
+if length(unique(sessions)) > 1 || ~exist(file, 'file')
+    file = fullfile(folder, [subject '_ses-' std_sessionstr(info(d).session) suffix]);
+end
+found = false;
+if exist(file, 'file')
+    saved = load('-mat', file, 'labels');
+    found = any(ismember(missing, lower(saved.labels)));
 end
 
 % Keep the x axis unit for figure titles. SPEC omits DC and is not per Hz.

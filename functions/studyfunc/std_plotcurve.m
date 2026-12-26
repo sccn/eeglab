@@ -65,6 +65,8 @@
 %                  or channels {default: 'off'}
 % 'singlesubject' - ['on'|'off'] set to 'on' to plot single subject.
 %                  {default: 'off'}
+% 'chanunit'     - [string] common signal unit from eeg_chanunit, before
+%                  channel averaging. Defaults to eeg_chanunit(chanlocs).
 % 'ylim'         - [min max] ordinate limits for ERP and spectrum plots
 %                  {default: all available data}
 %
@@ -115,6 +117,7 @@ opt = finputcheck( varargin, { 'ylim'          'real'   []              [];
                                'filter'        'real'   []              [];
                                'threshold'     'real'   []              NaN;
                                'unitx'         'string' { 'ms','hz','rmsms','rmshz','hzpsd','rmshzpsd','hzdb','rmshzdb','hzdev' }   'ms';
+                               'chanunit'      'string' []              '';
                                'chanlocs'      'struct' []              struct('labels', {});
                                'plotsubjects'  'string' { 'on','off' }  'off';
                                'condnames'   'cell'   []   {};
@@ -304,12 +307,20 @@ end
 
 % labels
 % ------
-if strcmpi(opt.unitx, 'ms'),        xlab = 'Time (ms)';      ylab = 'Potential (\muV)';
-elseif strcmpi(opt.unitx, 'rmsms'), xlab = 'Time (ms)';      ylab = 'Potential (RMS \muV)';
-elseif strcmpi(opt.unitx, 'hz'),    xlab = 'Frequency (Hz)'; ylab = 'Log Power 10*log_{10}(\muV^{2})'; % ylab = 'Power (10*log_{10}(\muV^{2}))'; 
-elseif strcmpi(opt.unitx, 'rmshz'), xlab = 'Frequency (Hz)'; ylab = 'RMS(10*log_{10}(\muV^{2}))';
-elseif strcmpi(opt.unitx, 'hzpsd'),    xlab = 'Frequency (Hz)'; ylab = 'Log Power Spectral Density 10*log_{10}(\muV^{2}/Hz)'; % ylab = 'Power (10*log_{10}(\muV^{2}))'; 
-elseif strcmpi(opt.unitx, 'rmshzpsd'), xlab = 'Frequency (Hz)'; ylab = 'RMS(10*log_{10}(\muV^{2}/Hz))';
+unit = opt.chanunit;
+if isempty(unit), unit = eeg_chanunit(opt.chanlocs); end
+if any(strcmpi(opt.unitx, {'ms', 'rmsms'}))
+    xlab = 'Time (ms)';
+    quantity = 'Amplitude';
+    if strcmp(unit, '\muV'), quantity = 'Potential'; end
+    % Only squared units need the grouping parentheses around T/m.
+    if unit(1) == '(' && unit(end) == ')', unit = unit(2:end-1); end
+    if strcmpi(opt.unitx, 'rmsms'), unit = ['RMS ' unit]; end
+    ylab = [quantity ' (' unit ')'];
+elseif strcmpi(opt.unitx, 'hz'),       xlab = 'Frequency (Hz)'; ylab = ['Log Power 10*log_{10}(' unit '^{2})'];
+elseif strcmpi(opt.unitx, 'rmshz'),    xlab = 'Frequency (Hz)'; ylab = ['RMS(10*log_{10}(' unit '^{2}))'];
+elseif strcmpi(opt.unitx, 'hzpsd'),    xlab = 'Frequency (Hz)'; ylab = ['Log Power Spectral Density 10*log_{10}(' unit '^{2}/Hz)'];
+elseif strcmpi(opt.unitx, 'rmshzpsd'), xlab = 'Frequency (Hz)'; ylab = ['RMS(10*log_{10}(' unit '^{2}/Hz))'];
 elseif strcmpi(opt.unitx, 'hzdb'),     xlab = 'Frequency (Hz)'; ylab = 'Spectrum (dB)';
 elseif strcmpi(opt.unitx, 'rmshzdb'),  xlab = 'Frequency (Hz)'; ylab = 'RMS of spectrum (dB)';
 elseif strcmpi(opt.unitx, 'hzdev'),    xlab = 'Frequency (Hz)'; ylab = 'Deviation from subject mean (dB)';
