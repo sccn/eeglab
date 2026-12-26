@@ -22,9 +22,11 @@
 % Outputs:
 %   OUTEEG     - Output dataset
 %
-% Note: If dataset is continuous, channel means are removed separately 
-%       for each continuous data region, respecting 'boundary' events 
-%       marking boundaries of excised or concatenated data portions.
+% Note: On continuous data without 'boundary' events, the mean of the
+%       selected range is subtracted from the whole recording. With
+%       'boundary' events, each piece of the range between boundaries
+%       loses its own mean. Samples outside the range are unchanged.
+%       If no range is given, each continuous region loses its own mean.
 %       When one epoch remains and has a valid EEG.etc.oneepoch record,
 %       timerange is in milliseconds relative to the time-locking event.
 %       Otherwise timerange is counted from the first sample. A single
@@ -199,12 +201,12 @@ if EEG.trials == 1 && ~isepoch && ~isempty(EEG.event) ...
     boundaries = eeg_findboundaries(tmpevent);
 	if ~isempty(boundaries) % this is crashing
         fprintf('Pop_rmbase(): finding continuous data discontinuities\n');
-        boundaries = round([ tmpevent(boundaries).latency ] -0.5-pointrange(1)+1);
-        boundaries(boundaries>=pointrange(end)-pointrange(1)) = [];
+        boundaries = round([ tmpevent(boundaries).latency ] -0.5);
+        boundaries(boundaries>=EEG.pnts) = [];
         boundaries(boundaries<1) = [];
-        boundaries = [0 boundaries pointrange(end)-pointrange(1)+1];
+        boundaries = [0 unique(boundaries) EEG.pnts];
         for index=1:length(boundaries)-1
-            tmprange = [boundaries(index)+1:boundaries(index+1)];
+            tmprange = unique(pointrange(pointrange > boundaries(index) & pointrange <= boundaries(index+1)));
             if length(tmprange) > 1
                 % Bug fix: rmbase should only process chanlist channels, not all channels
                 EEG.data(chanlist,tmprange) = rmbase( EEG.data(chanlist,tmprange), length(tmprange), ...
