@@ -19,6 +19,9 @@
 % Note:
 %       Multiple filenames and filepaths may be specified. If more than one,
 %       the output EEG variable will be an array of EEG structures.
+%       Flat v6 or v7 .set files with 'times' must include 'chanlocs' and
+%       'event'. Both fields may be empty. If the file was cut between
+%       fields, load('-mat', filename) can still read the remaining fields.
 % Output
 %   EEGOUT - EEG dataset structure or array of structures
 %
@@ -223,6 +226,23 @@ else
                 end
             end
         else
+            % A flat MAT file cut between variables can load without a warning.
+            required = {'chanlocs', 'event'};
+            missing = required(~isfield(TMPVAR, required));
+            if isfield(TMPVAR, 'times') && ~isempty(missing)
+                fid = fopen(filename, 'rb');
+                if fid ~= -1
+                    header = fread(fid, 10, '*char')';
+                    fclose(fid);
+                    if strcmp(header, 'MATLAB 5.0')
+                        error('EEGLAB:pop_loadset:incomplete', ...
+                            ['pop_loadset(): %s is incomplete (missing fields: %s). ' ...
+                             'The file was probably cut short while it was saved or copied. ' ...
+                             'Restore an intact copy or save the dataset again.'], ...
+                            filename, strjoin(missing, ', '));
+                    end
+                end
+            end
             EEG = checkoldformat(TMPVAR);
             [ EEG.filepath EEG.filename ext ] = fileparts( g.filename{ifile} );
             EEG.filename = [ EEG.filename ext ];
