@@ -349,9 +349,10 @@ if ~isempty(opt.channels)
         std_chantopo(erpdata, 'groupstats', pgroup, 'condstats', pcond, 'interstats', pinter, 'caxis', params.ylim, ...
                                  'mode', opt.avgmode, 'chanlocs', locs, 'threshold', alpha, 'titles', alltitles, 'topoplotopt', opt.topoplotopt, 'effect', stats.effect);
     else
+        chanunit = signalunit(STUDY, ALLEEG, opt, []);
         std_plotcurve(alltimes, erpdata, 'groupstats', pgroup, 'legend', alllegends, 'condstats', pcond, 'interstats', pinter, ...
             'chanlocs', locs, 'titles', alltitles, 'plotsubjects', opt.plotsubjects, 'plotstderr', params.plotstderr, ...
-            'condnames', allconditions, 'groupnames', allgroups, 'unitx', unity, plotcurveopt{:});
+            'condnames', allconditions, 'groupnames', allgroups, 'unitx', unity, 'chanunit', chanunit, plotcurveopt{:});
     end
 
     set(gcf,'name',['Channel ' datatypestr ]);
@@ -417,9 +418,10 @@ else
                                  'effect', stats.effect, 'factor1', condname, 'factor2', groupname);
         
         if length(opt.clusters) > 1 && index < length(opt.clusters), alllegends = {}; end
+        chanunit = signalunit(STUDY, ALLEEG, opt, opt.clusters(index));
         std_plotcurve(alltimes, erpdata2, 'condnames', allconditions, 'legend', alllegends, 'groupnames', allgroups, 'plotstderr', params.plotstderr, ...
                                           'titles', alltitles, 'groupstats', pgroup, 'condstats', pcond, 'interstats', pinter, ...
-                                          'plotsubjects', opt.plotsubjects, 'unitx', unity, plotcurveopt{:});
+                                          'plotsubjects', opt.plotsubjects, 'unitx', unity, 'chanunit', chanunit, plotcurveopt{:});
 %--------------------------------------------------------------------------                                      
         if all([strcmp(opt.plotsubjects,'on') strcmp(opt.detachplots,'on')])
             
@@ -443,6 +445,55 @@ else
         end
     end 
 end
+
+% Use the original sensors, before merging locations or averaging channels.
+function unit = signalunit(STUDY, ALLEEG, opt, cluster)
+
+design = STUDY.design(opt.design);
+subjects = design.cases.value;
+if isempty(cluster) && ~isempty(opt.subject), subjects = {opt.subject}; end
+datasets = find(ismember({STUDY.datasetinfo.subject}, subjects));
+if ~isempty(cluster)
+    sets = STUDY.cluster(cluster).sets;
+    if ~isempty(opt.comps), sets = sets(:,opt.comps); end
+    datasets = intersect(datasets, sets(:)');
+end
+
+% An averaged set index can hide other datasets pooled into the same cell.
+% Keep trials matching any level of each factor, as in std_readfile.
+if ~isempty(design.variable) && ~isempty(datasets)
+    trials = std_combtrialinfo(STUDY.datasetinfo, datasets, [ALLEEG.trials]);
+    keep = true(1, length(trials));
+    for factor = design.variable(:)'
+        values = factor.value;
+        if isfield(factor, 'vartype') && strcmpi(factor.vartype, 'continuous')
+            if ~ischar(values), values = ''; end
+            values = {values};
+        end
+        match = false(size(keep));
+        for k = 1:length(values)
+            match(std_gettrialsind(trials, factor.label, values{k})) = true;
+        end
+        keep = keep & match;
+    end
+    datasets = unique([trials(keep).index]);
+end
+
+sensors = struct('type', {}, 'unit', {});
+for d = datasets(:)'
+    locs = ALLEEG(d).chanlocs;
+    if isempty(cluster)
+        locs = locs(ismember(lower({locs.labels}), lower(opt.channels)));
+    else
+        locs = locs(ALLEEG(d).icachansind);
+    end
+    % Location structures need not have the same fields across datasets.
+    selected = struct('type', cell(1, length(locs)), 'unit', []);
+    if isfield(locs, 'type'), [selected.type] = locs.type; end
+    if isfield(locs, 'unit'), [selected.unit] = locs.unit; end
+    sensors = [sensors selected];
+end
+unit = eeg_chanunit(sensors);
 
 % Keep the x axis unit for figure titles. SPEC omits DC and is not per Hz.
 function unit = curveunit(unit, fileparams)
