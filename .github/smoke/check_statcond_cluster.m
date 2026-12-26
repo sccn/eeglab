@@ -70,20 +70,50 @@ for k = 1:size(tests, 1)
     flat = reshape(r.surrog, 20, 199);
     replay = statcond(data, opt{:}, 'surrog', flat, 'stats', r.stat(:), 'naccu', 200);
     assert(isequal(replay.pval, r.pval) && isequal(replay.surrog, r.surrog));
-    bad = flat';
+  elseif k == 2
+    replay = statcond(data, opt{:}, 'surrog', r.surrog, 'stats', r.stat.');
+    assert(isequal(replay.pval, r.pval) && isequal(replay.stat, r.stat));
   elseif iscell(r.surrog)
-    bad = r.surrog;
-    bad{2} = reshape(bad{2}, 20, 199)';
-  else
-    continue;
+    twoWay = data;
+    effects = r;
   end
+end
 
-  % A transposed surrogate must not be silently reshaped.
+% A wrong feature shape can still contain a whole number of flat draws.
+pair = groups(1:2);
+singlePoint = {reshape(pair{1}(1, 1, :), 1, 12), reshape(pair{2}(1, 1, :), 1, 12)};
+opt = {'method', 'perm', 'alpha', .05, 'structoutput', 'on', 'verbose', 'off'};
+p = statcond(pair, opt{:}, 'naccu', 200);
+channels = squeeze(p.surrog(:, 1, :));
+transposed = effects.surrog;
+transposed{2} = reshape(transposed{2}, 20, 199).';
+unequal = effects.surrog;
+unequal{2} = unequal{2}(:, :, 1:end-1);
+wrongStats = effects.stat;
+wrongStats{3} = wrongStats{3}.';
+invalid = {
+  pair,        reshape(p.surrog, 20, 200).', p.stat,            'on',  'statcond:surrogSize'
+  pair,        p.surrog(:, 1:2, :),          p.stat,            'on',  'statcond:surrogSize'
+  pair,        channels,                     p.stat,            'off', 'statcond:surrogSize'
+  pair,        reshape(p.surrog, 4, 5, 2, 100), p.stat,         'off', 'statcond:surrogSize'
+  singlePoint, channels,                     p.stat(1),         'off', 'statcond:surrogSize'
+  pair,        p.surrog,                     p.stat.',          'off', 'statcond:statsSize'
+  pair,        p.surrog,                     {p.stat},          'off', 'statcond:statsSize'
+  pair,        p.surrog,                     [],                'off', 'statcond:statsSize'
+  pair,        [],                           p.stat,            'off', 'statcond:surrogSize'
+  twoWay,      transposed,                   effects.stat,      'on',  'statcond:surrogSize'
+  twoWay,      unequal,                      effects.stat,      'off', 'statcond:surrogSize'
+  twoWay,      effects.surrog(1:2),          effects.stat(1:2), 'off', 'statcond:surrogSize'
+  twoWay,      effects.surrog,               wrongStats,        'off', 'statcond:statsSize'
+  twoWay,      effects.surrog,               effects.stat(1:2), 'off', 'statcond:statsSize'
+};
+for k = 1:size(invalid, 1)
+  [data, surrog, stats, cluster, expected] = invalid{k, :};
   rejected = false;
   try
-    statcond(data, opt{:}, 'surrog', bad, 'stats', r.stat);
+    statcond(data, opt{:}, 'cluster', cluster, 'surrog', surrog, 'stats', stats);
   catch err
-    rejected = strcmp(err.identifier, 'statcond:surrogSize');
+    rejected = strcmp(err.identifier, expected);
   end
-  assert(rejected, 'Expected a surrogate size error in case %d', k);
+  assert(rejected, 'Expected %s for invalid input %d', expected, k);
 end

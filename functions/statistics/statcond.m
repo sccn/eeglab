@@ -262,6 +262,9 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         data{index} = reshape(data{index}, [prod(nd) size(data{index},myndims(data{index}))]);
     end
     
+    if isempty(g.surrog) && any(strcmpi('surrog', varargin(1:2:end)))
+        error('statcond:surrogSize', 'Supplied surrogates must be nonempty.');
+    end
     if ~strcmpi(g.method, 'param') && isempty(g.surrog)
          tmpsize   = size(data{1});
          surrogval = zeros([ tmpsize(1:end-1) g.naccu ], 'single');
@@ -445,23 +448,25 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         myfprintf(verb,'\n');
     else
         % Use the same points by draws layout as internally generated surrogates.
-        npts = prod(nd);
-        if iscell(g.surrog)
-            nrows = cellfun('size', g.surrog, 1);
-        else
-            nrows = size(g.surrog, 1);
+        twoWay = size(data, 1) > 1;
+        if iscell(g.surrog) ~= twoWay || (twoWay && numel(g.surrog) ~= 3)
+            error('statcond:surrogSize', 'Use three surrogate arrays for two-way ANOVA and a single array otherwise.');
         end
-        if npts > 1 && any(nrows(:) ~= nd(1) & nrows(:) ~= npts)
-            error('statcond:surrogSize', 'Surrogates must match the data or have %d rows, with draws last.', npts);
+        if iscell(g.stats) ~= twoWay || (twoWay && numel(g.stats) ~= 3)
+            error('statcond:statsSize', 'Supply one statistics array for each surrogate array.');
         end
-        if iscell(g.surrog)
-            surrogval = cellfun(@(x) reshape(x, npts, []), g.surrog, 'UniformOutput', false);
-            ori_vals  = cellfun(@(x) reshape(x, npts, 1), g.stats, 'UniformOutput', false);
-            g.naccu   = size(surrogval{1}, 2);
+        if twoWay
+            for index = 1:3
+                [surrogval{index}, ori_vals{index}] = flatten_supplied(g.surrog{index}, g.stats{index}, nd);
+            end
+            draws = cellfun('size', surrogval, 2);
+            if any(draws ~= draws(1))
+                error('statcond:surrogSize', 'All ANOVA effects must have the same number of draws.');
+            end
+            g.naccu = draws(1);
         else
-            surrogval = reshape(g.surrog, npts, []);
-            ori_vals  = reshape(g.stats, npts, 1);
-            g.naccu   = size(surrogval, 2);
+            [surrogval, ori_vals] = flatten_supplied(g.surrog, g.stats, nd);
+            g.naccu = size(surrogval, 2);
         end
         df        = [];
     end
@@ -582,6 +587,24 @@ function [t, df] = ttest_cell_select( res, paired, homogenous)
     else
         [t, df] = ttest2_cell( res{1}, res{2}, homogenous);
     end
+
+% Check the feature dimensions before flattening, including implicit trailing ones.
+function [s, t] = flatten_supplied(s, t, nd)
+    npts = prod(nd);
+    sz = size(s);
+    sz(end+1:length(nd)+1) = 1;
+    flat = ismatrix(s) && size(s, 1) == npts;
+    if ~isnumeric(s) || isempty(s) || ~(flat || isequal(sz, [nd sz(end)]))
+        error('statcond:surrogSize', 'Surrogates must match the data or have %d rows, with draws last.', npts);
+    end
+    sz = size(t);
+    sz(end+1:length(nd)) = 1;
+    flat = isequal(size(t), [npts 1]) || (isscalar(nd) && isequal(size(t), [1 npts]));
+    if ~isnumeric(t) || isempty(t) || ~(flat || isequal(sz, nd))
+        error('statcond:statsSize', 'Statistics must match the data or be a column of %d values.', npts);
+    end
+    s = reshape(s, npts, []);
+    t = reshape(t, npts, 1);
 
 % compute surrogate statistics, in blocks of draws when the data are large
 % ------------------------------------------------------------------------
