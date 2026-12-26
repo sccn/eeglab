@@ -35,6 +35,7 @@
 %                  by dividing their frequency spacing through 0-padding.
 %                  Output frequency spacing is (low_freq/padratio).
 %   'recompute'  - ['on'|'off'] 'on' forces recomputation of PAC. 
+%                  With 'off', reuse requires matching options, pairs and signals.
 %                  {default: 'off'}
 %
 % Other optional inputs:
@@ -154,15 +155,8 @@ if length(g.freqs)>0, parameters = { parameters{:} 'freqs' g.freqs }; end
 
 % Compare the requested parameters before reading EEG data. The reader
 % replaces the requested frequency limits with the computed frequency grid.
-if strcmpi(g.recompute, 'off') && pac_matches(filenamepac, prefix, g, parameters)
-    fprintf('Use existing file for PAC: %s\n', filenamepac);
-    [X, times, freqs, parameters] = std_readpac(filenamepac, prefix, g.indices1, g.indices2, g.timerange, g.freqrange);
-    return;
-end
-
-% return parameters
-% -----------------
-if strcmpi(g.getparams, 'on')
+reusable = strcmpi(g.recompute, 'off') && pac_matches(filenamepac, prefix, g, parameters);
+if ~reusable && strcmpi(g.getparams, 'on')
     X = []; times = []; freqs = [];
     return;
 end
@@ -176,6 +170,17 @@ else
     end
     tmpdata = EEG.data;
 end;        
+
+pacinput = pac_input(tmpdata, g, EEG(1));
+if reusable && same_input(filenamepac, pacinput)
+    fprintf('Use existing file for PAC: %s\n', filenamepac);
+    [X, times, freqs, parameters] = std_readpac(filenamepac, prefix, g.indices1, g.indices2, g.timerange, g.freqrange);
+    return;
+end
+if strcmpi(g.getparams, 'on')
+    X = []; times = []; freqs = [];
+    return;
+end
 
 % Compute PAC
 % -----------
@@ -201,6 +206,7 @@ all_pac.freqs      = freqs1;
 all_pac.times      = times;
 all_pac.datatype   = 'PAC';
 all_pac.parameters = tmpparams;
+all_pac.pacinput   = pacinput;
 
 if ~isempty(g.channels1)
     all_pac.rmcomps = g.rmcomps;
@@ -227,7 +233,7 @@ if strcmp(prefix, 'chan')
 end
 try
     names = who('-file', filename);
-    if ~all(ismember([metadata {'times' 'freqs'}], names)), return; end
+    if ~all(ismember([metadata {'times' 'freqs' 'pacinput'}], names)), return; end
     saved = load('-mat', filename, metadata{:});
 catch
     return;
@@ -242,6 +248,26 @@ for i = g.indices1(:)'
     end
 end
 matches = true;
+
+function input = pac_input(tmpdata, g, EEG)
+input.dims = double([size(tmpdata,2) size(tmpdata,3) EEG.srate EEG.xmin EEG.xmax]);
+input.rows = unique([g.indices1(:); g.indices2(:)])';
+input.sums = cell(size(input.rows));
+% Read one signal at a time, including for memory-mapped data.
+for i = 1:numel(input.rows)
+    input.sums{i} = std_datasum(tmpdata(input.rows(i),:,:));
+end
+
+function matches = same_input(filename, current)
+matches = false;
+try
+    saved = load('-mat', filename, 'pacinput');
+    if ~isequal(saved.pacinput.dims, current.dims), return; end
+    [found, idx] = ismember(current.rows, saved.pacinput.rows);
+    matches = all(found) && isequal(current.sums, saved.pacinput.sums(idx));
+catch
+    return;
+end
 
 % --------------------------------------------------------
 % -------------------- READ PAC DATA ---------------------
