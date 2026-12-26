@@ -226,7 +226,7 @@ end
 % --------------------------------------------------------
 % -------------------- READ PAC DATA ---------------------
 % --------------------------------------------------------
-function [pacvals, freqs, timevals, params] = std_readpac(ALLEEG, abset, comp1, comp2, timewindow, freqrange);
+function [pacvals, timevals, freqs, params] = std_readpac(ALLEEG, abset, comp1, comp2, timewindow, freqrange);
 
 if nargin < 5
     timewindow = [];
@@ -240,7 +240,7 @@ end
 if length(comp1) > 1 || length(comp2) > 1
     for index1 = 1:length(comp1)
         for index2 = 1:length(comp2)
-            [tmppac, freqs, timevals, params] = std_readpac(ALLEEG, abset, comp1(index1), comp2(index2), timewindow, freqrange);
+            [tmppac, timevals, freqs, params] = std_readpac(ALLEEG, abset, comp1(index1), comp2(index2), timewindow, freqrange);
             pacvals(index1,index2,:,:,:) = tmppac;
         end
     end

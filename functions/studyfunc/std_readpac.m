@@ -91,8 +91,6 @@ else
     opt.indices2 = opt.clusters2;
 end
 
-STUDY = std_convertoldsetformat(STUDY); %XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX REMOVE WHEN READY TO GET RID OF OLD FORMAT
-
 for ind1 = 1:len1 % usually only one channel/component
     for ind2 = 1:len2 % usually one channel/component
 
@@ -156,9 +154,15 @@ for ind1 = 1:len1 % usually only one channel/component
                         if ~strcmpi(ALLEEG(setinds1{c,g}(inds1)).subject, STUDY.subject(subj)), error('Wrong subject index'); end
                                                 
                         if ~isempty(inds1) && ~isempty(inds2)
+                            EEG = ALLEEG(setinds1{c,g}(inds1(1)));
                             if ~isempty(opt.channels1)
-                                 [pacarraytmp allfreqs alltimes] = std_pac( ALLEEG(setinds1{c,g}(subj)), 'channels1'  , allinds1{c,g}(inds1), 'channels2',   allinds2{c,g}(inds2), 'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, moreopts{:});
-                            else [pacarraytmp allfreqs alltimes] = std_pac( ALLEEG(setinds1{c,g}(subj)), 'components1', allinds1{c,g}(inds1), 'components2', allinds2{c,g}(inds2), 'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, moreopts{:});
+                                labels1 = {EEG.chanlocs(allinds1{c,g}(inds1)).labels};
+                                labels2 = {EEG.chanlocs(allinds2{c,g}(inds2)).labels};
+                                [pacarraytmp, alltimes, allfreqs] = std_pac(EEG, 'channels1', labels1, 'channels2', labels2, ...
+                                    'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, moreopts{:});
+                            else
+                                [pacarraytmp, alltimes, allfreqs] = std_pac(EEG, 'components1', allinds1{c,g}(inds1), 'components2', allinds2{c,g}(inds2), ...
+                                    'timerange', opt.timerange, 'freqrange', opt.freqrange, 'recompute', opt.recompute, moreopts{:});
                             end
                             
                             % collapse first 2 dimensions (comps x comps)

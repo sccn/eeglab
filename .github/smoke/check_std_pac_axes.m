@@ -1,0 +1,60 @@
+% PAC rows are frequencies and columns are times, but times are output second.
+E = pop_select(EEGep, 'trial', 1:20);
+E.filepath = tempname;
+mkdir(E.filepath);
+cleanup = onCleanup(@() rmdir(E.filepath, 's'));
+E.filename = 'S1.set';
+E.subject = 'S1';
+E = eeg_checkset(E);
+L = {E.chanlocs.labels};
+opts = {'freqs', [20 40], 'freqphase', 10, 'nfreqs', 4, 'timesout', -200:50:1000};
+channels = {'channels1', L(1), 'channels2', L(2)};
+
+% Check the first computation and the subsequent read from each file.
+for pass = 1:2
+  [X, t, f, p] = std_pac(E, channels{:}, opts{:});
+  chan = load('-mat', fullfile(E.filepath, 'S1.datpac'));
+  assert(isequal(t, chan.times) && isequal(f, chan.freqs));
+  assert(isequal(t([1 end]), [-203.125 1000]) && numel(t) == 25);
+  assert(max(abs(f([1 end]) - [20 40])) < 1e-10 && numel(f) == 4);
+  assert(isequal(size(X), [4 25]) && isequal(X, double(chan.chan1_2_pac)));
+  assert(isequal(p.times, chan.times) && isequal(p.freqs, chan.freqs));
+
+  [X, t, f, p] = std_pac(E, 'components1', [1 2], 'components2', 2, opts{:});
+  comp = load('-mat', fullfile(E.filepath, 'S1.icapac'));
+  assert(isequal(t, comp.times) && isequal(f, comp.freqs));
+  assert(isequal(p.times, comp.times) && isequal(p.freqs, comp.freqs));
+  assert(isequal(size(X), [2 1 4 25]));
+  assert(isequal(squeeze(X(1,1,:,:)), double(comp.comp1_2_pac)));
+  assert(isequal(squeeze(X(2,1,:,:)), double(comp.comp2_2_pac)));
+end
+
+% Range selection leaves the full axes in the fourth output.
+[X, t, f, p] = std_pac(E, channels{:}, opts{:}, 'timerange', [0 500], 'freqrange', [24 33]);
+ti = chan.times >= 0 & chan.times <= 500;
+fi = chan.freqs >= 24 & chan.freqs <= 33;
+assert(isequal(t, chan.times(ti)) && isequal(f, chan.freqs(fi)));
+assert(isequal(size(X), [2 11]) && isequal(X, double(chan.chan1_2_pac(fi, ti))));
+assert(isequal(p.times, chan.times) && isequal(p.freqs, chan.freqs));
+
+STUDY.filename = 'S1.study';
+STUDY.subject = {E.subject};
+STUDY.datasetinfo.subject = E.subject;
+STUDY.condition = {};
+STUDY.group = {};
+for k = 1:2
+  STUDY.cluster(k).setinds = {1};
+  STUDY.cluster(k).allinds = {k};
+  STUDY.changrp(k).name = L{k};
+  STUDY.changrp(k).setinds = {1};
+  STUDY.changrp(k).allinds = {k};
+end
+STUDY = std_readpac(STUDY, E, channels{:}, 'forceread', 'on');
+assert(isequal(STUDY.changrp(1).pactimes, chan.times));
+assert(isequal(STUDY.changrp(1).pacfreqs, chan.freqs));
+assert(isequal(STUDY.changrp(1).pacdata{2}{1,1}, double(chan.chan1_2_pac)));
+STUDY = std_readpac(STUDY, E, 'clusters1', 1, 'clusters2', 2, 'forceread', 'on');
+assert(isequal(STUDY.cluster(1).pactimes, comp.times));
+assert(isequal(STUDY.cluster(1).pacfreqs, comp.freqs));
+assert(isequal(STUDY.cluster(1).pacdata{2}{1,1}, double(comp.comp1_2_pac)));
+clear cleanup
