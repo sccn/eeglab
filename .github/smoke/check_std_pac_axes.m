@@ -1,4 +1,10 @@
 % PAC rows are frequencies and columns are times, but times are output second.
+
+% std_savedat needs datetime, which Octave lacks (#1340).
+if exist('OCTAVE_VERSION', 'builtin')
+  return
+end
+
 E = pop_select(EEGep, 'trial', 1:20);
 E.filepath = tempname;
 mkdir(E.filepath);
