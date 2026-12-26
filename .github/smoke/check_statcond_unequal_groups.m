@@ -150,3 +150,30 @@ for k = 1:2
     end
   end
 end
+
+% 8. Points without variance are never significant, whatever the order of the groups.
+const = [1; 0.1; 1e5/3]; % 0.1 and 1e5/3 have no exact mean in double precision
+rows = [double(reshape(EEGep.data(1:3, 120, :), 3, [])); repmat(const, 1, EEGep.trials)];
+sizes = {[7 12 17], [12 17 7], [17 7 12], [6 8 11; 13 12 10], [8 11 6; 12 10 13], [5 5 5; 5 5 6]};
+opt = {'paired', 'off', 'alpha', 0.05, 'structoutput', 'on', 'verbose', 'off'};
+for k = 1:numel(sizes)
+  last = cumsum(sizes{k}(:));
+  cells = cell(size(sizes{k}));
+  for c = 1:numel(cells)
+    cells{c} = rows(:, last(c)-sizes{k}(c)+1:last(c));
+  end
+  res = statcond(cells, opt{:});
+  alone = statcond(cellfun(@(x) x(1:3, :), cells, 'UniformOutput', false), opt{:});
+  if ~iscell(res.stat)
+    res.stat = {res.stat}; res.pval = {res.pval}; res.mask = {res.mask}; alone.stat = {alone.stat};
+  end
+  for e = 1:numel(res.stat)
+    assert(all(isnan(res.stat{e}(4:6))) && all(isnan(res.pval{e}(4:6))), 'Constant point has an F value');
+    assert(~any(res.mask{e}(4:6)), 'Constant point is significant');
+    assert(isequal(res.stat{e}(1:3), alone.stat{e}), 'Constant points change the other points');
+  end
+end
+% no variance within the cells and a row effect only: no column effect and no interaction
+cells = {ones(1,5), ones(1,5), ones(1,5); 2*ones(1,5), 2*ones(1,5), 2*ones(1,6)};
+[FC, FR, FI] = anova2_cell(cells);
+assert(isequal(FR, Inf) && isnan(FC) && isnan(FI), 'Effect found where the cell means are equal');

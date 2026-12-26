@@ -87,11 +87,17 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     dfe = sum(n(:)) - a*b;
     sz = size(data{1}); sz(end+1:nd) = 1;
     
+    % unequal cells: remove the first observation, so that constant data give exactly 0
+    ref = [];
+    if any(n(:) ~= c) && all(n(:)) && all(cellfun('isreal', data(:)))
+        ref = reshape(double(data{1}(1:prod(sz)/c)), [ sz(1:nd-1) 1 1 ]);
+    end
     VE = zeros( [ sz(1:end-1) 1], 'double' );
     m  = zeros( [ sz(1:end-1) size(data) ], 'double' );
     for i = 1:a
         for ii = 1:b
             vals = double(data{i,ii});
+            if ~isempty(ref), vals = bsxfun(@minus, vals, ref); end
             tmpm = mymean(vals, nd);
             switch nd
                 case 1, m(i,ii) = tmpm;
@@ -233,14 +239,18 @@ function SS = contrastss(m, n, L, sz)
     if isempty(L), SS = zeros(sz); return; end
     if any(n(:) == 0), SS = nan(sz); return; end
     m  = reshape(m, [], numel(n));
-    T  = chol(L*diag(1./n(:))*L')'\L; % orthonormal contrasts of the cell means
+    W  = inv(chol(L*diag(1./n(:))*L')'); % weights that make the contrasts orthonormal
+    q  = zeros(size(m,1), size(L,1));
     SS = 0;
-    for i = 1:size(T,1)
-        q = 0;
-        for j = 1:size(T,2)
-            q = q + m(:,j)*T(i,j); % no matrix product, its rounding depends on the number of rows
+    for i = 1:size(L,1) % no matrix product, its rounding depends on the number of rows
+        for j = find(L(i,:)) % L holds 0, 1 and -1, so equal means give exactly 0
+            q(:,i) = q(:,i) + L(i,j)*(m(:,j)-m(:,1));
         end
-        SS = SS + q.^2;
+        z = 0;
+        for k = 1:i
+            z = z + W(i,k)*q(:,k);
+        end
+        SS = SS + z.^2;
     end
     SS = reshape(SS, sz);
 
