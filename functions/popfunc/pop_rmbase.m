@@ -16,6 +16,8 @@
 %   timerange  - [min_ms max_ms] Baseline latency range in milliseconds.
 %                                Empty or [] input -> Use whole epoch as baseline
 %   pointrange - [min:max]       Baseline points vector (overwritten by timerange).
+%                                Points outside 1:EEG.pnts are ignored. A nonempty
+%                                vector with no points inside the data raises an error.
 %                                Empty or [] input -> Use whole epoch as baseline
 %   chanlist   - [cell]          List of channels. Default is all.
 %
@@ -182,8 +184,10 @@ if ~isempty(timerange)
     end
 elseif ~isempty(pointrange)
     flag_timerange = 0;
-    if pointrange(1) < 1, pointrange(1) = 1; end
-    if pointrange(end) > EEG.pnts, pointrange(end) = EEG.pnts; end
+    pointrange = pointrange(pointrange >= 1 & pointrange <= EEG.pnts);
+    if isempty(pointrange)
+        error('pop_rmbase(): pointrange does not overlap the data');
+    end
 else
     pointrange = [1:EEG.pnts];
 end
