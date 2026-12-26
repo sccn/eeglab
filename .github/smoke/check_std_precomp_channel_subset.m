@@ -564,14 +564,39 @@ ALLEEGn = [E1n E2n];
   'commands', {{'index' 1 'subject' 'S01'} {'index' 2 'subject' 'S02'}});
 STUDYn.filepath = noPzDir;
 
-failedSubjMissing = false;
-try
-  std_precomp(STUDYn, ALLEEGn, {'Pz'}, 'interp', 'off', 'erp', 'on', 'recompute', 'on');
-catch ME
-  failedSubjMissing = ~isempty(strfind(ME.message, 'Pz')) && ...
-    ~isempty(strfind(ME.message, 'S02')) && ~isempty(strfind(ME.message, 'interp'));
+% The request stops before it writes a file or changes the parallel pool setting. Each measure is
+% asked alone, because the subjects are not computed in the same order for all of them.
+request = {'interp', 'off', 'recompute', 'on', 'specparams', {'specmode', 'fft'}, ...
+  'erpimparams', erpimParams, 'erspparams', erspParams};
+[STUDYn, ALLEEGn] = std_precomp(STUDYn, ALLEEGn, 'channels', request{:}, 'erp', 'on', 'spec', 'on', 'erpim', 'on', 'ersp', 'on');
+readBytes = @(f) fileread(fullfile(noPzDir, f.name));
+filesBefore = dir(fullfile(noPzDir, '*.dat*'));
+bytesBefore = arrayfun(readBytes, filesBefore, 'UniformOutput', false);
+assert(length(filesBefore) == 8);
+hasPool = ~isempty(which('gcp'));
+if hasPool
+  poolSettings = parallel.Settings;
+  poolAuto = poolSettings.Pool.AutoCreate;
 end
-assert(failedSubjMissing, 'Expected error when a subject has none of the requested channels');
+for measure = {'erp', 'spec', 'erpim', 'ersp'}
+  if hasPool, poolSettings.Pool.AutoCreate = true; end
+  failedSubjMissing = false;
+  try
+    std_precomp(STUDYn, ALLEEGn, {'Pz'}, request{:}, measure{1}, 'on');
+  catch ME
+    failedSubjMissing = ~isempty(strfind(ME.message, 'Pz')) && ...
+      ~isempty(strfind(ME.message, 'S02')) && ~isempty(strfind(ME.message, 'interp'));
+  end
+  if hasPool
+    poolKept = poolSettings.Pool.AutoCreate;
+    poolSettings.Pool.AutoCreate = poolAuto;
+  end
+  assert(failedSubjMissing, 'Expected error when a subject has none of the requested channels');
+  filesAfter = dir(fullfile(noPzDir, '*.dat*'));
+  assert(isequal({filesBefore.name}, {filesAfter.name}) && ...
+    isequal(bytesBefore, arrayfun(readBytes, filesAfter, 'UniformOutput', false)), 'A request that stops must keep the files');
+  assert(~hasPool || poolKept, 'A request that stops must not change the parallel pool setting');
+end
 
 for subSet = {'channels', {'Cz', 'Pz'}}
   delete(fullfile(noPzDir, '*.dat*'));

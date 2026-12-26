@@ -242,6 +242,17 @@ allSessions(cellfun(@isempty, allSessions)) = { 1 };
 allSessions = cellfun(@num2str, allSessions, 'uniformoutput', false);
 uniqueSessions = unique(allSessions);
 
+% stop before any file is written when a subject has none of the channels
+% -----------------------------------------------------------------------
+if strcmpi(computewhat, 'channels') && strcmpi(g.interp, 'off')
+    for iSubj = 1:length(uniqueSubjects)
+        for iSess = 1:length(uniqueSessions)
+            inds = find(strcmp(uniqueSubjects{iSubj}, allSubjects) & strcmp(uniqueSessions{iSess}, allSessions));
+            if ~isempty(inds), getchansandopts(STUDY, ALLEEG, chanlist, inds, g); end
+        end
+    end
+end
+
 % handle parallelization
 % ----------------------
 eeglab_options;
