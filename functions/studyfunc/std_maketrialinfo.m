@@ -111,21 +111,14 @@ for index = 1:length(ALLEEG)
         epochs    = [ events(indtle).epoch ];
     end
     
-    if length(epochs) ~= ALLEEG(index).trials
-        % special case where there are not the same number of time-locking
-        % event as there are data epochs
-        if length(unique(epochs)) ~= ALLEEG(index).trials
-            extractepoch = false;
-            disp('std_maketrialinfo: not the same number of time-locking events as trials, trial info ignored');
+    % Duplicate matches can hide an epoch with no time-locking event.
+    if ~isequal(epochs, 1:ALLEEG(index).trials)
+        [matched, tmpind] = unique_bc(epochs(end:-1:1)); % reverse to pick the first event per epoch
+        if isequal(matched, 1:ALLEEG(index).trials)
+            indtle = indtle(length(epochs)+1-tmpind);
         else
-            % pick one event per epoch
-            [tmp tmpind] = unique_bc(epochs(end:-1:1)); % reversing the array ensures the first event gets picked
-            tmpind = length(epochs)+1-tmpind;
-            indtle = indtle(tmpind);
-            if length(indtle) ~= ALLEEG(index).trials
-                extractepoch = false;
-                disp('std_maketrialinfo: not the same number of time-locking events as trials, trial info ignored');
-            end
+            extractepoch = false;
+            disp('std_maketrialinfo: at least one epoch lacks a matching event, trial info ignored');
         end
     end
     if extractepoch
@@ -161,7 +154,7 @@ end
 
 % check HED field with unicode characters
 % ---------------------------------------
-if isfield(STUDY.datasetinfo, 'trialinfo')
+if isfield(STUDY, 'datasetinfo') && isfield(STUDY.datasetinfo, 'trialinfo')
     hasHED = cellfun(@(x)isfield(x, 'HED'), { STUDY.datasetinfo.trialinfo });
     if any(hasHED)
         changeUnicode = false;
