@@ -30,9 +30,9 @@
 %                columns, a one-way ANOVA is performed. If the data cell 
 %                array contains several rows and columns, and the data is
 %                paired, a two-way repeated measure ANOVA is performed. 
-%                NOTE THAT IF THE DATA is unpaired, EEGLAB will use a 
-%                balanced 1 or 2 way ANOVA and parametric results might not 
-%                be meaningful (bootstrap and permstatcondutation should be fine).
+%                If the data are unpaired, EEGLAB uses a 1-way or 2-way
+%                ANOVA for independent cells of equal or unequal sizes
+%                (Type III sums of squares for 2-way).
 %
 % Optional inputs:
 %   'paired'   = ['on'|'off'] pair the data array {default: 'on' unless 
@@ -240,7 +240,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if length(paired) > 1
         if (strcmpi(paired{1}, 'off') && strcmpi(paired{2}, 'on')) || ...
                 (strcmpi(paired{1}, 'on') && strcmpi(paired{2}, 'off'))
-            myfprintf(g.verbose, 'Possible mixed paired and unpaired independent variables, using balanced Anova (which assumes all unpaired)\n');
+            myfprintf(g.verbose, 'Possible mixed paired and unpaired independent variables, using Anova (which assumes all unpaired)\n');
             paired{1} = 'off';
         end
     end
@@ -309,12 +309,12 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         if size(data,1) > 1 
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 2-way repeated measure ANOVA\n');
-            else myfprintf(verb,'Using balanced 2-way ANOVA (not suitable for parametric testing, only bootstrap)\n');
+            else myfprintf(verb,'Using 2-way ANOVA for independent groups (Type III, equivalent to Matlab anovan)\n');
             end
         elseif size(data,2) > 2
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 1-way repeated measure ANOVA\n');
-            else myfprintf(verb,'Using balanced 1-way ANOVA (equivalent to Matlab anova1)\n');
+            else myfprintf(verb,'Using 1-way ANOVA (equivalent to Matlab anova1)\n');
             end
         else
             if strcmpi(g.paired, 'on')
@@ -353,8 +353,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                     if strcmpi(g.arraycomp, 'on')
                         try
                             myfprintf(verb,'...');
-                            res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                            surrogval = ttest_cell_select( res, g.paired, g.variance);
+                            surrogval = surrogate_stats(@(x) ttest_cell_select(x, g.paired, g.variance), data, g);
                         catch
                            lasterr
                            myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computation');
@@ -385,8 +384,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                     if strcmpi(g.arraycomp, 'on')
                         try
                             myfprintf(verb,'...');                        
-                            res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                            surrogval = anova1_cell_select( res, g.paired );
+                            surrogval = surrogate_stats(@(x) anova1_cell_select(x, g.paired), data, g);
                         catch,
                             myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computing');
                             g.arraycomp = 'off';
@@ -422,8 +420,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                 if strcmpi(g.arraycomp, 'on')
                     try
                         myfprintf(verb,'...');
-                        res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                        [ surrogval{1}, surrogval{2}, surrogval{3} ] = anova2_cell_select( res, g.paired );
+                        [ surrogval{1}, surrogval{2}, surrogval{3} ] = surrogate_stats(@(x) anova2_cell_select(x, g.paired), data, g);
                     catch
                         myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computing');
                         g.arraycomp = 'off';
@@ -505,9 +502,17 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     % confidence intervals
     % --------------------
     if ~isnan(g.alpha)
-        outputstruct.ci = stat_surrogate_ci(surrogval, g.alpha, tail);
-        if strcmpi(g.structoutput, 'off')
-            disp('Warning: returning confidence interval requires an output structure');
+        if ~isempty(surrogval)
+            if iscell(surrogval)
+                for ind = 1:length(surrogval)
+                    outputstruct.ci{ind} = stat_surrogate_ci(surrogval{ind}, g.alpha, tail);
+                end
+            else
+                outputstruct.ci = stat_surrogate_ci(surrogval, g.alpha, tail);
+            end
+            if strcmpi(g.structoutput, 'off')
+                disp('Warning: returning confidence interval requires an output structure');
+            end
         end
         if iscell(pvals)
             for ind = 1:length(pvals)
@@ -558,6 +563,32 @@ function [t, df] = ttest_cell_select( res, paired, homogenous)
         [t, df] = ttest_cell( res{1}, res{2});
     else
         [t, df] = ttest2_cell( res{1}, res{2}, homogenous);
+    end
+
+% compute surrogate statistics, in blocks of draws when the data are large
+% ------------------------------------------------------------------------
+function varargout = surrogate_stats(statfun, data, g)
+    maxBlockBytes = 8*1024^2; % shuffled data per block (as double), small enough for the processor cache
+    npts    = size(data{1},1);  % data is [points x cases] here
+    ncases  = sum(cellfun('size', data(:), 2));
+    nblocks = min(g.naccu, ceil(npts*ncases*g.naccu*8/maxBlockBytes));
+    opt     = { 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu };
+    if nblocks <= 1
+        [varargout{1:nargout}] = statfun(surrogdistrib(data, opt{:}));
+        return;
+    end
+
+    % draw all indices at once so that the random stream does not depend on the blocks
+    [indices, precomp] = surrogdistrib(data, opt{:}, 'output', 'indices');
+    edges = round(linspace(0, g.naccu, nblocks+1));
+    tmp   = cell(1, nargout);
+    for iBlock = 1:nblocks
+        draws = edges(iBlock)+1:edges(iBlock+1);
+        [tmp{:}] = statfun(surrogdistrib({}, 'precomp', precomp, 'indices', indices(draws,:)));
+        for iOut = 1:nargout
+            if iBlock == 1, varargout{iOut} = zeros(npts, g.naccu, class(tmp{iOut})); end
+            varargout{iOut}(:,draws) = tmp{iOut};
+        end
     end
 
 % function to compute the number of dimensions

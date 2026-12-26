@@ -2,17 +2,17 @@
 %                    ANOVA.
 %
 % Usage:
-%    >> [FC FR FI dfc dfr dfi] = anova2rm_cell( data );
+%    >> [FR FC FI dfr dfc dfi] = anova2rm_cell( data );
 %
 % Inputs:
 %   data       = data consisting of PAIRED arrays to be compared. The last 
 %                dimension of the data array is used to compute ANOVA.
 % Outputs:
-%   FC   - F-value for columns.
 %   FR   - F-value for rows.
+%   FC   - F-value for columns.
 %   FI   - F-value for interaction.
-%   dfc  - degree of freedom for columns.
 %   dfr  - degree of freedom for rows.
+%   dfc  - degree of freedom for columns.
 %   dfi  - degree of freedom for interaction.
 %
 % Note: this function is inspired from rm_anova available at 
@@ -25,7 +25,7 @@
 %
 % Example:
 %   a = { rand(1,10) rand(1,10) rand(1,10); rand(1,10) rand(1,10) rand(1,10) }
-%   [FC FR FI dfc dfr dfi] = anova2rm_cell(a)
+%   [FR FC FI dfr dfc dfi] = anova2rm_cell(a)
 %   signifC = betainc(dfc(2)./(dfc(2)+dfc(1).*FC), dfc(2)/2, dfc(1)/2)
 %   signifR = betainc(dfr(2)./(dfr(2)+dfr(1).*FR), dfr(2)/2, dfr(1)/2)
 %   signifI = betainc(dfi(2)./(dfi(2)+dfi(1).*FI), dfi(2)/2, dfi(1)/2)
@@ -37,7 +37,7 @@
 %
 %   c = { rand(200,400,10) rand(200,400,10); ...
 %         rand(200,400,10) rand(200,400,10)};
-%   [FC FR FI dfc dfr dfi] = anova2rm_cell(c) % computes 200x400 ANOVAs
+%   [FR FC FI dfr dfc dfi] = anova2rm_cell(c) % computes 200x400 ANOVAs
 %
 % Author: Arnaud Delorme, SCCN/INC/UCSD, La Jolla, 2010
 

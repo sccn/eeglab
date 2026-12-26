@@ -140,8 +140,6 @@ channelNotDefined = 0;
 if isempty(opt.channel)
     opt.channel = [1:EEG.nbchan]; 
     channelNotDefined = 1;
-elseif isequal(opt.channel, [1:EEG.nbchan]) && ~isempty(opt.interp)
-    channelNotDefined = 1;
 end
 if iscell( opt.trialindices), opt.trialindices = opt.trialindices{1}; end
 if isempty(opt.trialindices), opt.trialindices = [1:EEG.trials]; end
@@ -185,6 +183,7 @@ elseif ~isempty(opt.component)
     end
     
 else
+    datachan = 1:EEG.nbchan;
     if isnumeric(EEG.data) % channel
     
         data = EEG.data;
@@ -241,6 +240,7 @@ else
                         fseek(fid, (opt.channel(ind)-1)*EEG.pnts*EEG.trials*4, -1);
                         data(ind,:) = fread(fid, [EEG.trials*EEG.pnts 1], precision)';
                     end
+                    datachan = opt.channel;
                     opt.channel = [1:size(data,1)];
                 end
             else
@@ -260,8 +260,8 @@ else
         rmcomps = eeg_getdatact( EEG, 'component', opt.rmcomps); % loaded from file
         rmchan    = [];
         rmchanica = [];
-        for index = 1:length(opt.channel)
-            tmpicaind = find(opt.channel(index) == EEG.icachansind);
+        for index = 1:length(datachan)
+            tmpicaind = find(datachan(index) == EEG.icachansind);
             if ~isempty(tmpicaind)
                 rmchan    = [ rmchan    index ];
                 rmchanica = [ rmchanica tmpicaind ];
@@ -279,11 +279,19 @@ else
     end
     
     if ~isempty(opt.interp)
+        origLabels = { EEG.chanlocs.labels };
         EEG.data   = data;
         EEG.event  = [];
         EEG.epoch  = [];
         EEG = eeg_interp(EEG, opt.interp, 'spherical');
-        data = EEG.data;
+        if size(EEG.data, 1) < length(EEG.chanlocs)
+            tmpdata = zeros(length(EEG.chanlocs), size(EEG.data, 2), size(EEG.data, 3), class(EEG.data));
+            tmpdata(ismember({ EEG.chanlocs.labels }, origLabels), :, :) = EEG.data;
+            EEG.data = tmpdata;
+        end
+        [~, loc] = ismember(lower({ opt.interp.labels }), lower({ EEG.chanlocs.labels }));
+        data = EEG.data(loc, :, :);
+        EEG.nbchan = size(data, 1);
         if channelNotDefined, opt.channel = [1:EEG.nbchan]; end
     end
 

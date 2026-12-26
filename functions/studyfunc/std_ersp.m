@@ -233,7 +233,7 @@ elseif ~isempty(g.channels)
             end
         end
     else
-        g.indices = g.channels;
+        g.indices = unique(g.channels); % eeg_getdatact returns the channels in this order
     end
     prefix = 'chan';
     filenameersp   = [ g.fileout '.datersp'  ];
@@ -355,7 +355,8 @@ parfor k = 1:length(g.indices)
 end
 all_trials = [];
 for k = 1:length(g.indices)  % for each (specified) component/channel
-    all_trials = setfield( all_trials, [ prefix int2str(g.indices(k)) ], allTrialsTmp{k});
+    if ~isempty(g.channels), num = k; else num = g.indices(k); end
+    all_trials = setfield( all_trials, [ prefix int2str(num) ], allTrialsTmp{k});
 end
 X = allTrialsTmp{1};
 
@@ -377,7 +378,10 @@ if ~isempty(g.channels)
     elseif ~isempty(EEG(1).chanlocs)
         tmpchanlocs = EEG(1).chanlocs;
         all_trials.labels = { tmpchanlocs(g.indices).labels };
+    else
+        all_trials.labels = arrayfun(@int2str, g.indices(:)', 'UniformOutput', false);
     end
+    all_trials.chanorder = 1; % the labels are those of the channels (see std_readfile)
 end
 all_trials.trialinfo = g.trialinfo;
 

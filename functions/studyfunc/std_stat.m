@@ -25,13 +25,16 @@
 %                  default is 'parametric'. 'perm' and 'param' legacy
 %                  abbreviations are still functional.
 %  'naccu'       - [integer] Number of surrogate averages to accumulate when
-%                  computing permutation-based statistics. For example, to
-%                  test p<0.01 use naccu>=200; for p<0.001, use naccu>=2000.
-%                  If a non-NaN 'threshold' is set (see below) and 'naccu'
-%                  is too low, it will be automatically increased. In the
-%                  statistics window (pop_statparams), this is the
-%                  'Randomization (n)' box. 'auto' in that box (or [] from
-%                  the command line) lets EEGLAB choose {default:500}
+%                  computing permutation-based statistics. When empty
+%                  ('auto'), use max(2000, ceil(40/alpha)) with the smallest
+%                  alpha. This gives 2000 for 0.05 or no threshold and
+%                  4000 for 0.01. A user-specified count is used as is.
+%                  With 'bonferoni' or 'holms' and N tests, a count below
+%                  floor(2*N/alpha) triggers a warning, since no two-sided
+%                  test can then pass. In the statistics window
+%                  (pop_statparams), this is the 'Randomization (n)' box.
+%                  'auto' in that box (or [] from the command line) lets
+%                  EEGLAB choose {default: []}
 %  'alpha'       - [NaN|p-value] threshold for computing p-value. In this
 %                  function, it is only used to compute naccu above. NaN
 %                  means that no threshold has been set.
@@ -61,13 +64,27 @@
 %                 is selected. One element per group.
 %  pgroup       - [cell] group pvalues or mask (0 or 1). One element per 
 %                 condition.
-%  pinter       - [cell] three elements, condition pvalues (group pooled),
-%                 group pvalues (condition pooled) and interaction pvalues.
+%  pinter       - [cell] three elements, condition pvalues (group collapsed),
+%                 group pvalues (condition collapsed) and interaction pvalues.
+%                 In 'fieldtrip' mode, an unpaired variable is collapsed by
+%                 concatenating subjects across its cells, whereas a paired
+%                 variable is collapsed by averaging across its cells for each
+%                 subject (unless 'singletrials' is 'on', which concatenates
+%                 trials). Averaging requires matching subject counts and
+%                 assumes the same subject order in each cell (if different
+%                 subjects are missing from two cells with equal counts,
+%                 std_stat cannot detect the mismatch). The interaction
+%                 (pinter{3}) is not available with FieldTrip statistics and
+%                 remains empty.
 %  statcond     - [cell] condition statistic values (F or T).
 %  statgroup    - [cell] group pvalues or mask (0 or 1). One element per 
 %                 condition.
-%  statinter    - [cell] three elements, condition statistics (group pooled),
-%                 group statistics (condition pooled) and interaction F statistics.
+%  statinter    - [cell] three elements, condition statistics (group collapsed),
+%                 group statistics (condition collapsed) and interaction F
+%                 statistics. In 'fieldtrip' mode, the other variable is
+%                 collapsed as described for pinter, and the third element
+%                 (interaction) is empty because interaction is not available
+%                 with FieldTrip statistics.
 %
 % Author: Arnaud Delorme, CERCO, CNRS, 2006-
 %
@@ -124,10 +141,10 @@ end
 
 if ~isfield(opt, 'paired'), opt.paired = { 'off' 'off' }; end
 if isfield(opt, 'cluster'), error('Unknown parameter ''cluster'''); end
-if ~isnan(opt.eeglab.alpha(1)) && isempty(opt.eeglab.naccu), opt.eeglab.naccu = 1/opt.eeglab.alpha(end)*2; end
 if any(any(cellfun('size', data, 2)==1)), opt.groupstats = 'off'; opt.condstats = 'off'; end
-if strcmpi(opt.eeglab.mcorrect, 'fdr'), opt.eeglab.naccu = opt.eeglab.naccu*20; end
-if isempty(opt.eeglab.naccu), opt.eeglab.naccu = 2000; end
+if isempty(opt.eeglab.naccu)
+    opt.eeglab.naccu = max(2000, ceil(40/min(opt.eeglab.alpha))); % max ignores NaN (no threshold)
+end
 if ~isreal(data{1})
     fprintf('*** ITC significance - converting complex values to absolute amplitude ***\n');
     for ind = 1:length(data(:))
@@ -174,6 +191,16 @@ if strcmpi(opt.mode, 'eeglab')
     if ~isempty(opt.groupstats) || ~isempty(opt.condstats)
         if ~strcmpi(opt.eeglab.mcorrect, 'none'),
             disp([ 'Applying ' upper(opt.eeglab.mcorrect) ' correction for multiple comparisons' ]);
+            allp = [ pcond pgroup pinter ];
+            if ~isempty(allp) && any(strcmpi(opt.eeglab.mcorrect, { 'bonferoni' 'holms' })) && ~strncmpi(opt.eeglab.method, 'param', 5)
+                ntests = numel(allp{1});
+                alpha = min(opt.eeglab.alpha);
+                minNaccu = floor(2*ntests/alpha); % smallest two-sided p is 2/(naccu+1)
+                if opt.eeglab.naccu < minNaccu
+                    warning('std_stat: too few permutations (%d) for %s correction of %d tests at p<%g. Use at least %d permutations. With fewer, no two-sided test can pass.', ...
+                        opt.eeglab.naccu, opt.eeglab.mcorrect, ntests, alpha, minNaccu);
+                end
+            end
             for ind = 1:length(pcond),  pcond{ind}  = mcorrect( pcond{ind} , opt.eeglab.mcorrect ); end
             for ind = 1:length(pgroup), pgroup{ind} = mcorrect( pgroup{ind}, opt.eeglab.mcorrect ); end
             if ~isempty(pinter),
@@ -205,64 +232,64 @@ else
     pinter = cell(1,3);
     statsinter = cell(1,3);
     if strcmpi(opt.condstats, 'on') && nc > 1
-        newdata = data(:,1);
         for g = 1:ng
             % marginal effect
             [F, df, pval]  = statcondfieldtrip(data(:,g), 'paired', opt.paired{1}, params{:});
             pcond{g}     = applymask( F, opt.fieldtrip);
             statscond{g} = squeeze(F.stat);
-            
-            % concatenate data for main statistics
-            if g > 1 && ng > 1
-                for c = 1:nc
-                    switch ndims(data{1,1})
-                        case 2, newdata{c,1}(:,end+1:end+size(data{c,g},2)) = data{c,g};
-                        case 3, newdata{c,1}(:,:,end+1:end+size(data{c,g},3)) = data{c,g};
-                        case 4, newdata{c,1}(:,:,:,end+1:end+size(data{c,g},4)) = data{c,g};
-                    end
-                end
-            end
         end
-        
-        % main statistics
         if ng > 1
-            [F, df, pval] = statcondfieldtrip(newdata, 'paired', opt.paired{1}, params{:});
-            pinter{1}     = applymask(F, opt.fieldtrip);
-            statsinter{1} = squeeze(F.stat);
+            [pinter{1}, statsinter{1}] = maineffect(data, opt.paired{1}, opt.paired{2}, opt, params);
         end
     else
         pcond = {};
     end
     if strcmpi(opt.groupstats, 'on') && ng > 1
-        newdata = data(1,:);
         for c = 1:nc
             % marginal effect
             [F, df, pval]   = statcondfieldtrip(data(c,:), 'paired', opt.paired{2}, params{:});
             pgroup{c}     = applymask( F, opt.fieldtrip);
             statsgroup{c} = squeeze(F.stat);
-            
-            % concatenate data for main statistics
-            if c > 1 && nc > 1
-                for g = 1:ng
-                    switch ndims(data{1,1})
-                        case 2, newdata{1,g}(:,end+1:end+size(data{c,g},2)) = data{c,g};
-                        case 3, newdata{1,g}(:,:,end+1:end+size(data{c,g},3)) = data{c,g};
-                        case 4, newdata{1,g}(:,:,:,end+1:end+size(data{c,g},4)) = data{c,g};
-                    end
-                end
-            end
         end
-        
-        % main statistics
         if nc > 1
-            [F, df, pval] = statcondfieldtrip(newdata, 'paired', opt.paired{1}, params{:});
-            pinter{2}     = applymask(F, opt.fieldtrip);
-            statsinter{2} = squeeze(F.stat);
+            [pinter{2}, statsinter{2}] = maineffect(data', opt.paired{2}, opt.paired{1}, opt, params);
         end
     else
         pgroup = {};
     end
+    if strcmpi(opt.condstats, 'on') && strcmpi(opt.groupstats, 'on') && nc > 1 && ng > 1 && ...
+            (~isfield(opt, 'effect') || strcmpi(opt.effect, 'main'))
+        fprintf('Interaction is not available with FieldTrip statistics.\n');
+    end
 end
+
+% collapse other variable and compute FieldTrip main effect
+% ---------------------------------------------------------
+function [p, stat] = maineffect(data, paired, otherpaired, opt, params)
+
+p = [];
+stat = [];
+singletrials = isfield(opt, 'singletrials') && strcmpi(opt.singletrials, 'on');
+average = strcmpi(otherpaired, 'on') && ~singletrials;
+nd = max(cellfun(@ndims, data(:)));
+newdata = cell(size(data, 1), 1);
+for r = 1:size(data, 1)
+    if average
+        nsubjs = cellfun(@(x) size(x, nd), data(r, :));
+        if any(nsubjs ~= nsubjs(1))
+            if isfield(opt, 'effect') && strcmpi(opt.effect, 'marginal')
+                return;
+            end
+            error('Cannot compute main effect: some subjects lack a level of the paired variable. Use marginal statistics instead.');
+        end
+        newdata{r,1} = mean(cat(nd+1, data{r,:}), nd+1);
+    else
+        newdata{r,1} = cat(nd, data{r,:});
+    end
+end
+[F, df, pval] = statcondfieldtrip(newdata, 'paired', paired, params{:}); %#ok<ASGLU>
+p    = applymask(F, opt.fieldtrip);
+stat = squeeze(F.stat);
 
 % apply mask for fieldtrip data
 % -----------------------------

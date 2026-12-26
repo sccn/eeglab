@@ -228,6 +228,32 @@ if strcmpi(opt.datatype, 'spec')
     end
 end
 
+if ~isempty(opt.channels) && isempty(opt.customread) && all(cellfun(@ischar, opt.channels))
+    allFileLabels = {};
+    hasLabelFile = false;
+    for iSubj = 1:length(subjectList)
+        datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
+        fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
+        if ~iscell(fileName), fileName = { fileName }; end
+        for iFile = 1:length(fileName)
+            if exist(fileName{iFile}, 'file')
+                tmpLabels = load('-mat', fileName{iFile}, 'labels');
+                if isfield(tmpLabels, 'labels')
+                    allFileLabels = [ allFileLabels lower(tmpLabels.labels(:)') ];
+                    hasLabelFile = true;
+                end
+            end
+        end
+    end
+    if hasLabelFile
+        missing = ~ismember(lower(opt.channels), allFileLabels);
+        if any(missing)
+            error('std_readdata: channel(s)%s not found in precomputed %s file(s), compute them using std_precomp.', ...
+                sprintf(' %s', opt.channels{missing}), tmpDataType);
+        end
+    end
+end
+
 for iSubj = 1:length(subjectList)
     fprintf('.');
     
@@ -251,6 +277,9 @@ for iSubj = 1:length(subjectList)
     end
     bigstruct.files = fileKeys{iSubj}; % a file computed again must not be read from the cache
     if nargout > 6, bigstruct.trialinfo = fileInfos{iSubj}; end % labels returned as output
+    if ~isempty(opt.channels) && any(strcmpi(opt.datatype, { 'erp' 'spec' 'erpim' 'ersp' 'itc' }))
+        bigstruct.chanorder = 1; % entries cached before issue 1166 may hold another channel
+    end
 
     % find component indices
     % ----------------------
