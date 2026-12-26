@@ -864,10 +864,14 @@ for inddataset = 1:length(ALLEEG)
     % removing data points
     % --------------------
     if EEG.trials == 1 && EEG.xmin ~= 0
-        times = eeg_epochtimes(EEG);
-        if ~isempty(times) && abs(times(1)/1000 - EEG.xmin)*EEG.srate >= 0.5
-            EEG.etc = rmfield(EEG.etc, 'oneepoch');
-            fprintf('eeg_checkset note: EEG.etc.oneepoch removed, its start time differs from EEG.xmin\n');
+        if ~isempty(eeg_epochtimes(EEG))
+            % Compare the limits directly to avoid rounding a half sample down.
+            epochStart = double(EEG.etc.oneepoch.xmin);
+            halfSample = 0.5 / double(EEG.srate);
+            if EEG.xmin <= epochStart - halfSample || EEG.xmin >= epochStart + halfSample
+                EEG.etc = rmfield(EEG.etc, 'oneepoch');
+                fprintf('eeg_checkset note: EEG.etc.oneepoch removed, its start time differs from EEG.xmin\n');
+            end
         end
         EEG.xmin = 0;
         EEG.times = []; % Rebuild below after adjusting xmax

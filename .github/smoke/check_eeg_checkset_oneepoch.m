@@ -89,6 +89,20 @@ note = evalc('out = eeg_checkset(src);');
 assert(~isfield(out.etc, 'oneepoch'));
 assert(~isempty(strfind(note, 'its start time differs from EEG.xmin')));
 
+% At 1000 Hz, subtracting the starts can round a half sample down.
+epoch1000 = pop_epoch(pop_resample(EEG, 1000), {'square'}, [-0.5 0.5], 'eventindices', 4);
+for offset = [-0.5 0.5 -0.49 0.49]
+  out = pop_editset(epoch1000, 'xmin', -0.5 + offset / 1000);
+  assert(isfield(out.etc, 'oneepoch') == (abs(offset) < 0.5));
+  points = 101:201;
+  if abs(offset) < 0.5
+    points = 601:701;
+  end
+  corrected = pop_rmbase(out, [100 200]);
+  reference = pop_rmbase(epoch1000, [], points);
+  assert(isequal(corrected.data, reference.data));
+end
+
 % Round trip a dataset in the older format without a record.
 legacy = ONE;
 legacy.etc = rmfield(legacy.etc, 'oneepoch');
