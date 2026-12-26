@@ -331,10 +331,7 @@ if size(data,2)*size(data,3) ~= EEG.pnts*EEG.trials
 end
 try
     if EEG.trials == 1, EEG.pnts = size(data,2); end
-    if  strcmpi(opt.reshape, '3d')
-         data = reshape(data, size(data,1), EEG.pnts, EEG.trials);
-    else data = reshape(data, size(data,1), EEG.pnts*EEG.trials);
-    end
+    data = reshape(data, size(data,1), EEG.pnts, EEG.trials);
 catch
     error('The file size on disk does not correspond to the dataset information.');
 end
@@ -343,6 +340,9 @@ end
 % -------------
 if length(opt.trialindices) ~= EEG.trials
     data = data(:,:,opt.trialindices);
+end
+if strcmpi(opt.reshape, '2d')
+    data = reshape(data, size(data,1), size(data,2)*size(data,3));
 end
 if ~isempty(opt.samples)
     data = data(:,opt.samples,:);
