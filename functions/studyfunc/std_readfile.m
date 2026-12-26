@@ -36,6 +36,7 @@
 %   'trialinfo'      - [struct array] trial labels to use instead of those in
 %                      the file, one element per trial of the file. With
 %                      several files, cell array with one structure per file.
+%                      The labels in the output params stay those of the file.
 %   'dataindices'    - obsolete input
 %
 % Outputs:

@@ -505,6 +505,12 @@ for sessions = [false true] % two datasets in one file, or one file per session
         for single = { 'off' 'on' }
           for design = [1 NaN]
             [S, ~, ~, ~, ~, ~, ind21, info21] = std_readdata(S, A, 'channels', reuseLabels(1), 'datatype', type21{1}, 'singletrials', single{1}, 'design', design);
+            [S, ~, ~, ~, ~, params21] = std_readdata(S, A, 'channels', reuseLabels(1), 'datatype', type21{1}, 'singletrials', single{1}, 'design', design);
+            if ~strcmp(type21{1}, 'ersp') % these files do not have the labels in their parameters
+              own = S.datasetinfo([ params21.trialinfo.index ]); % parameters of the last subject
+              assert(~isempty(own) && all(strcmp({ own.subject }, S.design(1).cases.value{end})) && isequal({ own.subject }, { params21.trialinfo.subject }));
+              assert(isequal({ own.group }, { params21.trialinfo.group }) && isequal({ own.session }, { params21.trialinfo.session }));
+            end
             for c = 1:numel(ind21)
               own = S.datasetinfo(ind21{c}); % each trial finds its own dataset
               assert(~isempty(own) && isequal({ own.subject }, { info21{c}.subject }) && isequal({ own.condition }, { info21{c}.condition }));
@@ -521,4 +527,36 @@ for sessions = [false true] % two datasets in one file, or one file per session
     end
   end
 end
+%% 22. A dataset saved again in the other format, in one or in two files, while the STUDY is open
+modes22 = { 'twofiles' 'onefile' };
+types22 = { 'erp' 'spec' 'ersp' 'erpim' };
+for from = 1:2
+  for gain = [1 2] % same samples, then other samples
+    E = Ebase; E.icaact = [];
+    pop_saveset(E, 'filename', 'S22.set', 'filepath', reuseDir, 'savemode', modes22{from});
+    E = pop_loadset('filename', 'S22.set', 'filepath', reuseDir, 'loadmode', 'info');
+    [S22, A22] = std_editset([], E, 'name', 's22', 'updatedat', 'off', 'commands', {{'index', 1, 'subject', 'S22'}});
+    S22.filepath = reuseDir;
+    [S22, A22] = std_precomp(S22, A22, 'channels', 'erp', 'on', 'spec', 'on', 'specparams', { 'specmode' 'fft' }, 'ersp', 'on', ...
+      'erspparams', { 'cycles' 0 'nfreqs' 5 'ntimesout' 6 }, 'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 }, 'recompute', 'on');
+    before22 = cell(1, 4);
+    for t = 1:4, [~, before22{t}] = std_readdata(S22, A22, 'channels', reuseLabels(1), 'datatype', types22{t}, 'design', NaN); end
+    E = Ebase; E.icaact = []; E.data = gain * E.data;
+    pop_saveset(E, 'filename', 'S22.set', 'filepath', reuseDir, 'savemode', modes22{3-from});
+    assert((exist(fullfile(reuseDir, 'S22.fdt'), 'file') == 2) == (from == 2));
+    clear std_readfile; % it keeps the last ERP image
+    for t = 1:4
+      try
+        [~, after22] = std_readdata(S22, A22, 'channels', reuseLabels(1), 'datatype', types22{t}, 'design', NaN);
+        res22 = isequaln(after22, before22{t});
+      catch err22
+        res22 = ~isempty(strfind(err22.message, 'set1.data changed'));
+        assert(gain == 2 && res22, err22.message);
+        continue;
+      end
+      assert(gain == 1 && res22, 'The old %s file was used', types22{t});
+    end
+  end
+end
+
 clear interpCleanup reuseCleanup;

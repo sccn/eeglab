@@ -280,6 +280,13 @@ for iSubj = 1:length(subjectList)
     
     if ~isempty(opt.clusters), bigstruct.polarity = polList; end % also depends on the maps of the other subjects
 
+    datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
+    lastLabels = [];
+    if isempty(opt.customread)
+        fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
+        [infoOpt, lastLabels] = currentinfo(fileName, fileInfos{iSubj}); % the file may hold the labels of another STUDY
+    end
+
     % read all channels/components at once
     hashcode = gethashcode(std_serialize(bigstruct));
     [STUDY.cache, tmpstruct] = eeg_cache(STUDY.cache, hashcode);
@@ -292,11 +299,7 @@ for iSubj = 1:length(subjectList)
         params             = tmpstruct{5};
         dataTmpSubj{iSubj} = tmpstruct{6};
     else
-        datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
-
         if isempty(opt.customread)
-            fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
-            infoOpt  = currentinfo(fileName, fileInfos{iSubj}); % the file may hold the labels of another STUDY
             if ~isempty(opt.channels)
                  [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, infoOpt{:}, 'channels', opt.channels);
             else [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, infoOpt{:}, 'components', compList);
@@ -347,6 +350,7 @@ for iSubj = 1:length(subjectList)
         end
         STUDY.cache = eeg_cache(STUDY.cache, hashcode, { dataTmp{iSubj} xvals yvals eventsTmp{iSubj} params dataTmpSubj{iSubj} });
     end
+    if ~isempty(lastLabels) && isfield(params, 'trialinfo'), params.trialinfo = lastLabels; end % params is the one of the last file
 end
 if strcmpi(opt.datatype, 'erpim')
     yvals = yvalsERPim;
@@ -719,13 +723,16 @@ for iS = 1:length(uniqSubjSess)
     fileInfo = [ fileInfo oneInfo ];
 end
 
-% trial labels of the current STUDY for the files to read, as option of std_readfile
+% trial labels of the current STUDY for the files to read, as option of std_readfile,
+% and those of the last file as std_precomp gives them (one per trial of the datasets)
 % ---------------------------------------------------------------------------------
-function infoOpt = currentinfo(fileName, fileInfo)
-infoOpt = {};
+function [infoOpt, lastLabels] = currentinfo(fileName, fileInfo)
+infoOpt    = {};
+lastLabels = [];
 [found, pos] = ismember(fileName, cellfun(@(x)x{1}, fileInfo, 'uniformoutput', false));
 if isempty(fileInfo) || ~all(found), return; end
 trialinfo = cellfun(@(x)x{2}, fileInfo(pos), 'uniformoutput', false);
+if ~isempty(trialinfo{end}), lastLabels = fileInfo{pos(end)}{3}; end
 if ischar(fileName), trialinfo = trialinfo{1}; end
 infoOpt = { 'trialinfo' trialinfo };
 
@@ -736,13 +743,14 @@ function [fileKey, fileInfo] = checkonefile(STUDY, ALLEEG, datInds, fileName, in
 labels = {};
 events = [];
 trialinfo = struct([]);
+allLabels = struct([]);
 if okStamp && any(regexp(fileName, 'erpim$'))
     [okStamp, events] = std_checkerpimevents(fileName, ALLEEG(datInds));
     msgStamp = 'values sorting the trials';
 end
 if okStamp
-    trialinfo = std_combtrialinfo(STUDY.datasetinfo, datInds, [ALLEEG.trials]);
-    [okLabels, trialinfo] = std_checktrialinfo(fileName, trialinfo, designFields);
+    allLabels = std_combtrialinfo(STUDY.datasetinfo, datInds, [ALLEEG.trials]);
+    [okLabels, trialinfo] = std_checktrialinfo(fileName, allLabels, designFields);
     if ~isempty(designFields), okStamp = okLabels; msgStamp = 'trial labels'; end
     for iField = 1:length(designFields)
         if isfield(trialinfo, designFields{iField}), labels{iField} = { trialinfo.(designFields{iField}) }; end
@@ -753,5 +761,5 @@ if ~okStamp
 end
 dirInfo  = dir(fileName);
 fileKey  = { { fileName dirInfo.bytes dirInfo.datenum stamp labels events } };
-fileInfo = { { fileName trialinfo } };
+fileInfo = { { fileName trialinfo allLabels } };
     

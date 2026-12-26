@@ -149,7 +149,7 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function [out1, out2] = std_datastamp(filename, varargin)
+function [out1, out2, out3] = std_datastamp(filename, varargin)
 
 if nargin < 1
   help std_datastamp;
@@ -172,7 +172,7 @@ if ischar(filename) && ~isempty(filename) && filename(1) == '-'
       out1 = compute_sample_only(varargin{1});
       return;
     case '-data'
-      [out1, out2] = compute_data_only(varargin{1});
+      [out1, out2, out3] = compute_data_only(varargin{1});
       return;
     case '-interp'
       out1 = encode_interp(varargin{1}, false);
@@ -400,8 +400,8 @@ if isa(Ds, 'mmo')
 end
 sampleSum = float32_sum(Ds);
 
-function [dataSum, missingFile] = compute_data_only(E)
-[raw, missingFile] = load_raw_data(E);
+function [dataSum, missingFile, moved] = compute_data_only(E)
+[raw, missingFile, moved] = load_raw_data(E);
 if ~isempty(missingFile)
   dataSum = '';
   return;
@@ -415,7 +415,8 @@ key = sprintf('%s|%s|%s|%s', info.absKey, info.setfile, info.datafile, info.dims
 hit = find(strcmp(key, diskKeys), 1);
 if ~isempty(hit), dataSum = diskSums{hit}; return; end
 E.data = 'in set file';
-dataSum = compute_data_only(E);
+[dataSum, ~, moved] = compute_data_only(E);
+if moved, return; end % the key does not have the date of the file that was read
 if numel(diskKeys) >= 1024, diskKeys(1) = []; diskSums(1) = []; end
 diskKeys{end+1} = key;
 diskSums{end+1} = dataSum;
@@ -441,8 +442,11 @@ idx = sample_indices(nbchan, pnts, trials);
 sampleSum = float32_sum(D(:, idx));
 dataSum = float32_sum(D);
 
-function [raw, missingFile] = load_raw_data(E)
+% The samples are read where they are on disk now: a later save may have moved them
+% to or from a .fdt file (moved is true), which a dataset loaded before does not know
+function [raw, missingFile, moved] = load_raw_data(E)
 missingFile = '';
+moved = false;
 if isfield(E, 'data') && isnumeric(E.data)
   if isa(E.data, 'mmo')
     raw = E.data(:, :, :);
@@ -464,46 +468,45 @@ datName = get_datfile_name(E);
 nbchan = double(E.nbchan);
 F = double(E.pnts) * double(E.trials);
 
-if ~isempty(datName)
-  datFull = fullfile(fp, datName);
-  if ~exist(datFull, 'file')
-    raw = [];
-    missingFile = datFull;
-    return;
-  end
-  fid = fopen(datFull, 'r', 'ieee-le');
-  if fid == -1
-    raw = [];
-    missingFile = datFull;
-    return;
-  end
-  isDat = length(datName) >= 4 && strcmpi(datName(end-3:end), '.dat');
-  if isDat
-    raw = fread(fid, [F, nbchan], 'float32=>single')';
-  else
-    raw = fread(fid, [nbchan, F], 'float32=>single');
-  end
-  fclose(fid);
-else
+if isempty(datName) || ~exist(fullfile(fp, datName), 'file')
   setFull = fullfile(fp, fn);
-  if isempty(fn) || ~exist(setFull, 'file')
-    raw = [];
-    if isempty(fn), missingFile = '<unsaved .set>'; else missingFile = setFull; end
-    return;
+  raw = [];
+  if ~isempty(datName), missingFile = fullfile(fp, datName);
+  elseif isempty(fn),   missingFile = '<unsaved .set>';
+  else                  missingFile = setFull;
   end
+  if isempty(fn) || ~exist(setFull, 'file'), return; end
   warnState = warning;
   warning('off');
   S = load('-mat', setFull);
   warning(warnState);
-  if isfield(S, 'EEG') && isstruct(S.EEG) && isfield(S.EEG, 'data') && isnumeric(S.EEG.data)
-    raw = S.EEG.data;
-  elseif isfield(S, 'data') && isnumeric(S.data)
+  if isfield(S, 'EEG') && isstruct(S.EEG), S = S.EEG; end
+  if isfield(S, 'data') && isnumeric(S.data)
     raw = S.data;
-  else
-    raw = [];
-    missingFile = setFull;
+    missingFile = '';
+    moved = ~isempty(datName);
+    return;
   end
+  if isempty(datName), datName = get_datfile_name(S); end
+  if isempty(datName) || ~exist(fullfile(fp, datName), 'file'), return; end
+  missingFile = '';
+  moved = true;
 end
+
+datFull = fullfile(fp, datName);
+fid = fopen(datFull, 'r', 'ieee-le');
+if fid == -1
+  raw = [];
+  missingFile = datFull;
+  return;
+end
+isDat = length(datName) >= 4 && strcmpi(datName(end-3:end), '.dat');
+if isDat
+  raw = fread(fid, [F, nbchan], 'float32=>single')';
+else
+  raw = fread(fid, [nbchan, F], 'float32=>single');
+end
+fclose(fid);
 
 function s = float32_sum(X)
 if isempty(X)
