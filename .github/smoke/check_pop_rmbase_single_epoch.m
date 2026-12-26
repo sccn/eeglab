@@ -72,18 +72,30 @@ assert(isequal(Bcrop.data, Acrop.data(:, :, 1)));
 
 % Errors: range outside epoch and range strictly between two samples
 ONE = pop_epoch(EEG, {'square'}, [-0.25 0.5], 'eventindices', 1);
-badRanges = {[-300 0], [0 600], [1 5]};
+badSets = {ONE, ONE, ONE, TWO, EEG};
+badRanges = {[-300 0], [0 600], [1 5], [1 5], [1 5]};
 for iBad = 1:length(badRanges)
   didErr = false;
   errMsg = '';
   try
-    pop_rmbase(ONE, badRanges{iBad});
+    pop_rmbase(badSets{iBad}, badRanges{iBad});
   catch err
     didErr = true;
     errMsg = err.message;
   end
   assert(didErr && ~isempty(strfind(errMsg, 'Bad time range')));
 end
+
+% At 128 Hz, both endpoints of [0 7.8125] ms are samples.
+rawTime = pop_rmbase(EEG, [0 7.8125]);
+rawPts = pop_rmbase(EEG, [], 1:2);
+assert(isequal(rawTime.data, rawPts.data));
+twoTime = pop_rmbase(TWO, [0 7.8125]);
+twoPts = pop_rmbase(TWO, [], 33:34);
+assert(isequal(twoTime.data, twoPts.data));
+rawAll = pop_rmbase(EEG, []);
+rawAllPts = pop_rmbase(EEG, [], 1:EEG.pnts);
+assert(isequal(rawAll.data, rawAllPts.data));
 
 % Invalidation cases: eeg_epochtimes returns [] and record is removed
 CROP1 = pop_select(ONE, 'time', [0.1 0.4]);

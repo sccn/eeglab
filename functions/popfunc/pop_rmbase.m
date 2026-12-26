@@ -170,14 +170,14 @@ if ~isempty(timerange)
         error('pop_rmbase(): Bad time range');
     end
     pointrange = find( times >= timerange(1) & times <= timerange(2));
+    if isempty(pointrange)
+        error('pop_rmbase(): Bad time range: %g to %g ms contains no samples', timerange(1), timerange(2));
+    end
     if EEG.trials == 1
         if isepoch
-            if isempty(pointrange), error('pop_rmbase(): Bad time range'); end
             fprintf('pop_rmbase(): one epoch, baseline %g to %g ms relative to the event (points %d to %d)\n', timerange(1), timerange(2), pointrange(1), pointrange(end));
-        elseif ~isempty(pointrange)
-            fprintf('pop_rmbase(): continuous data, baseline %g to %g ms counted from the first sample (points %d to %d)\n', timerange(1), timerange(2), pointrange(1), pointrange(end));
         else
-            fprintf('pop_rmbase(): continuous data, baseline %g to %g ms counted from the first sample (no points)\n', timerange(1), timerange(2));
+            fprintf('pop_rmbase(): continuous data, baseline %g to %g ms counted from the first sample (points %d to %d)\n', timerange(1), timerange(2), pointrange(1), pointrange(end));
         end
     end
 elseif ~isempty(pointrange)
