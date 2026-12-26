@@ -22,3 +22,18 @@ for index = [0 n+1]
   end
   assert(didErr);
 end
+
+% A retain list cannot be applied without an ICA decomposition.
+noICA = EEGep;
+noICA.icaweights = [];
+noICA.icasphere = [];
+noICA.icawinv = [];
+noICA.icaact = [];
+noICA.icachansind = [];
+didErr = false;
+try
+  pop_subcomp(noICA, 1:5, 0, 1);
+catch err
+  didErr = strcmp(err.message, 'No ICA decomposition found. Run pop_runica first.');
+end
+assert(didErr);
