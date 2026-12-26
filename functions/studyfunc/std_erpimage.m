@@ -142,7 +142,7 @@ if ~isempty(opt.channels)
             end
         end
     else
-        opt.indices = opt.channels;
+        opt.indices = unique(opt.channels); % eeg_getdatact returns the channels in this order
     end
 else
     opt.indices = opt.components;

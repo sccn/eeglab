@@ -257,6 +257,9 @@ for iSubj = 1:length(subjectList)
     if (strcmpi(opt.datatype, 'ersp') || strcmpi(opt.datatype, 'itc')) && (length(opt.channels) > 1 || ~isempty(opt.clusters))
         bigstruct.tfdims = 4; % entries cached before issue 1163 may have lost the channel dimension
     end
+    if ~isempty(opt.channels) && any(strcmpi(opt.datatype, { 'erpim' 'ersp' 'itc' }))
+        bigstruct.chanorder = 1; % entries cached before issue 1166 may hold another channel
+    end
 
     % find component indices
     % ----------------------

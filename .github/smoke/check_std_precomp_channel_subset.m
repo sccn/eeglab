@@ -378,8 +378,74 @@ catch ME
 end
 assert(failedOldErsp, 'Expected error for old dattimef file');
 
+% A result cached in the STUDY by an older reader is not used, whether its file is still valid or not.
+oldReader = fullfile(folder, 'std_readdata_old.m');
+newCode = fileread(which('std_readdata'));
+oldCode = regexprep(newCode, '[^\n]*bigstruct\.chanorder[^\n]*\n', '');
+assert(length(oldCode) < length(newCode));
+fid = fopen(oldReader, 'w'); fwrite(fid, oldCode); fclose(fid);
+addpath(folder);
+[STUDYe, ALLEEGe] = std_precomp(STUDYe, ALLEEGe, {'Cz', 'Pz'}, ...
+  'interp', 'off', 'recompute', 'on', 'ersp', 'on', 'erspparams', erspParams);
+for measure = {'ersp', 'itc'}
+  STUDYe.cache = [];
+  [~, dNew] = std_readdata(STUDYe, ALLEEGe, 'datatype', measure{1}, 'channels', {'Pz'});
+  [STUDYold, dOld] = std_readdata_old(STUDYe, ALLEEGe, 'datatype', measure{1}, 'channels', {'Pz'});
+  assert(isequal(dNew, dOld) && length(STUDYold.cache) == 2);
+  for s = 1:2, STUDYold.cache(s).data{1}{1}(:) = -1; end
+  [~, dOld] = std_readdata_old(STUDYold, ALLEEGe, 'datatype', measure{1}, 'channels', {'Pz'});
+  assert(all(dOld{1}(:) == -1), 'The older reader must use its own cache');
+  [~, dGot] = std_readdata(STUDYold, ALLEEGe, 'datatype', measure{1}, 'channels', {'Pz'});
+  assert(isequal(dGot, dNew), 'A result cached by an older reader must not be used');
+end
+save('-v6', fullfile(erspDir, 'S01.dattimef'), '-struct', 'sOldTf');
+failedCached = false;
+try
+  std_readdata(STUDYold, ALLEEGe, 'datatype', 'itc', 'channels', {'Pz'});
+catch ME
+  failedCached = ~isempty(strfind(ME.message, 'recompute'));
+end
+assert(failedCached, 'Expected error for an old file even with its result in the cache');
+rmpath(folder);
+
+% Channel numbers in any order give the same files as the channel names. As in std_precomp, the
+% parfor loop of std_ersp must not open a pool of workers.
+numDir = fullfile(folder, 'num');
+mkdir(numDir);
+numFile = fullfile(numDir, 'S01');
+numArgs = {'recompute', 'on', 'trialinfo', STUDYc.datasetinfo(1).trialinfo, 'fileout'};
+try
+  poolSettings = parallel.Settings;
+  poolAuto = poolSettings.Pool.AutoCreate;
+  poolSettings.Pool.AutoCreate = false;
+catch
+  poolSettings = [];
+end
+numError = [];
+try
+  for asked = {[4 2 3], [2 3 4], {'Oz', 'Cz', 'Pz'}}
+    std_erpimage(ALLEEGc(1), 'channels', asked{1}, numArgs{:}, numFile, 'nlines', 10, 'smoothing', 5);
+    std_ersp(ALLEEGe(1), 'channels', asked{1}, numArgs{:}, numFile, erspParams{:});
+    gotIm = std_readfile([numFile '.daterpim'], 'channels', {'Cz', 'Pz', 'Oz'});
+    gotTf = load('-mat', [numFile '.dattimef']);
+    assert(isequal(gotTf.labels, {'Cz', 'Pz', 'Oz'}));
+    for c = 1:3
+      assert(max(abs(reshape(double(gotIm{1}(:, :, c)), [], 1) - levels{1}(c + 1))) < 1e-4);
+      oneIm = std_readfile([numFile '.daterpim'], 'channels', gotTf.labels(c));
+      assert(max(abs(double(oneIm{1}(:)) - levels{1}(c + 1))) < 1e-4);
+      std_ersp(ALLEEGe(1), 'channels', c + 1, numArgs{:}, [numFile '_one'], erspParams{:});
+      oneTf = load('-mat', [numFile '_one.dattimef']);
+      assert(isequal(gotTf.(sprintf('chan%d', c)), oneTf.chan1));
+    end
+  end
+catch numError
+end
+if ~isempty(poolSettings), poolSettings.Pool.AutoCreate = poolAuto; end
+if ~isempty(numError), rethrow(numError); end
+
 % Error 4: develop named the ERP image fields after the first channels of the dataset (or of the
-% interpolation montage) but saved the labels in the order asked. Its command chanall had no channels.
+% interpolation montage) but saved the labels in the order asked. Its command chanall had no channels,
+% and files saved before August 2019 have no such command.
 for interpOpt = {'off', 'on'}
   delete(fullfile(constDir, '*.dat*'));
   STUDYc.cache = [];
@@ -390,8 +456,9 @@ for interpOpt = {'off', 'on'}
   sOld.chanall = regexprep(sOld.chanall, '''channel'',\s*\[[^\]]*\]\s*,', '');
   assert(isempty(strfind(sOld.chanall, '''channel''')));
   firstTwo = sOld.labels(1:2);
-  for order = {[1 2], [2 1]}
+  for order = {[1 2], [2 1], [1 2], [2 1]; true, true, false, false}
     sOld.labels = firstTwo(order{1});
+    if ~order{2} && isfield(sOld, 'chanall'), sOld = rmfield(sOld, 'chanall'); end
     save('-v6', oldName, '-struct', 'sOld');
     for c = 1:2
       failedOrder = false;

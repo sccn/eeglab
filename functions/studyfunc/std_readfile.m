@@ -212,11 +212,12 @@ if strcmpi(dataType, 'chan') && (strcmpi(opt.measure, 'timef') || strcmpi(opt.me
         fileVars = whos('-file', [ fileBaseName fileExt ]);
         expectedVars = arrayfun(@(k) sprintf('chan%d', k), 1:length(fileData.labels), 'UniformOutput', false);
         labelsOk = all(ismember(expectedVars, { fileVars.name }));
-        if labelsOk && ismember('chanall', { fileVars.name })
-            % older ERP image files (no channels in chanall) hold the first channels of the
-            % montage, but have their labels in the order asked
-            oldFile = load('-mat', [ fileBaseName fileExt ], 'chanall', 'chanlocsforinterp', 'datafiles');
-            if isempty(strfind(oldFile.chanall, '''channel'''))
+        if labelsOk && strcmpi(opt.measure, 'erpim')
+            % older ERP image files (no chanall, or no channels in it) hold the first channels
+            % of the montage, but have their labels in the order asked
+            oldVars = intersect({ 'chanall' 'chanlocsforinterp' 'datafiles' }, { fileVars.name });
+            oldFile = load('-mat', [ fileBaseName fileExt ], oldVars{:});
+            if ~isfield(oldFile, 'chanall') || isempty(strfind(oldFile.chanall, '''channel'''))
                 montage = oldFile.chanlocsforinterp;
                 if isempty(montage)
                     tmpEEG  = pop_loadset('filename', oldFile.datafiles{1}, 'loadmode', 'info');

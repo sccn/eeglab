@@ -233,7 +233,7 @@ elseif ~isempty(g.channels)
             end
         end
     else
-        g.indices = g.channels;
+        g.indices = unique(g.channels); % eeg_getdatact returns the channels in this order
     end
     prefix = 'chan';
     filenameersp   = [ g.fileout '.datersp'  ];
