@@ -41,6 +41,14 @@ ref(:, 641:2000) = BND.data(:, 641:2000) - repmat(mean(double(BND.data(:, 641:20
 ref(:, 2001) = 0;
 assert(max(max(abs(OUT.data - ref))) < tol);
 
+% clipping a range at either end must count the endpoint only once
+OUT = pop_rmbase(BND, [], 0:10);
+OUTin = pop_rmbase(BND, [], 1:10);
+assert(isequal(OUT.data, OUTin.data));
+OUT = pop_rmbase(BND, [], BND.pnts-10:BND.pnts+1);
+OUTin = pop_rmbase(BND, [], BND.pnts-10:BND.pnts);
+assert(isequal(OUT.data, OUTin.data));
+
 % without a range, each continuous region loses its own mean, as before
 pieces = {1:2000, 2001:BND.pnts};
 ref = BND.data;

@@ -206,7 +206,7 @@ if EEG.trials == 1 && ~isepoch && ~isempty(EEG.event) ...
         boundaries(boundaries<1) = [];
         boundaries = [0 unique(boundaries) EEG.pnts];
         for index=1:length(boundaries)-1
-            tmprange = pointrange(pointrange > boundaries(index) & pointrange <= boundaries(index+1));
+            tmprange = unique(pointrange(pointrange > boundaries(index) & pointrange <= boundaries(index+1)));
             if length(tmprange) > 1
                 % Bug fix: rmbase should only process chanlist channels, not all channels
                 EEG.data(chanlist,tmprange) = rmbase( EEG.data(chanlist,tmprange), length(tmprange), ...
