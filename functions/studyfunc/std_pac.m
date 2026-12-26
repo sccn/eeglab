@@ -36,6 +36,10 @@
 %                  Output frequency spacing is (low_freq/padratio).
 %   'recompute'  - ['on'|'off'] 'on' forces recomputation of PAC. 
 %                  {default: 'off'}
+%   'savedparams' - ['on'|'off'] 'on' uses the PAC settings stored in the
+%                  existing file when none is given and 'recompute' is 'off'.
+%                  If any PAC setting is given, the others take their default
+%                  values. {default: 'off'}
 %
 % Other optional inputs:
 %   This function will take any of the NEWTIMEF optional inputs (for instance
@@ -101,6 +105,7 @@ end
                         'plot'          'string'      { 'on','off' }      'off';
                         'recompute'     'string'      { 'on','off' }      'off';
                         'getparams'     'string'      { 'on','off' }      'off';
+                        'savedparams'   'string'      { 'on','off' }      'off';
                         'timerange'     'real'        []      []; 
                         'freqrange'     'real'        []      [];
                         'padratio'      'real'        []      1;
@@ -151,6 +156,16 @@ end
 parameters = { 'wavelet', g.cycles, 'padratio', g.padratio, ...
                'freqs2', g.freqphase, 'wavelet2', g.cyclephase, 'freqscale', g.freqscale, timefargs{:} };
 if length(g.freqs)>0, parameters = { parameters{:} 'freqs' g.freqs }; end
+
+% Without any PAC setting from the caller, use those of the existing file
+settings = { 'padratio' 'freqs' 'cycles' 'freqphase' 'cyclephase' 'interp' 'rmcomps' 'freqscale' };
+if strcmpi(g.savedparams, 'on') && strcmpi(g.recompute, 'off') && isempty(timefargs) ...
+        && ~any(ismember(lower(varargin(1:2:end)), settings))
+    saved = read_settings(filenamepac);
+    if isfield(saved, 'parameters'), parameters = saved.parameters; end
+    if isfield(saved, 'rmcomps'),    g.rmcomps  = saved.rmcomps;    end
+    if isfield(saved, 'interp'),     g.interp   = saved.interp;     end
+end
 
 % Compare the requested parameters before reading EEG data. The reader
 % replaces the requested frequency limits with the computed frequency grid.
@@ -218,6 +233,16 @@ std_savedat( filenamepac , all_pac );
 function name = pac_name(prefix, i, j)
 name = sprintf('%s%d_%d_pac', prefix, i, j);
 
+function saved = read_settings(filename)
+saved = struct();
+if ~exist(filename, 'file'), return; end
+try
+    names = intersect({'parameters' 'rmcomps' 'interp'}, who('-file', filename));
+    if ~isempty(names), saved = load('-mat', filename, names{:}); end
+catch
+    return; % an unreadable file is computed again
+end
+
 function matches = pac_matches(filename, prefix, g, parameters)
 matches = false;
 if ~exist(filename, 'file'), return; end
@@ -246,14 +271,14 @@ matches = true;
 % --------------------------------------------------------
 % -------------------- READ PAC DATA ---------------------
 % --------------------------------------------------------
-function [pacvals, freqs, timevals, params] = std_readpac(filename, prefix, comp1, comp2, timewindow, freqrange)
+function [pacvals, timevals, freqs, params] = std_readpac(filename, prefix, comp1, comp2, timewindow, freqrange)
 
 % multiple entry
 % --------------
 if length(comp1) > 1 || length(comp2) > 1
     for index1 = 1:length(comp1)
         for index2 = 1:length(comp2)
-            [tmppac, freqs, timevals, params] = std_readpac(filename, prefix, comp1(index1), comp2(index2), timewindow, freqrange);
+            [tmppac, timevals, freqs, params] = std_readpac(filename, prefix, comp1(index1), comp2(index2), timewindow, freqrange);
             pacvals(index1,index2,:,:,:) = tmppac;
         end
     end
