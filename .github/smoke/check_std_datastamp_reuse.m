@@ -613,5 +613,20 @@ for k = 1:size(settings, 1)
   std_precomp(STUDY2, ALLEEG2, topoArgs{:}); % nothing changed: the file is kept
   assert(isequaln(load('-mat', topoFile), topoBefore));
 end
+for settings = { { 'nosedir' "+X" } { 'topoplot' { 'conv' "on" 'gridscale' 40 } } } % MATLAB strings are text
+  ALLEEG2 = ALLEEG1; ALLEEG2.chaninfo.(settings{1}{1}) = settings{1}{2};
+  [~, gridNew] = topoplot(ALLEEG2.icawinv(:,1), ALLEEG2.chanlocs, 'verbose', 'off', 'electrodes', 'on', 'style', 'both', ...
+    'plotrad', 0.55, 'intrad', 0.55, 'noplot', 'on', 'chaninfo', ALLEEG2.chaninfo);
+  delete(topoFile);
+  for k = 1:2 % computed, then kept
+    [~, ALLEEG2] = std_precomp(STUDY1, ALLEEG2, topoArgs{:});
+    assert(isequaln(std_readtopo(ALLEEG2, 1, 1), gridNew));
+    if k == 1, topoBefore = load('-mat', topoFile); else, assert(isequaln(load('-mat', topoFile), topoBefore)); end
+  end
+end
+ALLEEG2 = ALLEEG1; ALLEEG2.chanlocs(1).labels = "A1"; ALLEEG2.event(1).type = "A1"; % text or string: same stamp
+ALLEEG3 = ALLEEG1; ALLEEG3.chanlocs(1).labels = 'A1'; ALLEEG3.event(1).type = 'A1';
+assert(isequal(std_datastamp('-setinfo', reuseDir, ALLEEG2), std_datastamp('-setinfo', reuseDir, ALLEEG3)));
+assert(isequal(std_datastamp('-rows', { "A1" "A2" }), std_datastamp('-rows', { 'A1' 'A2' })));
 
 clear interpCleanup reuseCleanup;

@@ -51,6 +51,7 @@
 %   - Anything empty: nothing after '='.
 %   - Text: '''' followed by UTF-8 bytes percent-encoded like Python
 %     urllib.parse.quote(s, safe='/') (safe ASCII: A-Z a-z 0-9 - . _ ~ /).
+%     A MATLAB string scalar ("on") is written as the same text ('on').
 %   - Cell: '{a;b}' in column order.
 %   - Struct: '<name:value;name:value>' with sorted field names, and struct
 %     array elements joined by '|'.
@@ -373,8 +374,7 @@ if isfield(E, 'chaninfo') && isstruct(E.chaninfo) && ~isempty(E.chaninfo)
   if isfield(E.chaninfo, 'shrink'),   settings{2} = E.chaninfo(1).shrink; end
   if isfield(E.chaninfo, 'topoplot'), settings{3} = E.chaninfo(1).topoplot; end
 end
-if ischar(settings{1}), settings{1} = lower(settings{1}); end
-info.topoplot = encode_val(settings);
+info.topoplot = [ '{' encode_lower_str(settings{1}) ';' encode_val(settings{2}) ';' encode_val(settings{3}) '}' ];
 
 if isfield(E, 'reject') && isstruct(E.reject) && ...
     isfield(E.reject, 'gcompreject') && ~isempty(E.reject.gcompreject)
@@ -767,7 +767,7 @@ else
 end
 
 function s = encode_lower_str(val)
-if ischar(val)
+if ischar(val) || isa(val, 'string')
   s = encode_val(lower(val));
 else
   s = encode_val(val);
@@ -887,6 +887,7 @@ s = std_datasum(L(:));
 % Value encoding and decoding
 % -------------------------------------------------------------------------
 function s = encode_val(v)
+if isa(v, 'string') && isscalar(v) && ~ismissing(v), v = char(v); end
 if ischar(v)
   if ndims(v) > 2 || size(v, 1) > 1
     s = '?';
