@@ -1,6 +1,5 @@
 % Only requested points inside the recording or epoch contribute to the baseline.
-check_points(EEG);
-check_points(EEGep);
+1; % Keep this a script in Octave and define the helper before calling it.
 
 function check_points(E)
   N = E.pnts;
@@ -44,3 +43,6 @@ function check_points(E)
   other = setdiff(1:E.nbchan, [1 3]);
   assert(isequal(out.data(other, :, :), E.data(other, :, :)));
 end
+
+check_points(EEG);
+check_points(EEGep);
