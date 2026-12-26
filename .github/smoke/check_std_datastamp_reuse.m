@@ -530,32 +530,59 @@ end
 %% 22. A dataset saved again in the other format, in one or in two files, while the STUDY is open
 modes22 = { 'twofiles' 'onefile' };
 types22 = { 'erp' 'spec' 'ersp' 'erpim' };
-for from = 1:2
+args22  = { 'erp', 'on', 'spec', 'on', 'specparams', { 'specmode' 'fft' }, 'ersp', 'on', 'erspparams', { 'cycles' 0 'nfreqs' 5 'ntimesout' 6 }, ...
+  'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 } };
+other22 = fullfile(reuseDir, 'other'); mkdir(other22);
+fdt22   = fullfile(reuseDir, 'S22.fdt');
+save22  = @(gain, folder, mode) pop_saveset(setfield(Ebase, 'data', gain * Ebase.data), 'filename', 'S22.set', 'filepath', folder, 'savemode', mode);
+read22  = @(S, A, t) std_readdata(S, A, 'channels', reuseLabels(1), 'datatype', types22{t}, 'design', NaN);
+for from = 1:3 % the third time, the .set file is replaced and the .fdt file that it does not use stays
   for gain = [1 2] % same samples, then other samples
-    E = Ebase; E.icaact = [];
-    pop_saveset(E, 'filename', 'S22.set', 'filepath', reuseDir, 'savemode', modes22{from});
+    save22(1, reuseDir, modes22{2 - mod(from, 2)});
     E = pop_loadset('filename', 'S22.set', 'filepath', reuseDir, 'loadmode', 'info');
     [S22, A22] = std_editset([], E, 'name', 's22', 'updatedat', 'off', 'commands', {{'index', 1, 'subject', 'S22'}});
     S22.filepath = reuseDir;
-    [S22, A22] = std_precomp(S22, A22, 'channels', 'erp', 'on', 'spec', 'on', 'specparams', { 'specmode' 'fft' }, 'ersp', 'on', ...
-      'erspparams', { 'cycles' 0 'nfreqs' 5 'ntimesout' 6 }, 'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 }, 'recompute', 'on');
+    [S22, A22] = std_precomp(S22, A22, 'channels', args22{:}, 'recompute', 'on');
     before22 = cell(1, 4);
-    for t = 1:4, [~, before22{t}] = std_readdata(S22, A22, 'channels', reuseLabels(1), 'datatype', types22{t}, 'design', NaN); end
-    E = Ebase; E.icaact = []; E.data = gain * E.data;
-    pop_saveset(E, 'filename', 'S22.set', 'filepath', reuseDir, 'savemode', modes22{3-from});
-    assert((exist(fullfile(reuseDir, 'S22.fdt'), 'file') == 2) == (from == 2));
+    for t = 1:4, [~, before22{t}] = read22(S22, A22, t); end
+    if from < 3
+      save22(gain, reuseDir, modes22{3-from});
+    else
+      save22(gain, other22, 'onefile');
+      copyfile(fullfile(other22, 'S22.set'), reuseDir);
+    end
+    assert((exist(fdt22, 'file') == 2) == (from > 1));
     clear std_readfile; % it keeps the last ERP image
     for t = 1:4
       try
-        [~, after22] = std_readdata(S22, A22, 'channels', reuseLabels(1), 'datatype', types22{t}, 'design', NaN);
+        [~, after22] = read22(S22, A22, t);
         res22 = isequaln(after22, before22{t});
       catch err22
-        res22 = ~isempty(strfind(err22.message, 'set1.data changed'));
-        assert(gain == 2 && res22, err22.message);
+        assert(gain == 2 && ~isempty(strfind(err22.message, 'set1.data changed')), err22.message);
         continue;
       end
       assert(gain == 1 && res22, 'The old %s file was used', types22{t});
     end
+    % computed again while the STUDY is open: new values, that a dataset loaded now accepts
+    if gain == 2, pause(3.1); end % the date of a more recent file is never trusted
+    [S22, A22] = std_precomp(S22, A22, 'channels', args22{:});
+    B22 = pop_loadset('filename', 'S22.set', 'filepath', reuseDir, 'loadmode', 'info');
+    for t = [1 4]
+      [~, after22] = read22(S22, A22, t);
+      assert(max(abs(after22{1}(:) - gain * before22{t}{1}(:))) < 1e-4);
+      [~, after22] = read22(S22, B22, t);
+      assert(max(abs(after22{1}(:) - gain * before22{t}{1}(:))) < 1e-4);
+    end
+    if from == 2 && gain == 2 % then only the .fdt file changes
+      save22(3, other22, 'twofiles');
+      copyfile(fullfile(other22, 'S22.fdt'), reuseDir);
+      for t = 1:4
+        err22 = [];
+        try, read22(S22, A22, t); catch err22, end
+        assert(~isempty(err22) && ~isempty(strfind(err22.message, 'set1.data changed')), 'The old %s file was used', types22{t});
+      end
+    end
+    delete(fullfile(reuseDir, 'S22.*'));
   end
 end
 

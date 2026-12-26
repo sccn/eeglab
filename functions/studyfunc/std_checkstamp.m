@@ -311,11 +311,14 @@ for k = find(needDataCheck)
     dataEEG.data = 'in set file';
     if exist(fullfile(EEG(k).filepath, EEG(k).filename), 'file')
       onDisk = pop_loadset('filename', EEG(k).filename, 'filepath', EEG(k).filepath, 'loadmode', 'info', 'verbose', 'off');
-      info = std_datastamp('-setinfo', measureFolder, onDisk);
-      msg = header_diff(keys, vals, sprintf('set%.0f.', k), info, true, false, checkLocs, checkIca);
+      msg = header_diff(keys, vals, sprintf('set%.0f.', k), std_datastamp('-setinfo', measureFolder, onDisk), true, false, checkLocs, checkIca);
       if ~isempty(msg), return; end
-      dataEEG = onDisk; % also tells where the last save put the samples
+      dataEEG = onDisk;
     end
+  end
+  if ~isnumeric(dataEEG.data) % a later save may have moved the samples to or from a .fdt file
+    dataEEG = std_datastamp('-locate', dataEEG);
+    info = std_datastamp('-setinfo', measureFolder, dataEEG);
   end
   useCache = ~info.hasZeroDate;
   if useCache
@@ -327,12 +330,12 @@ for k = find(needDataCheck)
   if ~isempty(hit)
     curData = cacheVals{hit};
   else
-    [curData, missingFile, moved] = std_datastamp('-data', dataEEG);
+    [curData, missingFile] = std_datastamp('-data', dataEEG);
     if ~isempty(missingFile)
       warning('Data file "%s" not found; keeping measure file "%s".', missingFile, filename);
       continue;
     end
-    if useCache && ~moved % otherwise the key does not have the date of the file that was read
+    if useCache
       if numel(cacheKeys) >= 1024
         cacheKeys(1) = [];
         cacheVals(1) = [];

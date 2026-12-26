@@ -68,7 +68,9 @@
 %     with '/' when on different Windows drives), encoded as text.
 %   - setfile: '<bytes>,<date>' of the .set file.
 %   - datafile: '<encoded_name>,<bytes>,<date>' of the .fdt or .dat file, or
-%     empty when the data are stored inside the .set file.
+%     empty when the data are stored inside the .set file. This is the file
+%     that the .set file on disk names now, even when the dataset was loaded
+%     before a later save moved the samples.
 %   - Dates are whole UTC seconds rounded down. Date is written 0 ("always
 %     check content") when the file is less than 3 seconds old, when
 %     EEG.data is numeric and EEG.saved is 'no', or when the numeric
@@ -149,7 +151,7 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function [out1, out2, out3] = std_datastamp(filename, varargin)
+function [out1, out2] = std_datastamp(filename, varargin)
 
 if nargin < 1
   help std_datastamp;
@@ -172,7 +174,10 @@ if ischar(filename) && ~isempty(filename) && filename(1) == '-'
       out1 = compute_sample_only(varargin{1});
       return;
     case '-data'
-      [out1, out2, out3] = compute_data_only(varargin{1});
+      [out1, out2] = compute_data_only(varargin{1});
+      return;
+    case '-locate'
+      out1 = locate_samples(varargin{1});
       return;
     case '-interp'
       out1 = encode_interp(varargin{1}, false);
@@ -205,11 +210,11 @@ lines{end+1} = sprintf('datasets=%.0f', numel(EEG));
 
 for k = 1:numel(EEG)
   p = sprintf('set%.0f.', k);
-  info = build_setinfo(measureFolder, EEG(k));
-  [sampleSum, dataSum] = compute_sample_and_data(EEG(k));
-  if ~info.hasZeroDate && isnumeric(EEG(k).data) && ~strcmp(dataSum, disk_data_sum(EEG(k), info))
-    E = EEG(k); % changed since it was loaded: the dates of the files say nothing of these data
-    E.saved = 'no';
+  E = locate_samples(EEG(k)); % a later save may have moved the samples to or from a .fdt file
+  info = build_setinfo(measureFolder, E);
+  [sampleSum, dataSum] = compute_sample_and_data(E);
+  if ~info.hasZeroDate && isnumeric(E.data) && ~strcmp(dataSum, disk_data_sum(E, info))
+    E.saved = 'no'; % changed since it was loaded: the dates of the files say nothing of these data
     info = build_setinfo(measureFolder, E);
   end
   lines{end+1} = [p 'path=' info.path];
@@ -400,8 +405,54 @@ if isa(Ds, 'mmo')
 end
 sampleSum = float32_sum(Ds);
 
-function [dataSum, missingFile, moved] = compute_data_only(E)
-[raw, missingFile, moved] = load_raw_data(E);
+% Dataset whose field datfile names the .fdt file that eeg_getdatact reads (empty when
+% the samples are in the .set file). With 'in set file' in the field data, this is what
+% the .set file says now, not what the dataset said when it was loaded.
+function E = locate_samples(E)
+persistent setKeys datNames; % each version of a .set file is read once
+if isempty(setKeys), setKeys = {}; datNames = {}; end
+
+if ischar(E.data) && ~strcmpi(E.data, 'in set file') && ~strcmpi(E.data, 'EEGDATA')
+  E.datfile = E.data;
+  if exist(fullfile(E.filepath, get_datfile_name(E)), 'file'), return; end
+end
+setFull = fullfile(E.filepath, E.filename);
+if isempty(E.filename) || ~exist(setFull, 'file'), return; end
+
+[~, setBytes, setDate] = file_size_date(setFull, false);
+key = sprintf('%s|%.0f|%.0f', make_abs_posix(strrep(setFull, '\', '/'), strrep(pwd, '\', '/')), setBytes, setDate);
+hit = find(strcmp(key, setKeys), 1);
+if ~isempty(hit)
+  datName = datNames{hit};
+else
+  warnState = warning;
+  warning('off');
+  onDisk = pop_loadset('filename', E.filename, 'filepath', E.filepath, 'loadmode', 'info', 'check', 'off', 'verbose', 'off');
+  warning(warnState);
+  datName = '';
+  if ischar(onDisk.data)
+    datName = get_datfile_name(onDisk);
+    vars = whos('-file', setFull);
+    if isempty(datName) && any(strcmp({vars.name}, 'data') & strcmp({vars.class}, 'char')) % no field datfile
+      datName = get_datfile_name(load('-mat', setFull, 'data'));
+    end
+  end
+  if setDate ~= 0
+    if numel(setKeys) >= 1024, setKeys(1) = []; datNames(1) = []; end
+    setKeys{end+1} = key;
+    datNames{end+1} = datName;
+  end
+end
+if ~isempty(datName) && ~exist(fullfile(E.filepath, datName), 'file') && ...
+    exist(fullfile(E.filepath, [ E.filename(1:end-3) 'fdt' ]), 'file')
+  datName = [ E.filename(1:end-3) 'fdt' ]; % both files were renamed
+end
+if ischar(E.data), E.data = 'in set file'; end
+E.datfile = datName;
+
+function [dataSum, missingFile] = compute_data_only(E)
+if ~isnumeric(E.data), E = locate_samples(E); end
+[raw, missingFile] = load_raw_data(E);
 if ~isempty(missingFile)
   dataSum = '';
   return;
@@ -415,8 +466,7 @@ key = sprintf('%s|%s|%s|%s', info.absKey, info.setfile, info.datafile, info.dims
 hit = find(strcmp(key, diskKeys), 1);
 if ~isempty(hit), dataSum = diskSums{hit}; return; end
 E.data = 'in set file';
-[dataSum, ~, moved] = compute_data_only(E);
-if moved, return; end % the key does not have the date of the file that was read
+dataSum = compute_data_only(E);
 if numel(diskKeys) >= 1024, diskKeys(1) = []; diskSums(1) = []; end
 diskKeys{end+1} = key;
 diskSums{end+1} = dataSum;
@@ -442,11 +492,8 @@ idx = sample_indices(nbchan, pnts, trials);
 sampleSum = float32_sum(D(:, idx));
 dataSum = float32_sum(D);
 
-% The samples are read where they are on disk now: a later save may have moved them
-% to or from a .fdt file (moved is true), which a dataset loaded before does not know
-function [raw, missingFile, moved] = load_raw_data(E)
+function [raw, missingFile] = load_raw_data(E)
 missingFile = '';
-moved = false;
 if isfield(E, 'data') && isnumeric(E.data)
   if isa(E.data, 'mmo')
     raw = E.data(:, :, :);
@@ -468,45 +515,46 @@ datName = get_datfile_name(E);
 nbchan = double(E.nbchan);
 F = double(E.pnts) * double(E.trials);
 
-if isempty(datName) || ~exist(fullfile(fp, datName), 'file')
-  setFull = fullfile(fp, fn);
-  raw = [];
-  if ~isempty(datName), missingFile = fullfile(fp, datName);
-  elseif isempty(fn),   missingFile = '<unsaved .set>';
-  else                  missingFile = setFull;
+if ~isempty(datName)
+  datFull = fullfile(fp, datName);
+  if ~exist(datFull, 'file')
+    raw = [];
+    missingFile = datFull;
+    return;
   end
-  if isempty(fn) || ~exist(setFull, 'file'), return; end
+  fid = fopen(datFull, 'r', 'ieee-le');
+  if fid == -1
+    raw = [];
+    missingFile = datFull;
+    return;
+  end
+  isDat = length(datName) >= 4 && strcmpi(datName(end-3:end), '.dat');
+  if isDat
+    raw = fread(fid, [F, nbchan], 'float32=>single')';
+  else
+    raw = fread(fid, [nbchan, F], 'float32=>single');
+  end
+  fclose(fid);
+else
+  setFull = fullfile(fp, fn);
+  if isempty(fn) || ~exist(setFull, 'file')
+    raw = [];
+    if isempty(fn), missingFile = '<unsaved .set>'; else missingFile = setFull; end
+    return;
+  end
   warnState = warning;
   warning('off');
   S = load('-mat', setFull);
   warning(warnState);
-  if isfield(S, 'EEG') && isstruct(S.EEG), S = S.EEG; end
-  if isfield(S, 'data') && isnumeric(S.data)
+  if isfield(S, 'EEG') && isstruct(S.EEG) && isfield(S.EEG, 'data') && isnumeric(S.EEG.data)
+    raw = S.EEG.data;
+  elseif isfield(S, 'data') && isnumeric(S.data)
     raw = S.data;
-    missingFile = '';
-    moved = ~isempty(datName);
-    return;
+  else
+    raw = [];
+    missingFile = setFull;
   end
-  if isempty(datName), datName = get_datfile_name(S); end
-  if isempty(datName) || ~exist(fullfile(fp, datName), 'file'), return; end
-  missingFile = '';
-  moved = true;
 end
-
-datFull = fullfile(fp, datName);
-fid = fopen(datFull, 'r', 'ieee-le');
-if fid == -1
-  raw = [];
-  missingFile = datFull;
-  return;
-end
-isDat = length(datName) >= 4 && strcmpi(datName(end-3:end), '.dat');
-if isDat
-  raw = fread(fid, [F, nbchan], 'float32=>single')';
-else
-  raw = fread(fid, [nbchan, F], 'float32=>single');
-end
-fclose(fid);
 
 function s = float32_sum(X)
 if isempty(X)
