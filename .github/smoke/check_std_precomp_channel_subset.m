@@ -386,8 +386,10 @@ assert(length(oldCode) < length(newCode));
 fid = fopen(oldReader, 'w'); fwrite(fid, oldCode); fclose(fid);
 addpath(folder);
 [STUDYe, ALLEEGe] = std_precomp(STUDYe, ALLEEGe, {'Cz', 'Pz'}, ...
-  'interp', 'off', 'recompute', 'on', 'ersp', 'on', 'erspparams', erspParams);
-for measure = {'ersp', 'itc'}
+  'interp', 'off', 'recompute', 'on', 'erp', 'on', 'spec', 'on', 'specparams', {'specmode', 'fft'}, ...
+  'ersp', 'on', 'erspparams', erspParams);
+STUDYall = STUDYe;
+for measure = {'erp', 'spec', 'ersp', 'itc'}
   STUDYe.cache = [];
   [~, dNew] = std_readdata(STUDYe, ALLEEGe, 'datatype', measure{1}, 'channels', {'Pz'});
   [STUDYold, dOld] = std_readdata_old(STUDYe, ALLEEGe, 'datatype', measure{1}, 'channels', {'Pz'});
@@ -397,15 +399,23 @@ for measure = {'ersp', 'itc'}
   assert(all(dOld{1}(:) == -1), 'The older reader must use its own cache');
   [~, dGot] = std_readdata(STUDYold, ALLEEGe, 'datatype', measure{1}, 'channels', {'Pz'});
   assert(isequal(dGot, dNew), 'A result cached by an older reader must not be used');
+  STUDYall.cache = [STUDYall.cache STUDYold.cache];
 end
 save('-v6', fullfile(erspDir, 'S01.dattimef'), '-struct', 'sOldTf');
-failedCached = false;
-try
-  std_readdata(STUDYold, ALLEEGe, 'datatype', 'itc', 'channels', {'Pz'});
-catch ME
-  failedCached = ~isempty(strfind(ME.message, 'recompute'));
+for ext = {'.daterp', '.datspec'} % with interp on, develop could save the channels in another order
+  sOld = rmfield(load('-mat', fullfile(erspDir, ['S01' ext{1}])), 'chanorder');
+  sOld.labels([2 3]) = sOld.labels([3 2]);
+  save('-v6', fullfile(erspDir, ['S01' ext{1}]), '-struct', 'sOld');
 end
-assert(failedCached, 'Expected error for an old file even with its result in the cache');
+for measure = {'erp', 'spec', 'ersp', 'itc'}
+  failedCached = false;
+  try
+    std_readdata(STUDYall, ALLEEGe, 'datatype', measure{1}, 'channels', {'Pz'});
+  catch ME
+    failedCached = ~isempty(strfind(ME.message, 'recompute'));
+  end
+  assert(failedCached, 'Expected error for an old %s file even with its result in the cache', measure{1});
+end
 rmpath(folder);
 
 % Channel numbers in any order give the same files as the channel names. As in std_precomp, the
