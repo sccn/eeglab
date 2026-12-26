@@ -40,9 +40,10 @@
 %                  reuse existing files whose stored datastamp matches the
 %                  current datasets and measure options ('off', default).
 %                  When a dataset changes, the other stale measure files
-%                  computed from it are removed. When only trial labels
-%                  change (condition, group...), they are updated in the
-%                  files. 'off' is a quick check. Use 'on' in these cases:
+%                  computed from it are removed, once all the requested
+%                  computations succeeded. When only trial labels change
+%                  (condition, group...), they are updated in the files.
+%                  'off' is a quick check. Use 'on' in these cases:
 %                  - A few samples were edited in memory and the dataset is
 %                    not saved yet, or its field 'saved' still says 'yes'.
 %                    Only some time points of data in memory are compared.
@@ -248,8 +249,10 @@ allSessions(cellfun(@isempty, allSessions)) = { 1 };
 allSessions = cellfun(@num2str, allSessions, 'uniformoutput', false);
 uniqueSessions = unique(allSessions);
 
-% remove stale stamped measure files when a subject's datasets changed
-% --------------------------------------------------------------------
+% find stale stamped measure files when a subject's datasets changed. They are
+% removed at the end, so that nothing is lost when a computation fails
+% ----------------------------------------------------------------------------
+staleFiles = {};
 anyStdMeasure = strcmpi(g.erp, 'on') || strcmpi(g.spec, 'on') || ...
     strcmpi(g.erpim, 'on') || strcmpi(g.ersp, 'on') || strcmpi(g.itc, 'on') || ...
     (strcmpi(g.scalp, 'on') && ~strcmpi(computewhat, 'channels'));
@@ -274,8 +277,7 @@ if anyStdMeasure
                         if ~hasStamp
                             subjUnstamped{end+1} = mfile;
                         elseif ~okStamp && samesources(msgStamp)
-                            fprintf('Removing stale measure file "%s" (%s changed)\n', mfile, msgStamp);
-                            delete(mfile);
+                            staleFiles(end+1,:) = { mfile inds };
                             subjStale = true;
                         end
                     end
@@ -290,8 +292,7 @@ if anyStdMeasure
                             if ~hasStamp
                                 subjUnstamped{end+1} = topofile;
                             elseif ~okStamp && samesources(msgStamp)
-                                fprintf('Removing stale measure file "%s" (%s changed)\n', topofile, msgStamp);
-                                delete(topofile);
+                                staleFiles(end+1,:) = { topofile idx };
                                 subjStale = true;
                             end
                         end
@@ -593,6 +594,18 @@ if strcmpi(g.scalp, 'on') && ~strcmpi(computewhat, 'channels')
         curstruct = rmfield(curstruct, 'topoy');
         curstruct = rmfield(curstruct, 'topoall');
         curstruct = rmfield(curstruct, 'topopol');
+    end
+end
+
+% remove the stale files that were not computed again
+% --------------------------------------------------
+for iFile = 1:size(staleFiles,1)
+    if exist(staleFiles{iFile,1}, 'file')
+        [okStamp, msgStamp] = std_checkstamp(staleFiles{iFile,1}, ALLEEG(staleFiles{iFile,2}));
+        if ~okStamp && samesources(msgStamp)
+            fprintf('Removing stale measure file "%s" (%s changed)\n', staleFiles{iFile,1}, msgStamp);
+            delete(staleFiles{iFile,1});
+        end
     end
 end
 

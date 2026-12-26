@@ -346,6 +346,7 @@ end
 
 % extract epochs if necessary
 % ---------------------------
+trialsource = []; % for continuous data, element of g.trialinfo that gives the labels of each window
 if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
     epochCount  = 1;
     sampleCount = 1;
@@ -389,6 +390,7 @@ if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
             XX(:,:,end+1:end+size(TMP.data,3)) = TMP.data;
             newTrialInfo(end+1:end+size(TMP.data,3)) = g.trialinfo(iEEG);
         end
+        trialsource(end+1:end+size(TMP.data,3)) = iEEG;
     end
     g.trialinfo = newTrialInfo;
     X = XX;
@@ -569,13 +571,13 @@ fileNames = computeFullFileName( { EEG.filepath }, { EEG.filename });
 if strcmpi(g.savefile, 'on')
     options = { options{:} spec_opt{:} 'timerange' g.timerange 'nfft' g.nfft 'specmode' g.specmode };
     if strcmpi(prefix, 'comp')
-        savetofile( filename, f, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, datatype , g.trialinfo, datastamp);
+        savetofile( filename, f, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
     else
         if ~isempty(g.interp)
-            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp);
+            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
         else
             tmpchanlocs = EEG(1).chanlocs;
-            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp);
+            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
         end
     end
 end
@@ -591,7 +593,7 @@ end
 % -------------------------------------
 % saving SPEC information to Matlab file
 % -------------------------------------
-function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, dataTrials, datatype , trialInfo, datastamp);
+function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, dataTrials, datatype , trialInfo, datastamp, trialsource);
     
     disp([ 'Saving SPECTRAL file ''' filename '''' ]);
     allspec = [];
@@ -607,6 +609,7 @@ function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, da
     allspec.datafiles   = dataFiles;
     allspec.datatrials  = dataTrials;
     allspec.trialinfo   = trialInfo;
+    if ~isempty(trialsource), allspec.trialsource = trialsource; end
     allspec.average_spec = mean(X,1);
     allspec.datastamp   = datastamp;
     std_savedat(filename, allspec);

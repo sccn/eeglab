@@ -715,6 +715,11 @@ end
 function fileKey = checkonefile(STUDY, ALLEEG, datInds, fileName, interplocs, designFields)
 [okStamp, msgStamp, ~, stamp] = std_checkstamp(fileName, ALLEEG(datInds), [], [], interplocs);
 labels = {};
+events = [];
+if okStamp && any(regexp(fileName, 'erpim$'))
+    [okStamp, events] = std_checkerpimevents(fileName, ALLEEG(datInds));
+    msgStamp = 'values sorting the trials';
+end
 if okStamp && ~isempty(designFields)
     trialinfo = std_combtrialinfo(STUDY.datasetinfo, datInds, [ALLEEG.trials]);
     okStamp   = std_checktrialinfo(fileName, trialinfo, designFields);
@@ -727,5 +732,5 @@ if ~okStamp
     error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', fileName, msgStamp);
 end
 fileInfo = dir(fileName);
-fileKey  = { { fileName fileInfo.bytes fileInfo.datenum stamp labels } };
+fileKey  = { { fileName fileInfo.bytes fileInfo.datenum stamp labels events } };
     

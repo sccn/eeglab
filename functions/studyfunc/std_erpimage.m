@@ -171,6 +171,9 @@ if exist(filename, 'file') && strcmpi(opt.recompute, 'off')
     if okStamp && ~isempty(opt.trialinfo) && ~std_checktrialinfo(filename, opt.trialinfo, 'update')
         okStamp = false; msgStamp = 'trialinfo';
     end
+    if okStamp && ~std_checkerpimevents(filename, EEG, 'update')
+        okStamp = false; msgStamp = 'events';
+    end
     if okStamp
         fprintf('Use existing file for ERSP: %s; check the ''recompute checkbox'' to force recomputing.\n', filenameshort);
         return;
@@ -299,17 +302,18 @@ end
 % ----------------------------------------------------------------------
 function checksaved(EEG, useICA, useLocs)
 for dat = 1:length(EEG)
-    if isnumeric(EEG(dat).data)
-        onDisk = pop_loadset('filename', EEG(dat).filename, 'filepath', EEG(dat).filepath, 'loadmode', 'info');
-        info1  = std_datastamp('-setinfo', EEG(dat).filepath, EEG(dat));
-        info2  = std_datastamp('-setinfo', EEG(dat).filepath, onDisk);
-        same   = strcmp(info1.dims, info2.dims) && strcmp(info1.labels, info2.labels);
-        if useLocs, same = same && strcmp(info1.locs, info2.locs); end
-        if useICA,  same = same && std_datastamp('-sameica', info1.ica, info2.ica) && strcmp(info1.icachans, info2.icachans); end
-        if ~same || ~strcmp(std_datastamp('-data', EEG(dat)), std_datastamp('-data', onDisk))
-            error([ 'Dataset "%s" has changes that are not saved. ERP images are' 10 ...
-                    'read from the dataset on disk: save it, then run std_precomp again.' ], EEG(dat).filename);
-        end
+    onDisk = pop_loadset('filename', EEG(dat).filename, 'filepath', EEG(dat).filepath, 'loadmode', 'info', 'verbose', 'off');
+    info1  = std_datastamp('-setinfo', EEG(dat).filepath, EEG(dat));
+    info2  = std_datastamp('-setinfo', EEG(dat).filepath, onDisk);
+    same   = strcmp(info1.dims, info2.dims) && strcmp(info1.labels, info2.labels);
+    if useLocs, same = same && strcmp(info1.locs, info2.locs); end
+    if useICA,  same = same && std_datastamp('-sameica', info1.ica, info2.ica) && strcmp(info1.icachans, info2.icachans); end
+    if same && isnumeric(EEG(dat).data)
+        same = strcmp(std_datastamp('-data', EEG(dat)), std_datastamp('-data', onDisk));
+    end
+    if ~same
+        error([ 'Dataset "%s" has changes that are not saved. ERP images are' 10 ...
+                'read from the dataset on disk: save it, then run std_precomp again.' ], EEG(dat).filename);
     end
 end
 

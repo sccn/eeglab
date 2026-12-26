@@ -164,4 +164,113 @@ for savetrials = { 'on' 'off' }
     assert(isnumeric(specOff) && isequaln(specOn, specOff) && isequal(freqsOn, freqsOff));
   end
 end
+
+%% 9. Spectra of continuous data: the windows have the labels of their dataset
+contSet = []; groups = { 'g1' 'g2' };
+for k = 1:2
+  E = pop_select(EEG, 'channel', 1:4, 'time', [0 10]);
+  E.data = E.data * k;
+  contSet = eeg_store(contSet, pop_saveset(E, 'filename', sprintf('C%02d.set', k), 'filepath', reuseDir), k);
+end
+[STUDY9, ALLEEG9] = std_editset([], contSet, 'name', 'cont', 'updatedat', 'off', 'commands', { ...
+  {'index', 1, 'subject', 'C01', 'group', 'g1'}, {'index', 2, 'subject', 'C02', 'group', 'g2'} });
+STUDY9.filepath = reuseDir;
+STUDY9 = std_makedesign(STUDY9, ALLEEG9, 1, 'variable1', 'group', 'values1', groups, 'variable2', 'none', 'subjselect', { 'C01' 'C02' });
+readSpec = @(STUDY) std_readdata(STUDY, ALLEEG9, 'channels', { ALLEEG9(1).chanlocs(1).labels }, 'datatype', 'spec', 'design', 1);
+contFile = fullfile(reuseDir, 'C01.datspec');
+for specmode = { 'psd' 'fft' }
+  specOpts = { 'channels', 'spec', 'on', 'specparams', { 'specmode' specmode{1} } };
+  STUDY10 = std_precomp(STUDY9, ALLEEG9, specOpts{:}, 'recompute', 'on');
+  [~, specOld] = readSpec(STUDY10); % a new file is read
+  fileOld = load('-mat', contFile);
+  assert(length(fileOld.trialinfo) > 2 && ~isempty(specOld{1}));
+  STUDY10 = std_precomp(STUDY10, ALLEEG9, specOpts{:});
+  assert(isequaln(fileOld, load('-mat', contFile))); % and reused
+  STUDY11 = std_editset(STUDY10, ALLEEG9, 'updatedat', 'off', 'commands', { {'index', 1, 'group', 'g2'}, {'index', 2, 'group', 'g1'} });
+  STUDY11.cache = [];
+  olderFile = rmfield(fileOld, { 'datastamp' 'trialsource' });
+  for older = [true false]
+    if older, std_savedat(contFile, olderFile); readSpec(STUDY10); else, std_savedat(contFile, fileOld); end
+    refused = '';
+    try, readSpec(STUDY11); catch ME, refused = ME.message; end
+    assert(~isempty(strfind(refused, 'trial labels')));
+  end
+  STUDY11 = std_precomp(STUDY11, ALLEEG9, specOpts{:});
+  fileNew = load('-mat', contFile);
+  assert(isequaln(fileNew.chan1, fileOld.chan1) && all(strcmp({ fileNew.trialinfo.group }, 'g2')));
+  [~, specNew] = readSpec(STUDY11);
+  assert(isequaln(specNew{1}, specOld{2}) && isequaln(specNew{2}, specOld{1}));
+end
+
+%% 10. Values that sort the trials of an ERP image
+E = Ebase; E.event = []; E.urevent = []; E.epoch = [];
+for k = 1:E.trials
+  E.event(k).type = 'cue'; E.event(k).epoch = k; E.event(k).rt = 300 + k;
+  E.event(k).latency = (k - 1) * E.pnts + 1 - E.xmin * E.srate;
+end
+E = pop_saveset(eeg_checkset(E, 'eventconsistency'), 'filename', 'R01.set', 'filepath', reuseDir);
+makeStudy = @(E) std_editset([], E, 'name', 'rt', 'updatedat', 'off', 'commands', {{'index', 1, 'subject', 'R01'}});
+readImage = @(STUDY, ALLEEG) std_readdata(STUDY, ALLEEG, 'channels', reuseLabels(1), 'datatype', 'erpim');
+sortOpts = { 'channels', 'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 'sorttype' 'cue' 'sortfield' 'rt' } };
+sortFile = fullfile(reuseDir, 'R01.daterpim');
+[STUDY1, ALLEEG1] = makeStudy(E);
+[STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, sortOpts{:}, 'recompute', 'on');
+[~, imageOld] = readImage(STUDY1, ALLEEG1);
+fileOld = load('-mat', sortFile);
+for k = 1:E.trials, E.event(k).rt = 319 - k; end
+E = pop_saveset(E, 'filename', 'R01.set', 'filepath', reuseDir);
+[STUDY1, ALLEEG1] = makeStudy(E);
+for older = [true false]
+  if older, std_savedat(sortFile, rmfield(fileOld, 'datastamp')); else, std_savedat(sortFile, fileOld); end
+  refused = '';
+  try, readImage(STUDY1, ALLEEG1); catch ME, refused = ME.message; end
+  assert(~isempty(strfind(refused, 'sorting the trials')));
+end
+[STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, sortOpts{:});
+fileNew = load('-mat', sortFile);
+infoPos = find(strcmp(fileNew.parameters, 'trialinfo'));
+assert(isequal(fileNew.date, fileOld.date) && isequal(fileNew.events, 318:-1:301));
+assert(isequaln(fileNew.parameters{infoPos + 1}, fileNew.trialinfo));
+[~, imageNew] = readImage(STUDY1, ALLEEG1);
+[STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, sortOpts{:}, 'recompute', 'on');
+[~, imageForced] = readImage(STUDY1, ALLEEG1);
+assert(isequaln(imageNew, imageForced) && ~isequaln(imageNew, imageOld));
+
+%% 11. ERP images of components use the ICA weights of the dataset on disk
+compOpts = { 'components', 'allcomps', 'on', 'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 } };
+imageFile = fullfile(reuseDir, 'I11.icaerpim');
+E = pop_saveset(ALLEEG0(1), 'filename', 'I11.set', 'filepath', reuseDir, 'savemode', 'twofiles');
+E = pop_loadset('filename', 'I11.set', 'filepath', reuseDir, 'loadmode', 'info');
+[STUDY1, ALLEEG1] = std_editset([], E, 'name', 'ica', 'updatedat', 'off', 'commands', {{'index', 1, 'subject', 'I11'}});
+[STUDY1, ALLEEG1] = std_precomp(STUDY1, ALLEEG1, compOpts{:}, 'recompute', 'on');
+imageOld = std_readfile(imageFile, 'components', 2);
+swapped = ALLEEG1;
+swapped.icaweights([1 2],:) = swapped.icaweights([2 1],:);
+swapped.icawinv(:,[1 2]) = swapped.icawinv(:,[2 1]);
+swapped.saved = 'no';
+refused = '';
+try, std_precomp(STUDY1, swapped, compOpts{:}, 'recompute', 'on'); catch ME, refused = ME.message; end
+assert(~isempty(strfind(refused, 'I11.set')) && ~isempty(strfind(refused, 'not saved')));
+assert(std_checkstamp(imageFile, ALLEEG1)); % still valid for the dataset on disk
+swapped = pop_saveset(swapped, 'filename', 'I11.set', 'filepath', reuseDir, 'savemode', 'twofiles');
+[okDisk, msgDisk] = std_checkstamp(imageFile, ALLEEG1); % older weights in memory
+assert(~okDisk && strcmp(msgDisk, 'set1.ica'));
+std_precomp(STUDY1, swapped, compOpts{:});
+imageNew = std_readfile(imageFile, 'components', 1);
+assert(isequal(size(imageNew{1}), size(imageOld{1})) && max(abs(imageNew{1}(:) - imageOld{1}(:))) < 1e-4);
+
+%% 12. A request that fails keeps the files, a request that succeeds removes the stale ones
+allOpts = { 'channels', 'erp', 'on', 'spec', 'on', 'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 } };
+[STUDY1, ALLEEG1] = std_precomp(STUDY0, ALLEEG0, allOpts{:}, 'recompute', 'on');
+edited = ALLEEG1; edited(1).data = edited(1).data * 2; edited(1).icaact = []; edited(1).saved = 'no';
+refused = '';
+try, std_precomp(STUDY1, edited, 'channels', 'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 }); catch ME, refused = ME.message; end
+assert(~isempty(strfind(refused, 'not saved')));
+for ext = { '.daterp' '.datspec' '.daterpim' }
+  assert(std_checkstamp(fullfile(reuseDir, ['S01' ext{1}]), ALLEEG1(1:2)));
+end
+std_precomp(STUDY1, edited, 'channels', 'erp', 'on');
+assert(std_checkstamp(s01erp, edited(1:2)));
+assert(~exist(fullfile(reuseDir, 'S01.datspec'), 'file') && ~exist(fullfile(reuseDir, 'S01.daterpim'), 'file'));
+assert(exist(fullfile(reuseDir, 'S02.datspec'), 'file') && exist(fullfile(reuseDir, 'S02.daterpim'), 'file'));
 clear interpCleanup reuseCleanup;

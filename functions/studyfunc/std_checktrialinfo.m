@@ -11,6 +11,8 @@
 %               returned by STD_COMBTRIALINFO.
 %   fields    - [cell] labels to compare, such as the variables of a STUDY
 %               design. A label that is not in trialinfo is ignored.
+%               When the file holds windows of continuous data, the labels
+%               of each dataset are compared with those of its windows.
 %   'update'  - compare all the labels, and write the current ones in the
 %               file when they differ. The values of the measure do not
 %               depend on them, so nothing is computed again.
@@ -57,9 +59,17 @@ end
 
 warnState = warning;
 warning('off');
-S = load('-mat', filename, 'trialinfo');
+S = load('-mat', filename, 'trialinfo', 'trialsource', 'parameters');
 warning(warnState);
 if ~isfield(S, 'trialinfo'), S.trialinfo = []; end
+
+% spectrum of continuous data: the windows of a dataset have the same labels
+if ~isfield(S, 'trialsource') && numel(S.trialinfo) > numel(trialinfo) && isfield(S.trialinfo, 'index')
+  S.trialsource = cumsum([1 diff([S.trialinfo.index]) ~= 0]); % older file
+end
+if isfield(S, 'trialsource') && max(S.trialsource) == numel(trialinfo)
+  trialinfo = trialinfo(S.trialsource);
+end
 
 ok = numel(S.trialinfo) == numel(trialinfo);
 if ~ok, return; end
@@ -68,6 +78,14 @@ if ischar(fields) % 'update'
   if ~isequaln(S.trialinfo, trialinfo)
     fprintf('Updating the trial labels of file "%s"\n', filename);
     save(filename, '-mat', '-append', 'trialinfo');
+    if isfield(S, 'parameters') && iscell(S.parameters) % ERP images also have them there
+      pos = find(strcmp('trialinfo', S.parameters));
+      if ~isempty(pos)
+        parameters = S.parameters;
+        parameters{pos(end)+1} = trialinfo;
+        save(filename, '-mat', '-append', 'parameters');
+      end
+    end
   end
   return;
 end

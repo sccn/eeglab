@@ -253,21 +253,8 @@ end
 for k = 1:nset
   p = sprintf('set%.0f.', k);
   info = infos{k};
-  if checkDimsLabelsEvents
-    if ~line_equals(keys, vals, [p 'dims'], info.dims), msg = [p 'dims']; return; end
-    if ~line_equals(keys, vals, [p 'labels'], info.labels), msg = [p 'labels']; return; end
-  end
-  if checkLocs
-    if ~line_equals(keys, vals, [p 'locs'], info.locs), msg = [p 'locs']; return; end
-  end
-  if checkDimsLabelsEvents
-    if ~line_equals(keys, vals, [p 'events'], info.events), msg = [p 'events']; return; end
-  end
-  if checkIca
-    [~, storedIca] = lookup_line(keys, vals, [p 'ica']);
-    if ~std_datastamp('-sameica', storedIca, info.ica), msg = [p 'ica']; return; end
-    if ~line_equals(keys, vals, [p 'icachans'], info.icachans), msg = [p 'icachans']; return; end
-  end
+  msg = header_diff(keys, vals, p, info, checkDimsLabelsEvents, checkDimsLabelsEvents, checkLocs, checkIca);
+  if ~isempty(msg), return; end
   if checkRejected
     if ~line_equals(keys, vals, [p 'rejected'], info.rejected), msg = [p 'rejected']; return; end
   end
@@ -320,7 +307,14 @@ for k = find(needDataCheck)
   end
   info = infos{k};
   dataEEG = EEG(k);
-  if isImage, dataEEG.data = 'in set file'; end % its commands read the data from disk
+  if isImage % its commands read the dataset from disk, which may differ from the one in memory
+    dataEEG.data = 'in set file';
+    if exist(fullfile(EEG(k).filepath, EEG(k).filename), 'file')
+      onDisk = pop_loadset('filename', EEG(k).filename, 'filepath', EEG(k).filepath, 'loadmode', 'info', 'verbose', 'off');
+      msg = header_diff(keys, vals, sprintf('set%.0f.', k), std_datastamp('-setinfo', measureFolder, onDisk), true, false, checkLocs, checkIca);
+      if ~isempty(msg), return; end
+    end
+  end
   useCache = ~info.hasZeroDate;
   if useCache
     ckey = sprintf('%s|%s|%s|%s|%s|%d', info.absKey, info.setfile, info.datafile, info.dims, sampleSums{k}, isImage);
@@ -352,6 +346,27 @@ for k = find(needDataCheck)
 end
 
 ok = true;
+
+% -------------------------------------------------------------------------
+% First line of dataset p of the stamp that differs from the header info
+% -------------------------------------------------------------------------
+function msg = header_diff(keys, vals, p, info, checkDimsLabels, checkEvents, checkLocs, checkIca)
+msg = '';
+if checkDimsLabels
+  if ~line_equals(keys, vals, [p 'dims'], info.dims), msg = [p 'dims']; return; end
+  if ~line_equals(keys, vals, [p 'labels'], info.labels), msg = [p 'labels']; return; end
+end
+if checkLocs
+  if ~line_equals(keys, vals, [p 'locs'], info.locs), msg = [p 'locs']; return; end
+end
+if checkEvents
+  if ~line_equals(keys, vals, [p 'events'], info.events), msg = [p 'events']; return; end
+end
+if checkIca
+  [~, storedIca] = lookup_line(keys, vals, [p 'ica']);
+  if ~std_datastamp('-sameica', storedIca, info.ica), msg = [p 'ica']; return; end
+  if ~line_equals(keys, vals, [p 'icachans'], info.icachans), msg = [p 'icachans']; return; end
+end
 
 % -------------------------------------------------------------------------
 % Older file: does it hold all the requested channels or components?
