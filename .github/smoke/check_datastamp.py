@@ -231,12 +231,12 @@ def load_eeg_set(set_path: Path) -> dict[str, Any]:
 def _replace_mat5_strings(v: Any, workspace: bytes) -> Any:
     """Replace the MATLAB strings of a MAT v6 or v7 file by their text."""
     if isinstance(v, MatlabOpaque):
-        if v[0]["s2"] != b"string":
+        if v[0][-2] not in ("string", b"string"):  # the names of the fields depend on the SciPy version
             return UNKNOWN
         end = 16 + int.from_bytes(workspace[12:16], "little")  # the first variable, without the ones after it
         inner = scipy.io.loadmat(io.BytesIO(b" " * 124 + workspace[:4] + workspace[8:end]))
-        cells = inner["__function_workspace__"]["MCOS"][0, 0][0]["arr"]
-        return _decode_mcos_string(v[0]["arr"], list(cells.ravel(order="F")))
+        cells = inner["__function_workspace__"]["MCOS"][0, 0][0][-1]
+        return _decode_mcos_string(v[0][-1], list(cells.ravel(order="F")))
     if isinstance(v, dict):
         return {k: _replace_mat5_strings(x, workspace) for k, x in v.items()}
     if isinstance(v, list):
