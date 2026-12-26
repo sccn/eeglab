@@ -50,14 +50,16 @@ for k = [1 3]
   assert(all(isnan(two.stat{k}(:))) && all(isnan(two.pval{k}(:))));
 end
 assert(all(isfinite(one.stat(:))) && isequal(one.df, two.df{2}));
-assert(max(abs(two.stat{2}(:) - one.stat(:))) < 1e-12);
-assert(max(abs(two.pval{2}(:) - one.pval(:))) < 1e-12);
+assert(all(abs(two.stat{2}(:) - one.stat(:)) < 1e-12));
+assert(all(abs(two.pval{2}(:) - one.pval(:)) < 1e-12));
 
 % At three adjacent points the F ratios are 0/0, 0/positive and positive/0.
-A = [1 2 3 4; 1 2 3 4; 1 2 3 4];
-B = A + [0 0 0 0; 1 -1 1 -1; 1 1 1 1];
+A = repmat(1:11, 3, 1);
+B = A + [zeros(1,11); 1 -1 zeros(1,9); ones(1,11)];
 mix = statcond({A, B, A}, param{:});
 assert(isequaln(mix.stat, [NaN; 0; Inf]) && isequaln(mix.pval, [NaN; 1; 0]));
+duplicated = statcond({A, B, A; A, B, A}, param{:});
+assert(isequaln(duplicated.stat{2}, mix.stat) && isequaln(duplicated.pval{2}, mix.pval));
 cluster = [opt {'method', 'perm', 'naccu', 19, 'cluster', 'on', 'alpha', .05}];
 regular = statcond({A, B, A}, cluster{:});
 forced = statcond({A, B}, cluster{:}, 'forceanova', 'on');

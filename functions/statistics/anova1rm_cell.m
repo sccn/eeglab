@@ -8,7 +8,7 @@
 %   data       = data consisting of PAIRED arrays to be compared. The last 
 %                dimension of the data array is used to compute ANOVA.
 % Outputs:
-%   FC   - F-value for columns
+%   FC   - F-value for columns (NaN for zero effect and zero error)
 %   dfc  - degree of freedom for columns
 %
 % Note: this function is inspired from rm_anova available at 
@@ -58,69 +58,27 @@
 
 function [fA dfApair] = anova1rm_cell(data)
 
-% compute all means and all std
-% -----------------------------
+% Keep each point (including any resampling draw) separate from participants.
+sz = size(data{1});
+if iscolumn(data{1}), sz = [1 sz(1)]; end
+n = sz(end);
+outSize = [sz(1:end-1) 1];
 a = length(data);
-nd = myndims( data{1} );
-sz = size( data{1} );
-n  = size( data{1} ,nd);
-AS = zeros([ sz(1:nd-1) a n ], 'double');
-sq = zeros([ sz(1:nd-1) 1], 'double');
-
-% only for paired stats
-% ---------------------
-for ind1 = 1:a
-    vals = double(data{ind1});
-    switch nd
-        case 1, AS(ind1,:)             = AS(ind1,:)             + reshape(vals,[sz(1:nd-1) 1 n]);
-        case 2, AS(:,ind1,:)           = AS(:,ind1,:)           + reshape(vals,[sz(1:nd-1) 1 n]);
-        case 3, AS(:,:,ind1,:)         = AS(:,:,ind1,:)         + reshape(vals,[sz(1:nd-1) 1 n]);
-        case 4, AS(:,:,:,ind1,:)       = AS(:,:,:,ind1,:)       + reshape(vals,[sz(1:nd-1) 1 n]);
-        case 5, AS(:,:,:,:,ind1,:)     = AS(:,:,:,:,ind1,:)     + reshape(vals,[sz(1:nd-1) 1 n]);
-        case 6, AS(:,:,:,:,:,ind1,:)   = AS(:,:,:,:,:,ind1,:)   + reshape(vals,[sz(1:nd-1) 1 n]);
-        case 7, AS(:,:,:,:,:,:,ind1,:) = AS(:,:,:,:,:,:,ind1,:) + reshape(vals,[sz(1:nd-1) 1 n]);
-        otherwise     error('Dimension not supported');
-    end
-    sq = sq + sum(vals.^2,nd);
+Z = zeros(prod(outSize), n, a);
+for i = 1:a
+    Z(:,:,i) = reshape(data{i}, [], n);
 end
-dimA = nd+1;
-dimB = nd;
 
-A = sum(AS,dimA); % sum across columns, so result is 1xs row vector
-S = sum(AS,dimB); % sum across columns, so result is 1xs row vector
-T = sum(sum(S,dimB),dimA); % could sum either A or B or S, choice is arbitrary
-
-% degrees of freedom
-dfA = a-1;
-dfAS = (a-1)*(n-1);
-
-% bracket terms (expected value)
-expA  = sum(A.^2,dimB)./n;
-expS  = sum(S.^2,dimA)./a;
-expAS = sum(sum(AS.^2,dimB),dimA);
-expT  = T.^2 / (a*n);
-
-% sums of squares
-ssA   = expA - expT;
-ssAS  = expAS - expA - expS + expT;
-
-% mean squares
-msA   = ssA / dfA;
-msAS  = ssAS / dfAS;
-
-% f statistic
-fA = msA ./ msAS;
-dfApair  = [dfA dfAS];
-
-function val = myndims(a)
-    if ndims(a) > 2
-        val = ndims(a);
-    else
-        if size(a,1) == 1,
-            val = 2;
-        elseif size(a,2) == 1,
-            val = 1;
-        else
-            val = 2;
-        end
-    end
+% Subtract the first condition before centering so identical levels give
+% exact zeros, even when averaging the original values would round.
+Z = Z - Z(:,:,1);
+Z = Z - mean(Z, 3);
+m = mean(Z, 2);
+% Center the error relative to the first participant as well. A constant
+% nonzero score can otherwise differ from its rounded mean.
+Z = Z - Z(:,1,:);
+Z = Z - mean(Z, 2);
+ssA = n * sum(m.^2, 3);
+ssAS = sum(sum(Z.^2, 2), 3);
+dfApair = [a-1 (a-1)*(n-1)];
+fA = reshape((ssA / dfApair(1)) ./ (ssAS / dfApair(2)), outSize);
