@@ -226,5 +226,25 @@ for k = 1:size(orders, 1)
   end
   assert(abs(res.pval{2} - 0.137238) < 1e-6);
 end
+% rows with equal means and a tiny level: no row effect in any order, with or without variance
+g3 = {.1*ones(1,6) .4*ones(1,8) 1e-17*ones(1,11); .4*ones(1,13) 1e-17*ones(1,12) .1*ones(1,10)};
+g4 = g3;
+g4{2,2}(2:3) = 1e-17+[-1 1]*eps(1e-17);
+for k = 1:size(orders, 1)
+  res = statcond(g3(:, orders(k, :)), opt{:});
+  assert(~any(res.mask{1}) && ~(res.pval{1} < 0.05), 'Rounding makes a row effect');
+  res = statcond(g4(:, orders(k, :)), opt{:});
+  assert(res.stat{1} == 0 && res.pval{1} == 1 && res.mask{2} && res.mask{3}, 'Rounding makes a row effect');
+end
+% complex data: same F as for the integers behind the magnitudes, in every order of the observations
+g5 = {[-2 2], [2 6 2 6], [-2 2 -2 2 -2 2]};
+for phase = [1+1i, 3-4i, 1i]
+  g = cellfun(@(x) phase*(1+eps*x), g5, 'UniformOutput', false);
+  for k = 1:2
+    res = statcond(g, opt{:});
+    assert(abs(res.stat - 4) < tol && ~res.mask, 'Wrong F for nearly constant complex data');
+    g = cellfun(@fliplr, g, 'UniformOutput', false);
+  end
+end
 res = statcond({0.1i*ones(1,3), 0.1i*ones(1,5), 0.1i*ones(1,7)}, opt{:});
 assert(isnan(res.stat) && ~res.mask, 'Constant complex data are significant');

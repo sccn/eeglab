@@ -238,10 +238,9 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_unequal(data, n, nd)
     sz     = [ sz(1:nd-1) 1 1 ];
     if any(n(:) == 0), FC = nan(sz); FR = FC; FI = FC; return; end
     
-    % cell mean = first observation + mean difference from it. The two parts are 
+    % cell mean = first observation + mean difference from it. These parts are 
     % kept apart so that no digit is lost when the data hardly vary
-    first = zeros(prod(sz), a*b);
-    delta = zeros(prod(sz), a*b);
+    parts = zeros(prod(sz), a*b, 2);
     VE    = 0;
     for i = 1:a*b
         vals = reshape(double(data{i}), prod(sz), n(i));
@@ -251,46 +250,75 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_unequal(data, n, nd)
         if ~isreal(data{i}) % deal with complex numbers
             vals = absdiff(vals, ref);
             tmpm = absdiff(tmpm, ref);
-            ref  = abs(ref);
+            [ref, parts(:,i,3)] = exactabs(ref);
         end
-        first(:,i) = ref;
-        delta(:,i) = tmpm;
+        parts(:,i,1) = ref;
+        parts(:,i,2) = tmpm;
         VE = VE+sum( bsxfun(@minus, vals, tmpm).^2, 2);
     end
     
     Da = [ eye(a-1) -ones(a-1,1) ];
     Db = [ eye(b-1) -ones(b-1,1) ];
-    VR = contrastss(first, delta, n, kron(ones(1,b), Da));
-    VC = contrastss(first, delta, n, kron(Db, ones(1,a)));
-    VI = contrastss(first, delta, n, kron(Db, Da));
+    VR = contrastss(parts, n, kron(ones(1,b), Da));
+    VC = contrastss(parts, n, kron(Db, ones(1,a)));
+    VI = contrastss(parts, n, kron(Db, Da));
     FR = reshape( VR/(a-1)./(VE/dfe), sz);
     FC = reshape( VC/(b-1)./(VE/dfe), sz);
     FI = reshape( VI/(a-1)/(b-1)./(VE/dfe), sz);
 
-% sum of squares of the contrasts L (0, 1 and -1) of the cell means first+delta
+% sum of squares of the contrasts L of the cell means, which are sums of parts
 % no matrix product because its rounding depends on the number of rows
-function SS = contrastss(first, delta, n, L)
-    SS = zeros(size(first,1), 1);
+function SS = contrastss(parts, n, L)
+    SS = zeros(size(parts,1), 1);
     if isempty(L), return; end
     W  = inv(chol(L*diag(1./n(:))*L')'); % weights that make the contrasts orthonormal
-    q  = zeros(size(first,1), size(L,1));
+    q  = zeros(size(parts,1), size(L,1));
     for i = 1:size(L,1)
-        s = 0; err = 0; d = 0;
-        for j = find(L(i,:))
-            x   = L(i,j)*first(:,j);
-            t   = s + x;
-            z   = t - s;
-            err = err + ((s - (t - z)) + (x - z)); % rounding error of s + x (Knuth's two sum)
-            s   = t;
-            d   = d + L(i,j)*delta(:,j);
-        end
-        q(:,i) = (s + err) + d;
+        cells  = find(L(i,:));
+        terms  = bsxfun(@times, parts(:,cells,:), L(i,cells));
+        q(:,i) = exactsum(terms(:,:));
         z = 0;
         for j = 1:i
             z = z + W(i,j)*q(:,j);
         end
         SS = SS + z.^2;
     end
+
+% sum of the columns of x. When they cancel, each pass replaces x by partial sums
+% and their rounding errors (Ogita et al. 2005, doi 10.1137/030601818)
+function s = exactsum(x)
+    s = 0; total = 0;
+    for j = 1:size(x,2)
+        s     = s + x(:,j);
+        total = total + abs(x(:,j));
+    end
+    rows = find(abs(s) < 0.001*total);
+    x    = x(rows,:);
+    for pass = 1:size(x,2)
+        if isempty(rows), return; end
+        tmps = 0;
+        for j = 2:size(x,2)
+            t        = x(:,j-1) + x(:,j);
+            z        = t - x(:,j-1);
+            x(:,j-1) = (x(:,j-1) - (t-z)) + (x(:,j)-z);
+            x(:,j)   = t;
+            tmps     = tmps + x(:,j-1);
+        end
+        s(rows) = tmps + x(:,end);
+        again   = abs(s(rows)) < eps*total(rows); % the first pass is not enough
+        rows    = rows(again);
+        x       = x(again,:);
+    end
+
+function [h, err] = exactabs(z) % abs(z) is h + err, where err is the rounding error of h
+    h     = abs(z);
+    [~,k] = log2(h);
+    x = bsxfun(@times, [real(z) imag(z) h], pow2(-k));
+    a = double(single(x)); % a.^2 and a.*(x-a) have no rounding error
+    x = [a.^2 2*a.*(x-a) (x-a).^2];
+    x(:,3:3:9) = -x(:,3:3:9);
+    err = exactsum(x) ./ (2*h.*pow2(-k)) .* pow2(k);
+    err(h == 0) = 0;
 
 function d = absdiff(x, ref) % abs(ref+x) - abs(ref), without loss of digits when x is small
     d = (2*real(bsxfun(@times, conj(ref), x)) + abs(x).^2) ./ bsxfun(@plus, abs(bsxfun(@plus, ref, x)), abs(ref));
