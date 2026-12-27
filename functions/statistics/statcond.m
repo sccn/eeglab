@@ -262,9 +262,6 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         data{index} = reshape(data{index}, [prod(nd) size(data{index},myndims(data{index}))]);
     end
     
-    if isempty(g.surrog) && any(strcmpi('surrog', varargin(1:2:end)))
-        error('statcond:surrogSize', 'Supplied surrogates must be nonempty.');
-    end
     if ~strcmpi(g.method, 'param') && isempty(g.surrog)
          tmpsize   = size(data{1});
          surrogval = zeros([ tmpsize(1:end-1) g.naccu ], 'single');
@@ -448,14 +445,14 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         myfprintf(verb,'\n');
     else
         % Use the same points by draws layout as internally generated surrogates.
-        twoWay = size(data, 1) > 1;
-        if iscell(g.surrog) ~= twoWay || (twoWay && numel(g.surrog) ~= 3)
-            error('statcond:surrogSize', 'Use three surrogate arrays for two-way ANOVA and a single array otherwise.');
+        allEffects = iscell(g.surrog);
+        if allEffects && (size(data, 1) == 1 || numel(g.surrog) ~= 3)
+            error('statcond:surrogSize', 'Supply a single array or three cells for all effects of a two-way ANOVA.');
         end
-        if iscell(g.stats) ~= twoWay || (twoWay && numel(g.stats) ~= 3)
+        if iscell(g.stats) ~= allEffects || (allEffects && numel(g.stats) ~= 3)
             error('statcond:statsSize', 'Supply one statistics array for each surrogate array.');
         end
-        if twoWay
+        if allEffects
             for index = 1:3
                 [surrogval{index}, ori_vals{index}] = flatten_supplied(g.surrog{index}, g.stats{index}, nd);
             end

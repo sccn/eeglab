@@ -79,11 +79,27 @@ for k = 1:size(tests, 1)
   end
 end
 
-% A wrong feature shape can still contain a whole number of flat draws.
+% An empty surrogate option uses the default for the selected method.
 pair = groups(1:2);
-singlePoint = {reshape(pair{1}(1, 1, :), 1, 12), reshape(pair{2}(1, 1, :), 1, 12)};
 opt = {'method', 'perm', 'alpha', .05, 'structoutput', 'on', 'verbose', 'off'};
-p = statcond(pair, opt{:}, 'naccu', 200);
+p = statcond(pair, opt{:}, 'naccu', 200, 'surrog', [], 'stats', []);
+assert(isequal(size(p.surrog), [4 5 200]));
+param = statcond(pair, 'method', 'param', 'structoutput', 'on', 'verbose', 'off', ...
+  'surrog', [], 'stats', []);
+assert(isempty(param.surrog) && isequal(param.stat, p.stat));
+
+% Replay one effect at a time, using its own draws and observed F values.
+for k = 1:3
+  replay = statcond(twoWay, opt{:}, 'tail', 'one', ...
+    'surrog', effects.surrog{k}, 'stats', effects.stat{k});
+  assert(isempty(replay.df));
+  for field = {'pval', 'mask', 'ci', 'surrog', 'stat'}
+    assert(isequal(replay.(field{1}), effects.(field{1}){k}), 'Different %s for effect %d', field{1}, k);
+  end
+end
+
+% A wrong feature shape can still contain a whole number of flat draws.
+singlePoint = {reshape(pair{1}(1, 1, :), 1, 12), reshape(pair{2}(1, 1, :), 1, 12)};
 channels = squeeze(p.surrog(:, 1, :));
 transposed = effects.surrog;
 transposed{2} = reshape(transposed{2}, 20, 199).';
@@ -100,7 +116,8 @@ invalid = {
   pair,        p.surrog,                     p.stat.',          'off', 'statcond:statsSize'
   pair,        p.surrog,                     {p.stat},          'off', 'statcond:statsSize'
   pair,        p.surrog,                     [],                'off', 'statcond:statsSize'
-  pair,        [],                           p.stat,            'off', 'statcond:surrogSize'
+  pair,        effects.surrog,               effects.stat,      'off', 'statcond:surrogSize'
+  twoWay,      {[], effects.surrog{2:3}},    effects.stat,      'off', 'statcond:surrogSize'
   twoWay,      transposed,                   effects.stat,      'on',  'statcond:surrogSize'
   twoWay,      unequal,                      effects.stat,      'off', 'statcond:surrogSize'
   twoWay,      effects.surrog(1:2),          effects.stat(1:2), 'off', 'statcond:surrogSize'
