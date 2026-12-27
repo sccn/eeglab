@@ -161,6 +161,13 @@ saved.comp1_2_pac(1) = 12345;
 std_savedat(file, saved);
 hit = std_pac(EEG, comp{:}, opt{:}, 'outputfile', custom);
 assert(hit(1) == 12345);
+% New weights or samples must refresh the custom component file only.
+for dataset = {weighted, doubled}
+  std_savedat(file, saved);
+  assert(~isequaln(check_fresh(dataset{1}, comp, [opt {'outputfile', custom}]), ref));
+end
+assert(isequaln(channelData, load('-mat', [custom '.datpac'])));
+assert(isequaln(defaultData, load('-mat', defaultFile)));
 
 multi = fullfile(folder, 'multi');
 both = std_pac(EEG, 'components1', [1 2], 'components2', 3, opt{:}, 'outputfile', multi);
