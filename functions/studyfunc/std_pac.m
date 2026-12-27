@@ -36,6 +36,8 @@
 %                  Output frequency spacing is (low_freq/padratio).
 %   'recompute'  - ['on'|'off'] 'on' forces recomputation of PAC. 
 %                  {default: 'off'}
+%   'outputfile' - File name with path, without extension. Adds .icapac for
+%                  components or .datpac for channels. {default: dataset file name}
 %
 % Other optional inputs:
 %   This function will take any of the NEWTIMEF optional inputs (for instance
@@ -52,6 +54,7 @@
 %              [dataset_filename].icapac   <-- saved component PAC
 % OR for channels
 %              [dataset_filename].datpac   <-- saved channel PAC
+%              'outputfile' replaces [dataset_filename] when supplied.
 %
 % See also: TIMEF, STD_ITC, STD_ERP, STD_SPEC, STD_TOPO, STD_PRECLUST
 %
@@ -126,24 +129,24 @@ end
 
 % select ICA components or data channels
 % --------------------------------------
-if ~isempty(g.outputfile)
-    filenamepac   = fullfile('', [ g.outputfile '.datpac' ]);
-    g.indices1 = std_chaninds(EEG, g.channels1);
-    g.indices2 = std_chaninds(EEG, g.channels2);
-    prefix = 'chan';
-elseif ~isempty(g.components1)
-    g.indices1 = g.components1;
-    g.indices2 = g.components2;
-    prefix = 'comp';
-    filenamepac   = fullfile(EEG.filepath, [ EEG.filename(1:end-3) 'icapac' ]);
+if ~isempty(g.components1)
     if ~isempty(g.channels1)
         error('Cannot compute PAC for components and channels at the same time');
     end
-elseif ~isempty(g.channels1)
+    g.indices1 = g.components1;
+    g.indices2 = g.components2;
+    prefix = 'comp';
+    fileext = 'icapac';
+else
     g.indices1 = std_chaninds(EEG, g.channels1);
     g.indices2 = std_chaninds(EEG, g.channels2);
     prefix = 'chan';
-    filenamepac   = fullfile(EEG.filepath, [ EEG.filename(1:end-3) 'datpac' ]);
+    fileext = 'datpac';
+end
+if ~isempty(g.outputfile)
+    filenamepac = [ g.outputfile '.' fileext ];
+else
+    filenamepac = fullfile(EEG.filepath, [ EEG.filename(1:end-3) fileext ]);
 end
 
 % Compute PAC parameters
