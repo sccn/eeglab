@@ -571,6 +571,7 @@ function savetofile(filename, f, X, prefix, comps, params, labels, dataFiles, da
     end
     if nargin > 6 && ~isempty(labels)
         allspec.labels = labels;
+        allspec.chanorder = 1; % the labels are those of the channels (see std_readfile)
     end
     allspec.freqs      = f;
     allspec.parameters = params;

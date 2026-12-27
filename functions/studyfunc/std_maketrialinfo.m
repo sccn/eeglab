@@ -12,6 +12,7 @@
 % Inputs:
 %   STUDY      - EEGLAB STUDY set updated. The fields which is created or
 %                updated is STUDY.datasetinfo.trialinfo
+%                Trial labels that cannot be rebuilt are removed.
 %   trialinfo  - Trial information structure (cell array)
 %
 % Authors: Arnaud Delorme, SCCN/INC/UCSD, April 2010
@@ -52,6 +53,9 @@ if any(noepochfield)
         fprintf('Datasets are all continuous, so trial information is skipped.\n');
     else
         fprintf(2, 'Warning: inconsistent datasets (some are continuous and some are not). Please use [ALLEEG.trials] to see which ones and fix the problem.\n');
+    end
+    if isfield(STUDY, 'datasetinfo') && isfield(STUDY.datasetinfo, 'trialinfo')
+        STUDY.datasetinfo = rmfield(STUDY.datasetinfo, 'trialinfo'); % as in a new STUDY
     end
     return;
 end
@@ -137,6 +141,8 @@ for index = 1:length(ALLEEG)
         end
         trialinfo = struct(commands{:});
         STUDY.datasetinfo(index).trialinfo = trialinfo;
+    elseif isfield(STUDY, 'datasetinfo') && isfield(STUDY.datasetinfo, 'trialinfo')
+        STUDY.datasetinfo(index).trialinfo = []; % events do not match epochs
     end
     alltrialinfo{index} = trialinfo;
     
