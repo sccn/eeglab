@@ -73,21 +73,21 @@ if ischar(opt), return; end
 tagdel = [];
 if ~isempty(opt.subject)
     for index = 1:length(STUDY.datasetinfo)
-        if ~strmatch(STUDY.datasetinfo.subject, opt.subject, 'exact')
+        if ~any(strcmp(STUDY.datasetinfo(index).subject, opt.subject))
             tagdel = [ tagdel index ];
         end
     end
 end
 if ~isempty(opt.condition)
     for index = 1:length(STUDY.datasetinfo)
-        if ~strmatch(STUDY.datasetinfo.condition, opt.condition, 'exact')
+        if ~any(strcmp(STUDY.datasetinfo(index).condition, opt.condition))
             tagdel = [ tagdel index ];
         end
     end
 end
 if ~isempty(opt.group)
     for index = 1:length(STUDY.datasetinfo)
-        if ~strmatch(STUDY.datasetinfo.group, opt.group, 'exact')
+        if ~any(strcmp(STUDY.datasetinfo(index).group, opt.group))
             tagdel = [ tagdel index ];
         end
     end
