@@ -61,6 +61,12 @@ checkcurve(@std_erpplot, S, A, both, 'Amplitude (T/m)', 'clusters', 1, 'comps', 
 checkcurve(@std_erpplot, S, A, mixed, 'Amplitude (unit)', 'clusters', 1);
 
 % A recorded bipolar derivation added after ICA is not an ICA input.
+% The datasets are saved with it, since measures belong to the data on disk.
+T = S;
+T.cache = [];
+T.filepath = fullfile(folder, 'bipolar');
+mkdir(T.filepath);
+[T.datasetinfo.filepath] = deal(T.filepath);
 aux = M;
 for k = 1:2
   aux(k).data(end+1,:,:) = aux(k).data(cz,:,:) - aux(k).data(std_chaninds(A(k), 'Pz'),:,:);
@@ -68,12 +74,18 @@ for k = 1:2
   aux(k).chanlocs(end+1).labels = 'Cz-Pz';
   aux(k).chanlocs(end).type = 'EEG';
   aux(k).chanlocs(end).unit = 'uV';
-  aux(k) = eeg_checkset(aux(k));
+  aux(k) = pop_saveset(eeg_checkset(aux(k)), 'filename', A(k).filename, 'filepath', T.filepath);
   assert(~ismember(aux(k).nbchan, aux(k).icachansind));
 end
-checkcurve(@std_erpplot, S, M, aux, 'Amplitude (T)', 'clusters', 1);
+T = std_precomp(T, aux, 'components', 'erp', 'on', 'scalp', 'on', 'recompute', 'on');
+same = aux;
+for k = 1:2
+  same(k).chanlocs(end).type = 'MEGMAG';
+  same(k).chanlocs(end).unit = 'T';
+end
+checkcurve(@std_erpplot, T, same, aux, 'Amplitude (T)', 'clusters', 1);
 aux(1).chanlocs(cz).unit = 'T/m';
-checkcurve(@std_erpplot, S, M, aux, 'Amplitude (unit)', 'clusters', 2);
+checkcurve(@std_erpplot, T, same, aux, 'Amplitude (unit)', 'clusters', 2);
 
 for mode = {'psd', 'fft'}
   S.cache = [];
