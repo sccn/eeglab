@@ -429,10 +429,7 @@ if nargin >= 2 || ischar(EEG) % interpreting command from GUI or command line
       
       if ~isempty(field2)
           tmpevent = EEG.event;
-          if ~ischar(EEG.event(1).(field2))
-              tmparray = [ tmpevent.(field2) ];              
-          else tmparray = { tmpevent.(field2) };
-          end
+          tmparray = { tmpevent.(field2) };
           % Commented out 11/18/2005, Toby
           % These lines were incorrectly sorting the event.latency field in
           % units of time (seconds) relevant to each event's relative
@@ -451,10 +448,7 @@ if nargin >= 2 || ischar(EEG) % interpreting command from GUI or command line
           events = EEG.event;
       end  
       tmpevent = events;
-      if ~ischar(EEG.event(1).(field1))
-           tmparray = [ tmpevent.(field1) ];
-      else tmparray = { tmpevent.(field1) };
-      end
+      tmparray = { tmpevent.(field1) };
       % Commented out 11/18/2005, Toby
       %if strcmp( field1, 'latency') & EEG.trials > 1
       %    tmparray = eeg_point2lat(tmparray, {events.epoch}, EEG.srate, [EEG.xmin EEG.xmax], 1);

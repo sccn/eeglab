@@ -467,24 +467,12 @@ for inddataset = 1:length(ALLEEG)
                         % -----------------------------------------------
                         difffield = [];
                         if ~isempty(EEG.event) && isfield(EEG.event, 'epoch')
-                            % remove fields with empty epochs
-                            % -------------------------------
-                            removeevent = [];
-                            try
-                                tmpevent = EEG.event; 
-                                allepochs = [ tmpevent.epoch ];
-                                removeevent = find( allepochs < 1 | allepochs > EEG.trials);
-                                if ~isempty(removeevent)
-                                    disp([ 'eeg_checkset warning: ' int2str(length(removeevent)) ' event had invalid epoch numbers and were removed']);
-                                end
-                            catch
-                                for indexevent = 1:length(EEG.event)
-                                    if isempty( EEG.event(indexevent).epoch ) || ~isnumeric(EEG.event(indexevent).epoch) ...
-                                            || EEG.event(indexevent).epoch < 1 || EEG.event(indexevent).epoch > EEG.trials
-                                        removeevent = [removeevent indexevent];
-                                        disp([ 'eeg_checkset warning: event ' int2str(indexevent) ' has an invalid epoch number: removed']);
-                                    end
-                                end
+                            % Remove invalid epochs without skipping positions for empty ones
+                            allepochs = { EEG.event.epoch };
+                            isbad = @(x) ~isempty(x) && (~(isnumeric(x) || islogical(x)) || any(x(:) < 1 | x(:) > EEG.trials));
+                            removeevent = find(cellfun(isbad, allepochs));
+                            if ~isempty(removeevent)
+                                disp([ 'eeg_checkset warning: ' int2str(length(removeevent)) ' event had invalid epoch numbers and were removed']);
                             end
                             EEG.event(removeevent) = [];
                         end
@@ -643,7 +631,9 @@ for inddataset = 1:length(ALLEEG)
                                 % set event field
                                 % ---------------
                                 tmpevent   = EEG.event;
-                                eventepoch = [tmpevent.epoch];
+                                eventepoch = { tmpevent.epoch };
+                                eventepoch(cellfun(@isempty, eventepoch)) = { 0 };
+                                eventepoch = [ eventepoch{:} ];
                                 epochevent = cell(1,EEG.trials);
                                 destdata = epochevent;
                                 EEG.epoch(length(epochevent)).event = [];
@@ -664,7 +654,7 @@ for inddataset = 1:length(ALLEEG)
                                     fname = eventfields{k};
                                     switch fname
                                         case 'latency'
-                                            sourcedata = round(eeg_point2lat([tmpevent.(fname)],[tmpevent.epoch],EEG.srate, [EEG.xmin EEG.xmax]*1000, 1E-3) * 10^8 )/10^8;
+                                            sourcedata = round(eeg_point2lat([tmpevent.(fname)],eventepoch,EEG.srate, [EEG.xmin EEG.xmax]*1000, 1E-3) * 10^8 )/10^8;
                                             sourcedata = num2cell(sourcedata);
                                         case 'duration'
                                             sourcedata = num2cell([tmpevent.(fname)]/EEG.srate*1000);
