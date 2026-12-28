@@ -245,6 +245,8 @@ if ~isempty(params.plottf) && length(opt.channels) < 5  && isempty(opt.clusters)
     return;
 end    
 
+matchSubjects = strcmpi(opt.datatype, 'ersp') && strcmpi(params.subbaseline, 'on') && strcmpi(stats.singletrials, 'off');
+
 % plot single scalp map
 % ---------------------
 if ~isempty(opt.channels)
@@ -254,7 +256,6 @@ if ~isempty(opt.channels)
 
     readopts = {'channels', opt.channels, 'timerange', params.timerange, 'freqrange', params.freqrange, ...
         'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', opt.datatype, 'subbaseline', params.subbaseline};
-    matchSubjects = strcmpi(opt.datatype, 'ersp') && strcmpi(params.subbaseline, 'on') && strcmpi(stats.singletrials, 'off');
     if matchSubjects
         [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo] = std_readdata(STUDY, ALLEEG, readopts{:});
     else
@@ -297,7 +298,7 @@ if ~isempty(opt.channels)
             paramsersp.singletrials = stats.singletrials;
             paramsersp.commonbase   = params.subbaseline;
             if matchSubjects
-                allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, length(opt.channels));
+                allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, length(opt.channels), false);
             else
                 allersp = newtimefbaseln(allersp, alltimes, paramsersp);
             end
@@ -453,8 +454,14 @@ else
     
     for index = 1:length(opt.clusters)
 
-        [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'datatype', opt.datatype, ...
-            'component', opt.comps, 'singletrials', stats.singletrials, 'subbaseline', params.subbaseline, 'timerange', params.timerange, 'freqrange', params.freqrange, 'design', opt.design, 'concatenate', params.concatenate);
+        readopts = {'clusters', opt.clusters(index), 'datatype', opt.datatype, ...
+            'component', opt.comps, 'singletrials', stats.singletrials, 'subbaseline', params.subbaseline, ...
+            'timerange', params.timerange, 'freqrange', params.freqrange, 'design', opt.design, 'concatenate', params.concatenate};
+        if matchSubjects
+            [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo] = std_readdata(STUDY, ALLEEG, readopts{:});
+        else
+            [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, readopts{:});
+        end
         if length(opt.clusters) > 1, try, subplot(nr,nc,index, 'align'); catch, subplot(nr,nc,index); end; end
         paramsersp = zscorescale(paramsersp);
         unitPower = newtimefpowerunit(paramsersp);
@@ -476,7 +483,11 @@ else
                 % see above for rational for baseline
                 paramsersp.singletrials = stats.singletrials;
                 paramsersp.commonbase   = params.subbaseline;
-                allersp = newtimefbaseln(allersp, alltimes, paramsersp);
+                if matchSubjects
+                    allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, 1, true);
+                else
+                    allersp = newtimefbaseln(allersp, alltimes, paramsersp);
+                end
             else
                 paramsersp.singletrials = stats.singletrials;
                 allersp = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp, 'uniformoutput', false);
@@ -531,9 +542,10 @@ else
     end
 end
 
-% Match channel power by subject, even when cells have equal counts.
+% Match channels by subject and components by their rank within subject.
+% std_readdata uses the same component list across a subject's cells.
 % ----------------------------------------------------------------
-function data = subjectbaseline(data, times, params, info, nchan)
+function data = subjectbaseline(data, times, params, info, nchan, components)
 
 if (isfield(params, 'baseline') && isnan(params.baseline(1))) || ...
         (isfield(params, 'powbase') && ~isnan(params.powbase(1))) || ...
@@ -550,8 +562,17 @@ for k = 1:numel(data)
         error('std_erspplot:SubjectInfo', 'Expected one subject ID per ERSP slice in design cell %d.', k);
     end
     ids = {info{k}.subject};
-    if ~iscellstr(ids) || any(cellfun(@isempty, strtrim(ids))) || numel(unique(ids)) ~= numel(ids)
+    if ~iscellstr(ids) || any(cellfun(@isempty, strtrim(ids))) || ...
+            (~components && numel(unique(ids)) ~= numel(ids))
         error('std_erspplot:SubjectInfo', 'Missing or duplicate subject ID in design cell %d.', k);
+    end
+    if components
+        [~, ~, subject] = unique(ids);
+        ranks = zeros(size(ids));
+        for j = 1:numel(ids)
+            ranks(subject(j)) = ranks(subject(j)) + 1;
+            ids{j} = sprintf('%d:%s', ranks(subject(j)), ids{j});
+        end
     end
     subjects{k} = ids;
 end
