@@ -134,6 +134,16 @@ end
 % compute average baseline
 % ------------------------
 if strcmpi(g.commonbase, 'on')
+    % Without subject IDs, only aligned baselines can be combined safely.
+    if strcmpi(g.singletrials, 'off') && ~isnan(g.baseline(1)) && isnan(g.powbase(1)) && ~strcmpi(g.trialbase, 'on')
+        shapes = cellfun(@size, allMbase, 'uniformoutput', false);
+        if numel(shapes) > 1 && ~isequal(shapes{:})
+            dim = max(3, max(cellfun(@ndims, allMbase(:))));
+            counts = cellfun(@(x) size(x, dim), allMbase(:));
+            error('newtimefbaseln:SubjectCount', ...
+                'Common baseline requires matching dimensions and subject counts in all cells. Counts were %s.', mat2str(counts'));
+        end
+    end
     meanBaseln = allMbase{1}/length(PP(:));
     meanStd    = allMstd{1}/length(PP(:));
     for ind = 2:length(PP(:))

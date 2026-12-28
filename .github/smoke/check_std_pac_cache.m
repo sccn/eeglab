@@ -1,0 +1,115 @@
+% A changed PAC request must agree with a fresh computation on the same trials.
+% std_savedat needs datetime, which Octave lacks (#1340).
+if exist('OCTAVE_VERSION', 'builtin')
+  return
+end
+
+folder = tempname;
+mkdir(folder);
+cleanup = onCleanup(@() rmdir(folder, 's'));
+EEG = pop_select(EEGep, 'trial', 1:20);
+EEG.filepath = folder;
+EEG.filename = 'S1.set';
+EEG = eeg_checkset(EEG);
+L = {EEG.chanlocs.labels};
+chan = {'channels1', L(1), 'channels2', L(2)};
+comp = {'components1', 1, 'components2', 2};
+opt = {'freqphase', 10, 'nfreqs', 4, 'timesout', -200:50:1000, 'freqs', [20 40]};
+changes = {
+  chan, 'freqs',     [25 45]
+  chan, 'freqphase', 12
+  chan, 'nfreqs',    6
+  chan, 'channels2', L(3)
+  chan, 'rmcomps',   1
+  comp, 'freqs',     [25 45]
+};
+for k = 1:size(changes, 1)
+  request = [changes{k,1} opt];
+  std_pac(EEG, request{:}, 'recompute', 'on');
+  key = changes{k,2};
+  idx = find(strcmp(request, key));
+  if isempty(idx)
+    request = [request changes(k,2:3)];
+  else
+    request{idx+1} = changes{k,3};
+  end
+  [got, axis1, axis2, params] = std_pac(EEG, request{:});
+  [ref, refAxis1, refAxis2, expected] = std_pac(EEG, request{:}, 'recompute', 'on');
+  assert(isequal(size(got), size(ref)), key);
+  assert(isequaln(got, ref), 'PAC differs after changing %s (max magnitude error %g)', ...
+    key, max(abs(abs(got(:)) - abs(ref(:)))));
+  assert(isequaln(axis1, refAxis1) && isequaln(axis2, refAxis2) && isequaln(params, expected), key);
+end
+
+% A marked value distinguishes reuse from an identical recomputation.
+file = fullfile(folder, 'S1.datpac');
+fresh = std_pac(EEG, chan{:}, opt{:}, 'recompute', 'on');
+saved = load('-mat', file);
+saved.chan1_2_pac(1) = 12345;
+std_savedat(file, saved);
+hit = std_pac(EEG, chan{:}, opt{:});
+assert(hit(1) == 12345);
+changed = std_pac(EEG, chan{:}, opt{:}, 'rmcomps', 1);
+assert(changed(1) ~= 12345);
+std_savedat(file, saved);
+changed = std_pac(EEG, chan{:}, opt{:}, 'interp', EEG.chanlocs);
+assert(changed(1) ~= 12345);
+std_savedat(file, saved);
+assert(isequaln(std_pac(EEG, chan{:}, opt{:}, 'recompute', 'on'), fresh));
+for missing = {{'rmcomps', 'interp'}, {'parameters'}, {'times'}, {'freqs'}}
+  std_savedat(file, rmfield(saved, missing{1}));
+  assert(isequaln(std_pac(EEG, chan{:}, opt{:}), fresh));
+end
+
+% Keep the default file present while saving and rereading two custom pairs.
+custom = fullfile(folder, 'custom');
+pairs = {'channels1', L(1), 'channels2', L(2:3), 'outputfile', custom};
+std_savedat([custom '.datpac'], saved); % Only the first pair is present.
+both = std_pac(EEG, pairs{:}, opt{:});
+assert(isequaln(squeeze(both(1,1,:,:)), fresh));
+file = [custom '.datpac'];
+saved = load('-mat', file);
+saved.chan1_2_pac(2,3) = 12345;
+std_savedat(file, saved);
+both = std_pac(EEG, pairs{:}, opt{:});
+assert(both(1,1,2,3) == 12345);
+subset = std_pac(EEG, chan{:}, opt{:}, 'outputfile', custom, ...
+  'timerange', saved.times([3 6]), 'freqrange', saved.freqs([2 3]));
+assert(isequaln(subset, double(saved.chan1_2_pac(2:3,3:6))));
+
+% A custom component file must coexist with channel and default component files.
+[ref, refAxis1, refAxis2, expected] = std_pac(EEG, comp{:}, opt{:}, 'recompute', 'on');
+defaultFile = fullfile(folder, 'S1.icapac');
+defaultData = load('-mat', defaultFile);
+channelData = load('-mat', [custom '.datpac']);
+[got, axis1, axis2, params] = std_pac(EEG, comp{:}, opt{:}, 'outputfile', custom);
+assert(isequaln(got, ref), 'Custom output changed the requested component PAC');
+assert(isequaln(axis1, refAxis1) && isequaln(axis2, refAxis2) && isequaln(params, expected));
+assert(isequaln(channelData, load('-mat', [custom '.datpac'])));
+assert(isequaln(defaultData, load('-mat', defaultFile)));
+file = [custom '.icapac'];
+saved = load('-mat', file);
+names = fieldnames(saved);
+assert(isequal(names(endsWith(names, '_pac')), {'comp1_2_pac'}));
+saved.comp1_2_pac(1) = 12345;
+std_savedat(file, saved);
+hit = std_pac(EEG, comp{:}, opt{:}, 'outputfile', custom);
+assert(hit(1) == 12345);
+
+multi = fullfile(folder, 'multi');
+both = std_pac(EEG, 'components1', [1 2], 'components2', 3, opt{:}, 'outputfile', multi);
+assert(isequal(size(both), [2 1 4 25]));
+saved = load('-mat', [multi '.icapac']);
+names = fieldnames(saved);
+assert(isequal(sort(names(endsWith(names, '_pac'))), {'comp1_3_pac'; 'comp2_3_pac'}));
+assert(isequaln(squeeze(both(1,1,:,:)), double(saved.comp1_3_pac)));
+assert(isequaln(squeeze(both(2,1,:,:)), double(saved.comp2_3_pac)));
+
+message = '';
+try
+  std_pac(EEG, comp{:}, 'channels1', L(1), opt{:}, 'outputfile', custom);
+catch err
+  message = err.message;
+end
+assert(strcmp(message, 'Cannot compute PAC for components and channels at the same time'));
+clear cleanup

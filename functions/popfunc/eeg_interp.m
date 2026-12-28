@@ -9,7 +9,8 @@
 %                [chanlocs structure] channel location structure containing
 %                either locations of channels to interpolate or a full
 %                channel structure (missing channels in the current 
-%                dataset are interpolated).
+%                dataset are interpolated). A full channel structure also
+%                sets the order of the output channels.
 %                A requested channel without location is left unchanged
 %                and a warning is issued.
 %     method   - [string] method used for interpolation (default is 'spherical').
@@ -156,7 +157,23 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
             newchanlocs(end+1:end+length(bad_elec)) = bad_elec;
             bad_elec = newchanlocs;
         end
-        if length(EEG.chanlocs) == length(bad_elec), return; end
+        if length(EEG.chanlocs) == length(bad_elec)
+            % same channels in another order, move data and locations together
+            [found, neworder] = ismember({ bad_elec.labels }, lab2);
+            if isempty(tmpchan) && all(found) && ~isequal(neworder(:)', 1:length(lab2))
+                EEG.data     = EEG.data(neworder, :, :);
+                EEG.chanlocs = EEG.chanlocs(neworder);
+                [~, newpos]  = sort(neworder); % map old index to new index
+                if ~isempty(EEG.icachansind)
+                    EEG.icachansind = reshape(newpos(EEG.icachansind), size(EEG.icachansind));
+                    EEG.chaninfo.icachansind = EEG.icachansind;
+                end
+                if isfield(EEG, 'dipfit') && isfield(EEG.dipfit, 'chansel') && isnumeric(EEG.dipfit.chansel)
+                    EEG.dipfit.chansel = reshape(newpos(EEG.dipfit.chansel), size(EEG.dipfit.chansel));
+                end
+            end
+            return;
+        end
         
         lab1 = { bad_elec.labels };
         tmpchanlocs = EEG.chanlocs;

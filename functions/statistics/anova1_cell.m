@@ -4,8 +4,9 @@
 %    >> [F df] = anova1_cell( data );
 %
 % Inputs:
-%   data       = data consisting of PAIRED arrays to be compared. The last 
-%                dimension of the data array is used to compute ANOVA.
+%   data       = cell array of independent arrays to be compared. The last
+%                dimension of each array is observations and may differ across
+%                cells.
 % Outputs:
 %   F   - F-value
 %   df  - degree of freedom (array)

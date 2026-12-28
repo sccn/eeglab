@@ -165,6 +165,13 @@ if isempty(components)
     end
 else
     if keepflag == 1; components  = setdiff_bc([1:size(EEG.icaweights,1)], components); end
+    if isempty(components)
+        if isempty(EEG.icaweights)
+            error('No ICA decomposition found. Run pop_runica first.');
+        end
+        fprintf('Warning: all components retained, no rejection performed\n');
+        return;
+    end
     if (max(components) > size(EEG.icaweights,1)) || min(components) < 1
         error('Component index out of range');
     end

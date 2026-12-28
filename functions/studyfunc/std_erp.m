@@ -261,6 +261,7 @@ function savetofile(filename, t, X, prefix, comps, params, labels, dataFiles, da
     end
     if nargin > 6 && ~isempty(labels)
         allerp.labels = labels;
+        allerp.chanorder = 1; % the labels are those of the channels (see std_readfile)
     end
     allerp.times       = t;
     allerp.datatype    = 'ERP';

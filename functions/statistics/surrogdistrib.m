@@ -15,6 +15,13 @@
 %  'naccu'   - [integer] number of surrogate. Default is 1.
 %  'precomp' - cell array containing precomputed value for speeding up
 %              multiple calls
+%  'output'  - ['data'|'indices'] 'indices' returns the indices of the
+%              surrogate (draws x cases) instead of the surrogate data,
+%              when 'naccu' is larger than 1. Default is 'data'.
+%  'indices' - [array] indices returned by 'output', 'indices' (or some of
+%              their rows). Only after 'precomp', as in surrogdistrib({},
+%              'precomp', precomp, 'indices', indices): the surrogate data
+%              for these draws are returned and no random number is drawn.
 %
 % Output:
 %  surrog  - surrogate distribution
@@ -61,8 +68,10 @@ if ~strcmpi(varargin{1}, 'precomp')
     opt = finputcheck(varargin, { 'naccu'      'integer'   [1 Inf]             1;
                                   'method'     'string'    { 'perm','permutation','bootstrap' }  'perm';
                                   'pairing'    'string'    { 'on' 'off' }      'on';
+                                  'output'     'string'    { 'data' 'indices' } 'data';
                                   'precomp'    'cell'      {} {} }, 'surrogdistrib');
     if ischar(opt), error(opt); end
+    opt.indices = [];
     if strcmpi(opt.method, 'permutation'), opt.method = 'perm'; end
     if strcmpi(opt.method, 'bootstrap'), bootflag = 1;
     else                                 bootflag = 0;
@@ -73,6 +82,9 @@ if ~strcmpi(varargin{1}, 'precomp')
     end
 else
     opt.precomp = varargin{2};
+    opt.output  = 'data';
+    opt.indices = [];
+    if length(varargin) > 3 && strcmpi(varargin{3}, 'indices'), opt.indices = varargin{4}; end
 end
 
 % concatenate data
@@ -92,13 +104,18 @@ end
 
 % compute surrogate distribution
 % ------------------------------
-if opt.naccu > 1
-    res = supersurrogate( datavals, datalen, datadims, bootflag, pairflag, opt.naccu);
+if ~isempty(opt.indices)
+    res = applyindices( datavals, datalen, datadims, opt.indices);
+elseif opt.naccu > 1
+    res = drawindices( datalen, bootflag, pairflag, opt.naccu);
+    if ~strcmpi(opt.output, 'indices')
+        res = applyindices( datavals, datalen, datadims, res);
+    end
 else
     res = surrogate( datavals, datalen, datadims, bootflag, pairflag);
 end
 
-function res = supersurrogate(dat, lens, dims, bootstrapflag, pairedflag, naccu) % for increased speed only shuffle half the indices
+function indswap = drawindices(lens, bootstrapflag, pairedflag, naccu) % for increased speed only shuffle half the indices
 
     % recompute indices in set and target cell indices
     % ------------------------------------------------
@@ -119,6 +136,9 @@ function res = supersurrogate(dat, lens, dims, bootstrapflag, pairedflag, naccu)
         end
     end
 
+function res = applyindices(dat, lens, dims, indswap)
+
+    naccu = size(indswap,1);
     for i = 1:length(lens)-1
         if myndims(dat) == 1
              res{i} = reshape(dat(indswap(:,lens(i)+1:lens(i+1))), naccu, lens(i+1)-lens(i));

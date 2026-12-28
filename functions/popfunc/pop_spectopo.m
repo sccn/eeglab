@@ -11,9 +11,9 @@
 %   "Epoch time range" - [edit box]  [min max] Epoch time range (in ms) to use 
 %                      in computing the spectra (by default the whole epoch or data).
 %                      Command line equivalent: 'timerange'
-%   "Percent data to sample" - [edit box] Percentage of data to use in
-%                      computing the spectra (low % speeds up the computation).
-%                      SPECTOPO equivalent: 'percent'
+%   "Percent data to sample" - [edit box] Use the first part of continuous data or an ERP.
+%                      With multiple epochs, select epochs at random.
+%                      100 uses all data. SPECTOPO equivalent: 'percent'
 %   "Frequencies to plot as scalp maps" - [edit box] Vector of 1-7 frequencies to 
 %                      plot TOPOPLOT scalp maps of power at all channels.
 %                      SPECTOPO equivalent: 'freqs'
@@ -37,8 +37,9 @@
 %                      at this channel; [] --> Plot contributions at channel with max 
 %                      power; 0 --> Plot component contributions to global (RMS) power.
 %                      SPECTOPO equivalent: 'plotchan'
-%   "Percent data to sample" - [edit box] Percent of data to use in computing the spectra 
-%                      (low % speeds up the computation). SPECTOPO equivalent: 'percent'
+%   "Percent data to sample" - [edit box] Use the first part of continuous data.
+%                      With multiple epochs, select epochs at random.
+%                      100 uses all data. SPECTOPO equivalent: 'percent'
 %   "Components to include ..." - [Edit box] Only compute spectrum of a subset of the
 %                      components. SPECTOPO equivalent: 'icacomps'
 %   "Number of largest-contributing ..." - [edit box] Number of component maps 
@@ -193,7 +194,7 @@ if nargin < 3
 						  'If value is 0, plot component contributions to global (RMS) power'] }, ...
 						 { 'style' 'edit' 'string' '0' }, ...
 						 { 'style' 'text' 'string' 'Percent data to sample (1 to 100):'}, ...
-						 { 'style' 'edit' 'string' '20' }, ...
+						 { 'style' 'edit' 'string' '100' }, ...
 						 { 'style' 'text' 'string' 'Components to include in the analysis:' }, ...
 						 { 'style' 'edit' 'string' ['1:' int2str(size(EEG.icaweights,1))] }, ...
 						 { 'style' 'text' 'string' 'Number of largest-contributing components to map:' }, ...

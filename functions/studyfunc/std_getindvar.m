@@ -127,7 +127,8 @@ end
 if strcmpi(mode, 'trialinfo') || strcmpi(mode, 'both')
     % add trial info
     if isfield(setinfo, 'trialinfo')
-        ff = fieldnames(setinfo(1).trialinfo);
+        indInfo = find(~cellfun(@isempty, { setinfo.trialinfo }), 1);
+        if isempty(indInfo), ff = {}; else ff = fieldnames(setinfo(indInfo).trialinfo); end
         for index = 1:length(ff)
             % check if any of the datasets are using string for event type
             allFieldsPresent = cellfun(@(x)(isfield(x, ff{index})), { setinfo.trialinfo });                

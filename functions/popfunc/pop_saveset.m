@@ -262,6 +262,7 @@ try,
     if option_saveasstruct, saveVars = { '-struct' 'EEG' };
     else                    saveVars = { 'EEG' };
     end
+    v6kept = false;
     try
         if strcmpi(g.version, '6')
             lastwarn('');
@@ -275,6 +276,8 @@ try,
             if strcmpi(warnid, 'MATLAB:save:sizeTooBigForMATFile')
                 disp('Re-saving file using the 7.3 format that can handle large variables')
                 save(fullfile(EEG.filepath, EEG.filename), v73{:}, '-mat', saveVars{:});
+            else
+                v6kept = true;
             end
         else
             save(fullfile(EEG.filepath, EEG.filename), v73{:}, '-mat', saveVars{:});
@@ -287,6 +290,7 @@ try,
             save(fullfile(EEG.filepath, EEG.filename), '-mat', 'EEG'); % Octave has no v7.3 format
         end
     end
+    if v6kept, eeg_v6textwarning(EEG, fullfile(EEG.filepath, EEG.filename)); end
     
     % put back the EEG structure field as they were
     if ~isempty(tmpdata2)

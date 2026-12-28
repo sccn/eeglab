@@ -533,7 +533,10 @@ else
                 set(hdl, 'userdat',userdat); %update information (STUDY)     
 
             case 'stat_opt' % save the list of selected chaners
-                [STUDY, com] = pop_statparams(STUDY);
+                tmpstudy = STUDY;
+                tmpstudy.currentdesign = design; % Use the design selected in this window.
+                [tmpstudy, com] = pop_statparams(tmpstudy);
+                STUDY.etc.statistics = tmpstudy.etc.statistics;
                 if ~isempty(com)
                     STUDY.tmphist =  sprintf('%s\n%s',  STUDY.tmphist, com);
                 end

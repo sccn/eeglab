@@ -30,9 +30,9 @@
 %                columns, a one-way ANOVA is performed. If the data cell 
 %                array contains several rows and columns, and the data is
 %                paired, a two-way repeated measure ANOVA is performed. 
-%                NOTE THAT IF THE DATA is unpaired, EEGLAB will use a 
-%                balanced 1 or 2 way ANOVA and parametric results might not 
-%                be meaningful (bootstrap and permstatcondutation should be fine).
+%                If the data are unpaired, EEGLAB uses a 1-way or 2-way
+%                ANOVA for independent cells of equal or unequal sizes
+%                (Type III sums of squares for 2-way).
 %
 % Optional inputs:
 %   'paired'   = ['on'|'off'] pair the data array {default: 'on' unless 
@@ -66,10 +66,17 @@
 %                intervals.
 %   'cluster'  = ['on'|'off'] cluster correction for multiple comparison.
 %                Only functional when alpha is set (if alpha is NaN, it
-%                sets it to 0.05) and for 1-way Anova or t-test. Note that
-%                this type of cluster correction only work for matrices,
-%                not for channels. When correcting in channel space, use
-%                the statcondfieldtrip function instead.
+%                sets it to 0.05) and for 1-way Anova or t-test. Returned
+%                pvals hold the cluster p value, (1 + number of surrogates
+%                whose longest cluster is at least as long) / (1 + naccu),
+%                and 1 outside clusters, except that undefined paired
+%                one-way F values retain NaN p values (also with forceanova).
+%                Because mask uses a strict <,
+%                naccu must be at least 1/alpha for anything to be
+%                significant. Note that this type of cluster correction
+%                only work for matrices, not for channels. When correcting
+%                in channel space, use the statcondfieldtrip function
+%                instead.
 %
 % Legacy parameters:
 %   'threshold' - now 'alpha'
@@ -77,8 +84,8 @@
 %
 % Outputs:
 %   stats      = F- or T-value array of the same size as input data without 
-%                the last dimension. A T value is returned only when the data 
-%                includes exactly two conditions.
+%                the last dimension. A T value is returned only for exactly
+%                two conditions with 'forceanova' set to 'off'.
 %   df         = degrees of freedom, a (2,1) vector, when F-values are returned
 %   pvals      = array of p-values. Same size as input data without the last
 %                data dimension. All returned p-values are two-tailed.
@@ -212,6 +219,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if strcmpi(g.method, 'permutation'), g.method = 'perm'; end
     if strcmpi(g.verbose, 'on'), verb = 1; else verb = 0; end
     g.naccu = round(g.naccu);
+    isTtest = size(data,1) == 1 && size(data,2) == 2 && strcmpi(g.forceanova, 'off');
     
     % pairing
     % -------
@@ -235,7 +243,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if length(paired) > 1
         if (strcmpi(paired{1}, 'off') && strcmpi(paired{2}, 'on')) || ...
                 (strcmpi(paired{1}, 'on') && strcmpi(paired{2}, 'off'))
-            myfprintf(g.verbose, 'Possible mixed paired and unpaired independent variables, using balanced Anova (which assumes all unpaired)\n');
+            myfprintf(g.verbose, 'Possible mixed paired and unpaired independent variables, using Anova (which assumes all unpaired)\n');
             paired{1} = 'off';
         end
     end
@@ -297,19 +305,19 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
              myfprintf(verb,'paired data, ');
         else myfprintf(verb,'unpaired data, ');
         end
-        if size(data,1) == 1 && size(data,2) == 2
+        if isTtest
              myfprintf(verb,'computing T values\n');
         else myfprintf(verb,'computing F values\n');
         end
         if size(data,1) > 1 
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 2-way repeated measure ANOVA\n');
-            else myfprintf(verb,'Using balanced 2-way ANOVA (not suitable for parametric testing, only bootstrap)\n');
+            else myfprintf(verb,'Using 2-way ANOVA for independent groups (Type III, equivalent to Matlab anovan)\n');
             end
-        elseif size(data,2) > 2
+        elseif ~isTtest
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 1-way repeated measure ANOVA\n');
-            else myfprintf(verb,'Using balanced 1-way ANOVA (equivalent to Matlab anova1)\n');
+            else myfprintf(verb,'Using 1-way ANOVA (equivalent to Matlab anova1)\n');
             end
         else
             if strcmpi(g.paired, 'on')
@@ -328,7 +336,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if isempty(g.surrog)
         if size(data,1) == 1 % only one row
 
-            if size(data,2) == 2 && strcmpi(g.forceanova, 'off')
+            if isTtest
 
                 % paired t-test (very fast)
                 % -------------
@@ -348,8 +356,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                     if strcmpi(g.arraycomp, 'on')
                         try
                             myfprintf(verb,'...');
-                            res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                            surrogval = ttest_cell_select( res, g.paired, g.variance);
+                            surrogval = surrogate_stats(@(x) ttest_cell_select(x, g.paired, g.variance), data, g);
                         catch
                            lasterr
                            myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computation');
@@ -380,8 +387,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                     if strcmpi(g.arraycomp, 'on')
                         try
                             myfprintf(verb,'...');                        
-                            res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                            surrogval = anova1_cell_select( res, g.paired );
+                            surrogval = surrogate_stats(@(x) anova1_cell_select(x, g.paired), data, g);
                         catch,
                             myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computing');
                             g.arraycomp = 'off';
@@ -417,8 +423,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                 if strcmpi(g.arraycomp, 'on')
                     try
                         myfprintf(verb,'...');
-                        res = surrogdistrib( data, 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu);
-                        [ surrogval{1}, surrogval{2}, surrogval{3} ] = anova2_cell_select( res, g.paired );
+                        [ surrogval{1}, surrogval{2}, surrogval{3} ] = surrogate_stats(@(x) anova2_cell_select(x, g.paired), data, g);
                     catch
                         myfprintf(verb,'\nFast computation failed because of memory limitation, reverting to standard computing');
                         g.arraycomp = 'off';
@@ -461,40 +466,34 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                 end
                 if size(surrogval,3) > 1 || size(surrogval,4) > 1 || isnan(g.alpha)
                     error('Cluster method not implemented for alpha NaN or for more than 2 dims');
-                else                    
-                    tmpPvals = 2*tcdf(-abs(surrogval), size(surrogval,1)) < g.alpha;
+                else
+                    % cluster-forming cutoff: same fixed value for observed and surrogate data
+                    nCond  = size(data,2);
+                    nCases = cellfun('size', data, 2); % data is [points x cases] here
+                    df1    = nCond-1;
+                    if strcmpi(g.paired, 'on'), df2 = df1*(nCases(1)-1);
+                    else                        df2 = sum(nCases)-nCond;
+                    end
+                    x      = betaincinv(g.alpha, df2/2, df1/2);
+                    cutoff = df2*(1-x)/(df1*x); % critical F value
+                    if nCond == 2 && strcmpi(g.forceanova, 'off'), cutoff = sqrt(cutoff); end % critical abs(t)
+
+                    % null distribution of the longest cluster
                     largestCluster = zeros(1, size(surrogval,2));
-                    signifPos = zeros(1, size(surrogval,1));
                     for iSurog = 1:size(surrogval,2)
-                        signifPos = tmpPvals(:,iSurog);
-                        while any(signifPos)
-                            tmpInd = find(signifPos);
-                            currentInd = tmpInd(1);
-                            currentCount = 0;
-                            while currentInd+currentCount <= length(signifPos) && signifPos(currentInd+currentCount) == 1
-                                signifPos(currentInd+currentCount) = 0;
-                                currentCount = currentCount+1;
-                            end
-                            if currentCount > largestCluster(iSurog), largestCluster(iSurog) = currentCount; end
-                        end
+                        [~, lens] = find_runs(abs(surrogval(:,iSurog)) > cutoff);
+                        largestCluster(iSurog) = max([0; lens]);
                     end
-                    largestCluster = sort(largestCluster);
-                    thresholdVal = largestCluster(round(length(largestCluster)*(1-g.alpha)));
-                    
-                    % assign p-val status
-                    signifPos = 2*tcdf(-abs(ori_vals), length(ori_vals)) < g.alpha;
-                    pvals     = ones(size(signifPos));
-                    while any(signifPos)
-                        tmpInd = find(signifPos);
-                        currentInd = tmpInd(1);
-                        currentCount = 0;
-                        while currentInd+currentCount <= length(signifPos) && signifPos(currentInd+currentCount) == 1
-                            signifPos(currentInd+currentCount) = 0;
-                            currentCount = currentCount+1;
-                        end
-                        if currentCount >= thresholdVal, pvals(currentInd:currentInd+currentCount-1) = 0; end
+
+                    % p-value of each observed cluster, counting the observed data
+                    [starts, lens] = find_runs(abs(ori_vals) > cutoff);
+                    pvals = ones(size(ori_vals));
+                    for iClust = 1:length(starts)
+                        pvals(starts(iClust)+(0:lens(iClust)-1)) = (1+sum(largestCluster >= lens(iClust)))/(1+length(largestCluster));
                     end
-                    
+                    if strcmpi(g.paired, 'on') && (nCond > 2 || strcmpi(g.forceanova, 'on'))
+                        pvals(isnan(ori_vals)) = NaN;
+                    end
                 end
             else
                 pvals = stat_surrogate_pvals(surrogval, ori_vals, tail);
@@ -509,9 +508,17 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     % confidence intervals
     % --------------------
     if ~isnan(g.alpha)
-        outputstruct.ci = stat_surrogate_ci(surrogval, g.alpha, tail);
-        if strcmpi(g.structoutput, 'off')
-            disp('Warning: returning confidence interval requires an output structure');
+        if ~isempty(surrogval)
+            if iscell(surrogval)
+                for ind = 1:length(surrogval)
+                    outputstruct.ci{ind} = stat_surrogate_ci(surrogval{ind}, g.alpha, tail);
+                end
+            else
+                outputstruct.ci = stat_surrogate_ci(surrogval, g.alpha, tail);
+            end
+            if strcmpi(g.structoutput, 'off')
+                disp('Warning: returning confidence interval requires an output structure');
+            end
         end
         if iscell(pvals)
             for ind = 1:length(pvals)
@@ -529,7 +536,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         outputstruct.pval   = pvals;
         outputstruct.df     = df;
         outputstruct.surrog = surrogval;
-        if length(data(:)) == 2
+        if isTtest
              outputstruct.t = ori_vals;
         else outputstruct.f = ori_vals;
         end
@@ -564,6 +571,32 @@ function [t, df] = ttest_cell_select( res, paired, homogenous)
         [t, df] = ttest2_cell( res{1}, res{2}, homogenous);
     end
 
+% compute surrogate statistics, in blocks of draws when the data are large
+% ------------------------------------------------------------------------
+function varargout = surrogate_stats(statfun, data, g)
+    maxBlockBytes = 8*1024^2; % shuffled data per block (as double), small enough for the processor cache
+    npts    = size(data{1},1);  % data is [points x cases] here
+    ncases  = sum(cellfun('size', data(:), 2));
+    nblocks = min(g.naccu, ceil(npts*ncases*g.naccu*8/maxBlockBytes));
+    opt     = { 'method', g.method, 'pairing', g.paired, 'naccu', g.naccu };
+    if nblocks <= 1
+        [varargout{1:nargout}] = statfun(surrogdistrib(data, opt{:}));
+        return;
+    end
+
+    % draw all indices at once so that the random stream does not depend on the blocks
+    [indices, precomp] = surrogdistrib(data, opt{:}, 'output', 'indices');
+    edges = round(linspace(0, g.naccu, nblocks+1));
+    tmp   = cell(1, nargout);
+    for iBlock = 1:nblocks
+        draws = edges(iBlock)+1:edges(iBlock+1);
+        [tmp{:}] = statfun(surrogdistrib({}, 'precomp', precomp, 'indices', indices(draws,:)));
+        for iOut = 1:nargout
+            if iBlock == 1, varargout{iOut} = zeros(npts, g.naccu, class(tmp{iOut})); end
+            varargout{iOut}(:,draws) = tmp{iOut};
+        end
+    end
+
 % function to compute the number of dimensions
 % --------------------------------------------
 function val = myndims(a)
@@ -578,6 +611,13 @@ function val = myndims(a)
             val = 2;
         end
     end
+
+% find runs of consecutive true values
+% ------------------------------------
+function [starts, lens] = find_runs(mask)
+    edges  = diff([0; double(mask(:)); 0]);
+    starts = find(edges == 1);
+    lens   = find(edges == -1) - starts;
 
 % function for verbose messages
 % -----------------------------

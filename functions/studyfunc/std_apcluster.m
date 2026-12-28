@@ -98,8 +98,8 @@ try opts.convits;          catch, opts.convits      = 100;          end; %
 try opts.dampfact;         catch, opts.dampfact     = 0.9;          end; %
 try opts.dist;             catch, opts.dist         = 'euclidean';  end; % Distance metric
 
-% Getting distance matrix
-S = squareform(pdist(clustdata, opts.dist));
+% Getting similarity matrix: apcluster expects similarities, so minus the distances
+S = -squareform(pdist(clustdata, opts.dist));
 
 % Spell
 [idxtmp,netsim,~,expref] = apcluster(S,mean(S(:)),'maxits', opts.maxits, 'convits', opts.convits, 'dampfact',opts.dampfact);

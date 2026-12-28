@@ -431,7 +431,7 @@ for inddataset = 1:length(ALLEEG)
                         
                         % remove the events which latency are out of boundary
                         % ---------------------------------------------------
-                        if isempty(EEG.event), return; end
+                        if isempty(EEG.event), EEG.epoch = rmepochevents(EEG); continue; end
                         if isfield(EEG.event, 'latency')
                             if isfield(EEG.event, 'type')
                                 if eeg_isboundary(EEG.event(1)) && isfield(EEG.event, 'duration')
@@ -461,7 +461,7 @@ for inddataset = 1:length(ALLEEG)
                                 EEG.event(union(I1, I2)) = [];
                             end
                         end
-                        if isempty(EEG.event), return; end
+                        if isempty(EEG.event), EEG.epoch = rmepochevents(EEG); continue; end
                         
                         % save information for non latency fields updates
                         % -----------------------------------------------
@@ -488,7 +488,7 @@ for inddataset = 1:length(ALLEEG)
                             end
                             EEG.event(removeevent) = [];
                         end
-                        if isempty(EEG.event), return; end
+                        if isempty(EEG.event), EEG.epoch = rmepochevents(EEG); continue; end
                         
                         % Duration set to 0 if empty
                         % --------------------------
@@ -540,7 +540,9 @@ for inddataset = 1:length(ALLEEG)
                                 bounds = [ tmpevent(boundsInd).latency ];
                                 % remove last event if necessary
                                 if EEG.trials==1 %this if block added by James Desjardins (Jan 13th, 2014)
-                                    if round(bounds(end)-0.5) > size(EEG.data,2), EEG.event(boundsInd(end)) = []; bounds(end) = []; end; % remove final boundary if any
+                                    npnts = size(EEG.data,2);
+                                    if ischar(EEG.data) || isempty(EEG.data), npnts = EEG.pnts; end % data not in memory
+                                    if round(bounds(end)-0.5) > npnts, EEG.event(boundsInd(end)) = []; bounds(end) = []; end; % remove final boundary if any
                                 end
                                 % The first boundary below need to be kept for
                                 % urevent latency calculation
@@ -557,7 +559,7 @@ for inddataset = 1:length(ALLEEG)
                                 end
                             end
                         end
-                        if isempty(EEG.event), return; end
+                        if isempty(EEG.event), EEG.epoch = rmepochevents(EEG); continue; end
                         
                         % check that numeric format is double (Matlab 7)
                         % -----------------------------------
@@ -1279,6 +1281,10 @@ for inddataset = 1:length(ALLEEG)
     if ~isfield(EEG, 'specicaact'), EEG.specicaact = []; res = com; end
     if ~isfield(EEG, 'comments'),   EEG.comments   = ''; res = com; end
     if ~isfield(EEG, 'etc'     ),   EEG.etc        = []; res = com; end
+    if isfield(EEG.etc, 'oneepoch') && (EEG.trials > 1 || isempty(eeg_epochtimes(EEG)))
+        EEG.etc = rmfield(EEG.etc, 'oneepoch'); res = com;
+        fprintf('eeg_checkset note: the data changed, the epoch times of the single epoch are removed\n');
+    end
     if ~isfield(EEG, 'urevent' ),   EEG.urevent    = []; res = com; end
     if ~isfield(EEG, 'datfile' ),   EEG.datfile    = ''; res = com; end
     if ~isfield(EEG, 'roi' ),       EEG.roi        = []; res = com; end
@@ -1432,6 +1438,15 @@ if ~isa(EEG, 'eegobj') && option_eegobject
 end
 
 return;
+
+% remove event fields from the epoch structure when no event is left
+function epoch = rmepochevents(EEG)
+epoch = [];
+if isfield(EEG, 'epoch') && isstruct(EEG.epoch) && length(EEG.epoch) == EEG.trials
+    fn = fieldnames(EEG.epoch);
+    isev = strncmp('event', fn, 5);
+    if ~all(isev), epoch = rmfield(EEG.epoch, fn(isev)); end
+end
 
 function num = popask( text )
 ButtonName=questdlg2( text, ...

@@ -173,10 +173,12 @@ STUDYTMP = STUDY;
 STUDY = std_rmalldatafields(STUDY);
 eeglab_options;
 v73 = eeg_v73flags;
+v6kept = false;
 if option_saveversion6
     lastwarn('');
-    try 
-        save('-v6' , STUDYfile, 'STUDY'); % will crash for chinese characters
+    try
+        save('-v6' , STUDYfile, 'STUDY'); % Some characters cause an error, others are lost silently.
+        v6kept = true;
     catch
         save(STUDYfile, v73{:}, 'STUDY');
     end
@@ -184,10 +186,12 @@ if option_saveversion6
     if strcmpi(warnid, 'MATLAB:save:sizeTooBigForMATFile')
         disp('Re-saving file using the 7.3 format that can handle large variables');
         save(STUDYfile, v73{:}, 'STUDY');
+        v6kept = false;
     end
 else
     save(STUDYfile, v73{:}, 'STUDY');
 end
+if v6kept, eeg_v6textwarning(STUDY, STUDYfile); end
 STUDY = STUDYTMP;
 
 % history

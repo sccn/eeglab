@@ -409,6 +409,9 @@ end
 EEG.event = newevent;
 EEG.epoch = [];
 EEG.saved = 'no';
+if EEG.trials == 1
+    EEG.etc.oneepoch = struct('xmin', EEG.xmin, 'xmax', EEG.xmax, 'pnts', EEG.pnts, 'srate', EEG.srate);
+end
 EEG = eeg_checkset(EEG, 'eventconsistency');
 
 % check for boundary events
