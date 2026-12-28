@@ -496,4 +496,35 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     [~, warnId] = lastwarn;
     assert(~any(strcmp(warnId, {'statcondmixed:incomplete', 'statcondmixed:ambiguous', 'statcondmixed:bootstrap'})));
   end
+
+  % Equal counts but not the same people (S01 lacks b, S02 lacks a): only the
+  % subject IDs show it, with and without a common ERSP baseline.
+  keepSets = setdiff(1:numel(ALLEEG), [2 3]);
+  cmds2 = commands(keepSets);
+  for k = 1:numel(cmds2), cmds2{k}{2} = k; end
+  [STUDY2, ALLEEG2] = std_editset([], ALLEEG(keepSets), 'name', 'mixed_incomplete', ...
+    'updatedat', 'off', 'commands', cmds2);
+  STUDY2.filepath = folder;
+  STUDY2 = std_makedesign(STUDY2, ALLEEG2, 1, 'name', 'CondGroup2', ...
+    'variable1', 'condition', 'values1', condLabels, ...
+    'variable2', 'group', 'values2', {'g1', 'g2'});
+  STUDY2.design(1).variable(1).pairing = 'on'; % std_makedesign sets 'off' when someone lacks a condition
+  [STUDY2, ALLEEG2] = std_precomp(STUDY2, ALLEEG2, {'Cz'}, 'erp', 'on', ...
+    'ersp', 'on', 'erspparams', tfOpts, 'recompute', 'on');
+  STUDY2 = pop_statparams(STUDY2, 'mode', 'eeglab', 'condstats', 'on', ...
+    'groupstats', 'on', 'method', 'param', 'effect', 'main');
+  plots = {
+    @() std_erpplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'noplot', 'on')
+    @() std_erspplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'subbaseline', 'off', 'noplot', 'on')
+    @() std_erspplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'subbaseline', 'on', 'noplot', 'on')
+  };
+  for k = 1:numel(plots)
+    try
+      plots{k}();
+      error('Expected an incomplete subject error');
+    catch err
+      assert(strcmp(err.identifier, 'statcondmixed:incomplete'), err.message);
+      assert(contains(err.message, 'S01') && contains(err.message, 'S02'));
+    end
+  end
 end
