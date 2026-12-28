@@ -249,12 +249,21 @@ else
                 if length(opt.channel) == EEG.nbchan || ~isempty(opt.interp)
                     data = fread(fid, [EEG.trials*EEG.pnts EEG.nbchan], precision)';
                 else
-                    data = repmat(single(0), [ length(opt.channel) EEG.pnts EEG.trials ]);
-                    for ind = 1:length(opt.channel)
-                        fseek(fid, (opt.channel(ind)-1)*EEG.pnts*EEG.trials*4, -1);
-                        data(ind,:) = fread(fid, [EEG.trials*EEG.pnts 1], precision)';
+                    datachan = intersect(opt.channel, 1:EEG.nbchan);
+                    samples = EEG.pnts*EEG.trials;
+                    data = repmat(single(0), [ length(datachan) EEG.pnts EEG.trials ]);
+                    for ind = 1:length(datachan)
+                        if fseek(fid, (datachan(ind)-1)*samples*4, -1) ~= 0
+                            fclose(fid);
+                            error('eeg_getdatact:ReadError', 'Cannot seek to channel %d in %s', datachan(ind), filename);
+                        end
+                        [values, count] = fread(fid, samples, precision);
+                        if count ~= samples
+                            fclose(fid);
+                            error('eeg_getdatact:ReadError', 'Incomplete channel %d in %s', datachan(ind), filename);
+                        end
+                        data(ind,:) = values';
                     end
-                    datachan = opt.channel;
                     opt.channel = [1:size(data,1)];
                 end
             else
