@@ -561,29 +561,31 @@ end
 relPaths = std_datastamp('-relpaths', fileData.datastamp);
 dataFiles = fileData.datafiles;
 if ischar(dataFiles), dataFiles = { dataFiles }; end
-if ~iscell(dataFiles) || numel(relPaths) ~= numel(dataFiles)
+if ~iscellstr(dataFiles) || numel(relPaths) ~= numel(dataFiles)
     return;
 end
 measureFolder = fileparts(fullFileName);
 if isempty(measureFolder), measureFolder = pwd; end
-fnames = fieldnames(fileData);
+newFiles = dataFiles(:)';
 for k = 1:numel(relPaths)
     rp = relPaths{k};
-    if isempty(rp) || ~ischar(dataFiles{k}), continue; end
+    if isempty(rp), continue; end
     isAbs = rp(1) == '/' || (length(rp) >= 2 && isletter(rp(1)) && rp(2) == ':');
     if isAbs
-        newPath = strrep(rp, '/', filesep);
+        newFiles{k} = strrep(rp, '/', filesep);
     else
-        newPath = fullfile(measureFolder, strrep(rp, '/', filesep));
+        newFiles{k} = fullfile(measureFolder, strrep(rp, '/', filesep));
     end
-    oldLit = [ '''' strrep(dataFiles{k}, '''', '''''') '''' ];
-    newLit = [ '''' strrep(newPath, '''', '''''') '''' ];
-    if strcmp(oldLit, newLit), continue; end
-    for iF = 1:numel(fnames)
-        fn = fnames{iF};
-        if (strncmp(fn, 'chan', 4) || strncmp(fn, 'comp', 4)) && ischar(fileData.(fn))
-            fileData.(fn) = strrep(fileData.(fn), oldLit, newLit);
-        end
+end
+% replace all paths at once: the new path of a dataset can be the old path of another one.
+% The commands were written by vararg2str, which doubles \ and % as well as quotes
+oldList = [ '{' vararg2str(dataFiles) '}' ];
+newList = [ '{''' strjoin(strrep(newFiles, '''', ''''''), ''',''') '''}' ];
+fnames = fieldnames(fileData);
+for iF = 1:numel(fnames)
+    fn = fnames{iF};
+    if (strncmp(fn, 'chan', 4) || strncmp(fn, 'comp', 4)) && ischar(fileData.(fn))
+        fileData.(fn) = strrep(fileData.(fn), oldList, newList);
     end
 end
 

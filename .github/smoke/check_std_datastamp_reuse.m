@@ -674,4 +674,57 @@ for specmode = { 'fft' "fft" }
   end
 end
 
+%% 25. ERP images of a STUDY in another folder: % or \ in the old path, and nested folders
+imArgs = { 'erpim', 'on', 'erpimparams', { 'nlines' 5 'smoothing' 2 } };
+new25  = fullfile(reuseDir, 'new25');
+files25 = { fullfile(new25, 'W25.daterpim') fullfile(new25, 'W25.icaerpim') };
+for windows = [false true]
+  old25 = fullfile(reuseDir, 'old 5% 25'); mkdir(old25);
+  E = pop_saveset(Ebase, 'filename', 'W25.set', 'filepath', old25);
+  for moved = [false true]
+    if moved, movefile(old25, new25); E = pop_loadset('filename', 'W25.set', 'filepath', new25); end
+    [S25, A25] = std_editset([], E, 'name', 's25', 'updatedat', 'off', 'commands', {{'index', 1, 'subject', 'W25'}});
+    S25.filepath = E.filepath;
+    if moved, before25 = cellfun(@(f) load('-mat', f), files25, 'uniformoutput', false); end
+    [S25, A25] = std_precomp(S25, A25, 'channels', imArgs{:});
+    [S25, A25] = std_precomp(S25, A25, 'components', 'allcomps', 'on', imArgs{:});
+    if windows && ~moved % the same files, as Windows writes them
+      winSet = 'C:\Users\me\50%\W25.set';
+      for ext = { '.daterpim' '.icaerpim' }
+        file25 = fullfile(old25, [ 'W25' ext{1} ]);
+        s = load('-mat', file25); fields = fieldnames(s);
+        for f = fields(~cellfun(@isempty, regexp(fields, '^(chan|comp)(\d+|all)$')))'
+          s.(f{1}) = strrep(s.(f{1}), vararg2str(s.datafiles), vararg2str({ winSet }));
+          assert(~isempty(strfind(s.(f{1}), '''C:\\Users\\me\\50%%\\W25.set''')));
+        end
+        s.datafiles = { winSet };
+        std_savedat(file25, s);
+      end
+    end
+  end
+  assert(isequaln(before25, cellfun(@(f) load('-mat', f), files25, 'uniformoutput', false))); % reused
+  image25 = cell(2, 3);
+  for k = 1:2 % reused, then computed again in the new folder
+    clear std_readfile; % it keeps the last ERP image
+    [~, image25{k,1}] = std_readdata(S25, A25, 'channels', reuseLabels(1), 'datatype', 'erpim', 'design', NaN);
+    [~, image25{k,2}] = std_readdata(S25, A25, 'channels', reuseLabels(1:3), 'datatype', 'erpim', 'design', NaN);
+    image25{k,3} = std_readfile(files25{2}, 'components', 2);
+    [S25, A25] = std_precomp(S25, A25, 'channels', imArgs{:}, 'recompute', 'on');
+    [S25, A25] = std_precomp(S25, A25, 'components', 'allcomps', 'on', imArgs{:}, 'recompute', 'on');
+  end
+  assert(isequaln(image25(1,:), image25(2,:)));
+  rmdir(new25, 's');
+end
+% n/N25.set and n/n/N25.set move to n/n/N25.set and n/n/n/N25.set
+top25 = fullfile(reuseDir, 'n'); mkdir(fullfile(top25, 'n'));
+E1 = pop_saveset(Ebase, 'filename', 'N25.set', 'filepath', top25);
+E2 = pop_saveset(setfield(Ebase, 'data', 2 * Ebase.data), 'filename', 'N25.set', 'filepath', fullfile(top25, 'n'));
+std_erpimage([E1 E2], 'channels', reuseLabels, 'fileout', fullfile(top25, 'M25'), 'nlines', 5, 'smoothing', 2, ...
+  'trialinfo', struct('condition', repmat({ 'a' }, 1, 36)));
+clear std_readfile;
+nested25 = std_readfile(fullfile(top25, 'M25.daterpim'), 'channels', reuseLabels(1));
+movefile(top25, new25); mkdir(top25); movefile(new25, fullfile(top25, 'n'));
+clear std_readfile;
+assert(isequaln(nested25, std_readfile(fullfile(top25, 'n', 'M25.daterpim'), 'channels', reuseLabels(1))));
+
 clear interpCleanup reuseCleanup;
