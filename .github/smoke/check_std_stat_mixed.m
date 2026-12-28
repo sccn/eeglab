@@ -414,7 +414,8 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   legacy = STUDY;
   legacy.cache = [];
   [legacy, ~, ~, ~, ~, ~, sets, info] = std_readdata(legacy, ALLEEG, 'channels', {'Cz'});
-  assert(isempty(sets));
+  % No indices, or the right ones when std_readdata takes them from the STUDY.
+  assert(isempty(sets) || isequal(sets, {[1 3 5], [7 9 11 13]; [2 4 6], [8 10 12 14]}));
   for c = 1:2
     assert(isequal({info{c,1}.subject}, {'S01', 'S02', 'S03'}));
     assert(isequal({info{c,2}.subject}, {'S04', 'S05', 'S06', 'S07'}));
