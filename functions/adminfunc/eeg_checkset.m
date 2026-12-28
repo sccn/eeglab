@@ -469,6 +469,10 @@ for inddataset = 1:length(ALLEEG)
                         if ~isempty(EEG.event) && isfield(EEG.event, 'epoch')
                             % Remove invalid epochs without skipping positions for empty ones
                             allepochs = { EEG.event.epoch };
+                            % Keep empty text from converting numeric epochs to text below
+                            for indexevent = find(cellfun(@isempty, allepochs))
+                                EEG.event(indexevent).epoch = [];
+                            end
                             isbad = @(x) ~isempty(x) && (~(isnumeric(x) || islogical(x)) || any(x(:) < 1 | x(:) > EEG.trials));
                             removeevent = find(cellfun(isbad, allepochs));
                             if ~isempty(removeevent)

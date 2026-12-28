@@ -9,6 +9,7 @@ cases = {
   1, {[], 2},         {10, 20},               1
   1, {1, [], 2},      {10, 20, 30},           [2 1]
   3, {1, [], 2, 3, 9}, {10, 20, 130, 240, 50}, [2 1 3 4]
+  3, {1, '', 2, 3},   {10, 20, 130, 240},     [2 1 3 4]
   1, {1, 2},          {10, 20},               1
   1, {NaN, 1},        {10, 20},               [2 1]
   1, {'1', '1'},      {10, 20},               []
@@ -26,11 +27,14 @@ for i = 1:size(cases, 1)
   else
     assert(isequal({OUT.event.type}, types(order)));
   end
-  if BASE.trials > 1
-    assert(isequaln({OUT.event.epoch}, epochs(order)));
-  end
-  if i == 4
+  if BASE.trials > 1 && any(cellfun(@isempty, epochs))
+    assert(isequal({OUT.event.epoch}, {[], 1, 2, 3}));
     assert(isequal({OUT.epoch.event}, {2, 3, 4}));
     assert(isequal([OUT.epoch.eventlatency], [90 290 390]));
+    AGAIN = eeg_checkset(OUT, 'eventconsistency');
+    assert(isequal(AGAIN.event, OUT.event));
+    assert(isequal(AGAIN.epoch, OUT.epoch));
+  elseif BASE.trials > 1
+    assert(isequaln({OUT.event.epoch}, epochs(order)));
   end
 end
