@@ -30,6 +30,9 @@ else
   baseEEG.xmax = 0.99;
   baseEEG.chanlocs = struct('labels', {'C3', 'C4'});
 
+  % Keep X = 85 with theta empty. EEGPrep bb806676 skips lookup for this
+  % input (sccn/eegprep#2082). Comparing direct lookup and import calls
+  % does not cover Cancel or history replay (sccn/eegprep#2083).
   nzEEG = baseEEG;
   nzEEG.chaninfo.nodatchans = struct('labels', 'Nz', 'X', 85, 'theta', [], 'datachan', 0);
 
