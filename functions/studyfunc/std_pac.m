@@ -138,8 +138,6 @@ if ~isempty(g.components1)
     prefix = 'comp';
     fileext = 'icapac';
 else
-    g.indices1 = std_chaninds(EEG, g.channels1);
-    g.indices2 = std_chaninds(EEG, g.channels2);
     prefix = 'chan';
     fileext = 'datpac';
 end
@@ -155,8 +153,27 @@ parameters = { 'wavelet', g.cycles, 'padratio', g.padratio, ...
                'freqs2', g.freqphase, 'wavelet2', g.cyclephase, 'freqscale', g.freqscale, timefargs{:} };
 if length(g.freqs)>0, parameters = { parameters{:} 'freqs' g.freqs }; end
 
-% Compare the requested parameters before reading EEG data. The reader
-% replaces the requested frequency limits with the computed frequency grid.
+% Interpolation can move recorded channels or restore requested labels.
+if isempty(g.components1)
+    if ~isempty(g.interp)
+        if strcmpi(g.getparams, 'on') && (strcmpi(g.recompute, 'on') || ~exist(filenamepac, 'file'))
+            X = []; times = []; freqs = [];
+            return;
+        end
+        if isnumeric(g.channels1) && ~isempty(g.channels1)
+            g.channels1 = { EEG.chanlocs(g.channels1).labels };
+        end
+        if isnumeric(g.channels2) && ~isempty(g.channels2)
+            g.channels2 = { EEG.chanlocs(g.channels2).labels };
+        end
+        EEG.data = eeg_getdatact(EEG, 'channel', 1:EEG.nbchan, 'rmcomps', g.rmcomps);
+        EEG = eeg_interp(EEG, g.interp, 'spherical');
+    end
+    g.indices1 = std_chaninds(EEG, g.channels1);
+    g.indices2 = std_chaninds(EEG, g.channels2);
+end
+
+% Compare the requested parameters before the reader replaces the frequency limits.
 if strcmpi(g.recompute, 'off') && pac_matches(filenamepac, prefix, g, parameters)
     fprintf('Use existing file for PAC: %s\n', filenamepac);
     [X, times, freqs, parameters] = std_readpac(filenamepac, prefix, g.indices1, g.indices2, g.timerange, g.freqrange);
@@ -172,13 +189,11 @@ end
 
 if ~isempty(g.components1)
     tmpdata = eeg_getdatact(EEG, 'component', [1:size(EEG(1).icaweights,1)]);
+elseif isempty(g.interp)
+    tmpdata = eeg_getdatact(EEG, 'channel', 1:EEG.nbchan, 'rmcomps', g.rmcomps);
 else
-    EEG.data = eeg_getdatact(EEG, 'channel', [1:EEG.nbchan], 'rmcomps', g.rmcomps);
-    if ~isempty(g.interp), 
-        EEG = eeg_interp(EEG, g.interp, 'spherical'); 
-    end
     tmpdata = EEG.data;
-end;        
+end
 
 % Compute PAC
 % -----------
