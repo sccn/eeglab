@@ -52,7 +52,8 @@
 %                to compute a more accurate value for the degree of freedom
 %                using the formula for inhomogenous variance (see
 %                ttest2_cell function). Default is 'inhomegenous'.
-%   'surrog'   = surrogate data array (see output).
+%   'surrog'   = surrogate data array (see output). The supplied number of
+%                draws overrides 'naccu'.
 %   'stats'    = F- or T-value array (see output).
 %   'tail'     = ['one'|'two'] run one-tailed (F-test) or two tailed
 %                (T-test). This option is only relevant when using the
@@ -446,8 +447,27 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         end
         myfprintf(verb,'\n');
     else
-        surrogval = g.surrog;
-        ori_vals  = g.stats;
+        % Use the same points by draws layout as internally generated surrogates.
+        allEffects = iscell(g.surrog);
+        if allEffects && (size(data, 1) == 1 || numel(g.surrog) ~= 3)
+            error('statcond:surrogSize', 'Supply a single array or three cells for all effects of a two-way ANOVA.');
+        end
+        if iscell(g.stats) ~= allEffects || (allEffects && numel(g.stats) ~= 3)
+            error('statcond:statsSize', 'Supply one statistics array for each surrogate array.');
+        end
+        if allEffects
+            for index = 1:3
+                [surrogval{index}, ori_vals{index}] = flatten_supplied(g.surrog{index}, g.stats{index}, nd);
+            end
+            draws = cellfun('size', surrogval, 2);
+            if any(draws ~= draws(1))
+                error('statcond:surrogSize', 'All ANOVA effects must have the same number of draws.');
+            end
+            g.naccu = draws(1);
+        else
+            [surrogval, ori_vals] = flatten_supplied(g.surrog, g.stats, nd);
+            g.naccu = size(surrogval, 2);
+        end
         df        = [];
     end
     
@@ -570,6 +590,24 @@ function [t, df] = ttest_cell_select( res, paired, homogenous)
     else
         [t, df] = ttest2_cell( res{1}, res{2}, homogenous);
     end
+
+% Check the feature dimensions before flattening, including implicit trailing ones.
+function [s, t] = flatten_supplied(s, t, nd)
+    npts = prod(nd);
+    sz = size(s);
+    sz(end+1:length(nd)+1) = 1;
+    flat = ismatrix(s) && size(s, 1) == npts;
+    if ~isnumeric(s) || isempty(s) || ~(flat || isequal(sz, [nd sz(end)]))
+        error('statcond:surrogSize', 'Surrogates must match the data or have %d rows, with draws last.', npts);
+    end
+    sz = size(t);
+    sz(end+1:length(nd)) = 1;
+    flat = isequal(size(t), [npts 1]) || (isscalar(nd) && isequal(size(t), [1 npts]));
+    if ~isnumeric(t) || isempty(t) || ~(flat || isequal(sz, nd))
+        error('statcond:statsSize', 'Statistics must match the data or be a column of %d values.', npts);
+    end
+    s = reshape(s, npts, []);
+    t = reshape(t, npts, 1);
 
 % compute surrogate statistics, in blocks of draws when the data are large
 % ------------------------------------------------------------------------

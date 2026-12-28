@@ -92,9 +92,18 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
     
     VE = zeros( [ sz(1:end-1) 1], 'double' );
     m  = zeros( [ sz(1:end-1) size(data) ], 'double' );
+    if c > 0
+        idx = repmat({':'}, 1, nd);
+        idx{nd} = 1;
+        first = double(data{1}(idx{:}));
+        constant = true(size(first));
+    end
     for i = 1:a
         for ii = 1:b
             vals = double(data{i,ii});
+            if c > 0
+                constant = constant & all(bsxfun(@eq, vals, first), nd);
+            end
             tmpm = mymean(vals, nd);
             switch nd
                 case 1, m(i,ii) = tmpm;
@@ -212,6 +221,13 @@ function [FC, FR, FI, freeC, freeR, freeI] = anova2_cell(data)
 %                 
 %     end
     
+    % Rounded means can give nonzero sums of squares for identical observations.
+    if c > 0
+        VE(constant) = 0;
+        VC(constant) = 0;
+        VR(constant) = 0;
+        VI(constant) = 0;
+    end
     SR2 = VR/(a-1);
     SC2 = VC/(b-1);
     SI2 = VI/(a-1)/(b-1);

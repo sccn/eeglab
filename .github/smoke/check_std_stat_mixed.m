@@ -519,11 +519,13 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   % subject IDs show it, with and without a common ERSP baseline.
   keepSets = setdiff(1:numel(ALLEEG), [2 3]);
   cmds2 = commands(keepSets);
-  for k = 1:numel(cmds2), cmds2{k}{2} = k; end
+  for k = 1:numel(cmds2), cmds2{k}{2} = k; cmds2{k}{end} = 1; end % one component each
   [STUDY2, ALLEEG2] = std_editset([], ALLEEG(keepSets), 'name', 'mixed_incomplete', ...
     'updatedat', 'off', 'commands', cmds2);
   STUDY2.filepath = folder;
   [STUDY2, ALLEEG2] = std_precomp(STUDY2, ALLEEG2, {'Cz'}, 'erp', 'on', ...
+    'ersp', 'on', 'erspparams', tfOpts, 'recompute', 'on');
+  [STUDY2, ALLEEG2] = std_precomp(STUDY2, ALLEEG2, 'components', ...
     'ersp', 'on', 'erspparams', tfOpts, 'recompute', 'on');
   STUDY2 = pop_statparams(STUDY2, 'mode', 'eeglab', 'condstats', 'on', ...
     'groupstats', 'on', 'method', 'param', 'effect', 'main');
@@ -536,6 +538,8 @@ if ~exist('OCTAVE_VERSION', 'builtin')
       @() std_erpplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'noplot', 'on')
       @() std_erspplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'subbaseline', 'off', 'noplot', 'on')
       @() std_erspplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'subbaseline', 'on', 'noplot', 'on')
+      @() std_erspplot(STUDY2, ALLEEG2, 'clusters', 1, 'subbaseline', 'off', 'noplot', 'on')
+      @() std_erspplot(STUDY2, ALLEEG2, 'clusters', 1, 'subbaseline', 'on', 'noplot', 'on')
     };
     for k = 1:numel(plots)
       try
