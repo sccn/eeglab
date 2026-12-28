@@ -84,8 +84,8 @@
 %
 % Outputs:
 %   stats      = F- or T-value array of the same size as input data without 
-%                the last dimension. A T value is returned only when the data 
-%                includes exactly two conditions.
+%                the last dimension. A T value is returned only for exactly
+%                two conditions with 'forceanova' set to 'off'.
 %   df         = degrees of freedom, a (2,1) vector, when F-values are returned
 %   pvals      = array of p-values. Same size as input data without the last
 %                data dimension. All returned p-values are two-tailed.
@@ -219,6 +219,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if strcmpi(g.method, 'permutation'), g.method = 'perm'; end
     if strcmpi(g.verbose, 'on'), verb = 1; else verb = 0; end
     g.naccu = round(g.naccu);
+    isTtest = size(data,1) == 1 && size(data,2) == 2 && strcmpi(g.forceanova, 'off');
     
     % pairing
     % -------
@@ -304,7 +305,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
              myfprintf(verb,'paired data, ');
         else myfprintf(verb,'unpaired data, ');
         end
-        if size(data,1) == 1 && size(data,2) == 2
+        if isTtest
              myfprintf(verb,'computing T values\n');
         else myfprintf(verb,'computing F values\n');
         end
@@ -313,7 +314,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                  myfprintf(verb,'Using 2-way repeated measure ANOVA\n');
             else myfprintf(verb,'Using 2-way ANOVA for independent groups (Type III, equivalent to Matlab anovan)\n');
             end
-        elseif size(data,2) > 2
+        elseif ~isTtest
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 1-way repeated measure ANOVA\n');
             else myfprintf(verb,'Using 1-way ANOVA (equivalent to Matlab anova1)\n');
@@ -335,7 +336,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if isempty(g.surrog)
         if size(data,1) == 1 % only one row
 
-            if size(data,2) == 2 && strcmpi(g.forceanova, 'off')
+            if isTtest
 
                 % paired t-test (very fast)
                 % -------------
@@ -535,7 +536,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         outputstruct.pval   = pvals;
         outputstruct.df     = df;
         outputstruct.surrog = surrogval;
-        if length(data(:)) == 2
+        if isTtest
              outputstruct.t = ori_vals;
         else outputstruct.f = ori_vals;
         end
