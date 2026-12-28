@@ -265,7 +265,9 @@ if ~isempty(opt.channels)
     paramsersp = zscorescale(paramsersp);
     unitPower = newtimefpowerunit(paramsersp);
     
-    if strcmpi(opt.datatype, 'ersp') && strcmpi(params.subbaseline, 'off')
+    % Keep the design grid intact and select power and subject IDs together.
+    populated = find(~cellfun(@isempty, allersp));
+    if strcmpi(opt.datatype, 'ersp') && ~isempty(populated) && strcmpi(params.subbaseline, 'off')
         if  strcmpi(stats.singletrials, 'off')
             % rational for baseline
             % - no baseline calculation or log transformation at reading time (except single trial baseline if any)
@@ -273,7 +275,7 @@ if ~isempty(opt.channels)
             % - otherwise, do so after baseline removal
             paramsersp.singletrials = stats.singletrials;
             paramsersp.commonbase   = params.subbaseline;
-            [allersp,basesamples,basevals] = newtimefbaseln(allersp, alltimes, paramsersp);
+            allersp(populated) = newtimefbaseln(allersp(populated), alltimes, paramsersp);
         else
             opt.subbaseline = 'on';
             disp('Warning: when using single-trial statistics, a common baseline is forced across all conditions');
@@ -289,7 +291,7 @@ if ~isempty(opt.channels)
     
     % average single trials
     % ---------------------
-    if strcmpi(opt.datatype, 'ersp')
+    if strcmpi(opt.datatype, 'ersp') && ~isempty(populated)
         if  strcmpi(params.subbaseline, 'on')
             disp('Computing common baseline has changed since EEGLAB 14: averaging baselines is now');
             disp('performed before log-transformation of the baseline - in a similar way that baseline'); 
@@ -298,13 +300,13 @@ if ~isempty(opt.channels)
             paramsersp.singletrials = stats.singletrials;
             paramsersp.commonbase   = params.subbaseline;
             if matchSubjects
-                allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, length(opt.channels), false);
+                allersp(populated) = subjectbaseline(allersp(populated), alltimes, paramsersp, datainfo(populated), length(opt.channels), false);
             else
-                allersp = newtimefbaseln(allersp, alltimes, paramsersp);
+                allersp(populated) = newtimefbaseln(allersp(populated), alltimes, paramsersp);
             end
         else
             paramsersp.singletrials = stats.singletrials;
-            allersp = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp, 'uniformoutput', false);
+            allersp(populated) = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp(populated), 'uniformoutput', false);
         end
         % transform to log (except single trials where the transformation
         % is after taking the average - which is after doing stats
