@@ -69,7 +69,9 @@
 %                sets it to 0.05) and for 1-way Anova or t-test. Returned
 %                pvals hold the cluster p value, (1 + number of surrogates
 %                whose longest cluster is at least as long) / (1 + naccu),
-%                and 1 outside clusters. Because mask uses a strict <,
+%                and 1 outside clusters, except that undefined paired
+%                one-way F values retain NaN p values (also with forceanova).
+%                Because mask uses a strict <,
 %                naccu must be at least 1/alpha for anything to be
 %                significant. Note that this type of cluster correction
 %                only work for matrices, not for channels. When correcting
@@ -487,6 +489,9 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                     pvals = ones(size(ori_vals));
                     for iClust = 1:length(starts)
                         pvals(starts(iClust)+(0:lens(iClust)-1)) = (1+sum(largestCluster >= lens(iClust)))/(1+length(largestCluster));
+                    end
+                    if strcmpi(g.paired, 'on') && (nCond > 2 || strcmpi(g.forceanova, 'on'))
+                        pvals(isnan(ori_vals)) = NaN;
                     end
                 end
             else
