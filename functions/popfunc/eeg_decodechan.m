@@ -8,7 +8,8 @@
 %   chanlocs  - channel location structure
 %   chanlist  - list of channels, numerical indices [1 2 3 ...] or string 
 %               'cz pz fz' or cell array { 'cz' 'pz' 'fz' }. Can also be 
-%               a list of channel types (see below)
+%               a list of channel types (see below). Text in a cell array is
+%               always matched against the field, so use a numeric array for indices.
 %   field     - ['labels'|'type'] channel field to match. Default is
 %               'labels'
 %   ignoremissing - [true|false] ignore channel in channel list that would
@@ -141,23 +142,8 @@ else
             for tmpi = 1:length(indmatch)
                 chaninds(end+1) = indmatch(tmpi);
             end
-        else
-            try
-                eval([ 'chantmp = ' chanlist{ind} ';' ]);
-                if isempty(chantmp)
-                     error([ 'Channel ''' chanlist{ind} ''' not found' ]);
-                else 
-                    if chantmp <= length(chanlist)
-                        chaninds(end+1) = chantmp;
-                    elseif ~ignoremissing 
-                        error([ 'Channel ''' chanlist{ind} ''' not found' ]);
-                    end
-                end
-            catch
-                if ~ignoremissing
-                    error([ 'Channel ''' chanlist{ind} ''' not found' ]);
-                end
-            end
+        elseif ~ignoremissing
+            error([ 'Channel ''' chanlist{ind} ''' not found' ]);
         end
     end
 end
