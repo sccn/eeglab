@@ -166,12 +166,13 @@ for ind1 = 1:len1 % usually only one channel/component
                                  pacarraytmp = reshape(pacarraytmp,    size(pacarraytmp,1)*size(pacarraytmp,2), size(pacarraytmp,3), size(pacarraytmp,4));
                             else pacarraytmp = reshape(pacarraytmp, 1, size(pacarraytmp,1),size(pacarraytmp,2));
                             end
+                            pacsize = [size(pacarraytmp,2) size(pacarraytmp,3)];
                             if strcmpi(opt.onepersubj, 'on')
-                                pacarray{c, g}(:,:,count) = squeeze(mean(pacarraytmp,1));
+                                pacarray{c, g}(:,:,count) = reshape(mean(pacarraytmp,1), pacsize);
                                 count = count+1;
                             else
                                 for tmpi = 1:size(pacarraytmp,1)
-                                    pacarray{c, g}(:,:,count) = pacarraytmp(tmpi,:,:);
+                                    pacarray{c, g}(:,:,count) = reshape(pacarraytmp(tmpi,:,:), pacsize);
                                     count = count+1;
                                 end
                             end
