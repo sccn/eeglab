@@ -93,6 +93,24 @@ for request = {{'freqphase', 6}, {'nfreqs', 6}, {'recompute', 'on'}}
   assert(isequaln(STUDY.changrp(1).pacdata{2}{1,1}, ref));
 end
 
+% PAC already in the STUDY does not hide new settings or a range.
+range = {'timerange', [0 500], 'freqrange', [24 33]};
+for mode = {{}, {'forceread', 'off'}}
+  STUDY = std_readpac(STUDY, E, channels{:}, opts{:});
+  for request = {[opts {'freqphase', 6}], range}
+    STUDY = std_readpac(STUDY, E, channels{:}, mode{1}{:}, request{1}{:});
+    [ref, t, f] = std_pac(E, channels{:}, 'savedparams', 'on', request{1}{:});
+    assert(isequal(STUDY.changrp(1).pacdata{2}{1,1}, ref), 'PAC of the previous request');
+    assert(isequal(STUDY.changrp(1).pactimes, t) && isequal(STUDY.changrp(1).pacfreqs, f));
+  end
+end
+% Without the range, the whole axes come back. The STUDY is used on request only.
+STUDY = std_readpac(STUDY, E, channels{:});
+assert(isequal(size(STUDY.changrp(1).pacdata{2}{1,1}), [4 25]));
+STUDY.changrp(1).pacdata{2}{1,1}(1) = 12345;
+S = std_readpac(STUDY, E, channels{:}, 'forceread', 'off');
+assert(S.changrp(1).pacdata{2}{1,1}(1) == 12345);
+
 % Two subjects are joined only when their files have the same settings.
 E2 = pop_select(EEGep, 'trial', 21:40);
 E2.filepath = E.filepath;

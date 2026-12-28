@@ -15,6 +15,9 @@
 %  'freqrange' - [min max] frequency range {default: whole measure range}
 %  'timerange' - [min max] time range {default: whole measure epoch}
 %  'recompute' - ['on'|'off'] 'on' forces recomputation of PAC {default: 'off'}
+%  'forceread' - ['on'|'off'] 'on' reads the PAC files. 'off' returns the PAC
+%                already in STUDY, if any, when no PAC setting and no range
+%                is given {default: 'on'}
 %
 % Other optional inputs are passed on to STD_PAC, including its PAC settings
 % ('freqs', 'freqphase', 'cycles', ...). Without any PAC setting, the settings
@@ -71,7 +74,7 @@ end
     'channels2'  'cell'    []       {};
     'clusters2'  'integer' []       [];
     'onepersubj' 'string' { 'on','off' } 'off';
-    'forceread'  'string' { 'on','off' } 'off';
+    'forceread'  'string' { 'on','off' } 'on';
     'recompute'  'string' { 'on','off' } 'off';
     'freqrange'  'real'    []       [];
     'timerange'  'real'    []       [] }, ...
@@ -120,7 +123,8 @@ for ind1 = 1:len1 % usually only one channel/component
         % check if data is already here
         % -----------------------------
         dataread = 0;
-        if isfield(tmpstruct1, 'pacdata') && strcmpi(opt.forceread, 'off') && strcmpi(opt.recompute, 'off')
+        if isfield(tmpstruct1, 'pacdata') && strcmpi(opt.forceread, 'off') && strcmpi(opt.recompute, 'off') ...
+                && isempty(moreopts) && isempty([opt.timerange opt.freqrange])
             if ~isempty(tmpstruct1.pacdata) && iscell(tmpstruct1.pacdata) && length(tmpstruct1.pacdata) >= opt.indices2(ind2)
                 if ~isempty(tmpstruct1.pacdata{opt.indices2(ind2)})
                     %if isequal( STUDY.etc.pacparams.timerange, opt.timerange) && ...
