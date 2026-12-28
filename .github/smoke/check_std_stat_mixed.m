@@ -49,6 +49,11 @@ for k = 1:size(datasetsA, 1)
   assert(max(abs([statsinterT{:}] - refFA([2 1 3]))) < tol);
   assert(max(abs([pinterT{:}] - refPA([2 1 3]))) < tol);
 
+  % A third design variable with a single value adds a flag, not a factor.
+  [~, ~, p3var] = std_stat(DA, 'paired', {'on', 'off', 'off'}, 'condstats', 'on', 'groupstats', 'on');
+  [~, ~, p3varT] = std_stat(DA.', 'paired', {'off', 'on', 'on'}, 'condstats', 'on', 'groupstats', 'on');
+  assert(isequal(p3var, pinter) && isequal(p3varT, pinterT));
+
   [~, ~, maskAT] = std_stat(DA.', 'mode', 'eeglab', ...
     'paired', {'off', 'on'}, 'condstats', 'on', 'groupstats', 'on', ...
     'method', 'param', 'mcorrect', 'none', 'alpha', 0.05);
@@ -257,6 +262,9 @@ assert(abs(pGrpPerm{1} - refPermA0(1)) < 0.03 && abs(pGrpPerm{3} - refPermA0(3))
 for pairVal = {'on', 'off'}
   [pcG, pgG, piG, scG, sgG, siG] = std_stat(DC, 'mode', 'eeglab', ...
     'paired', {pairVal{1}, pairVal{1}}, 'condstats', 'on', 'groupstats', 'on');
+  [~, ~, piG3] = std_stat(DC, 'mode', 'eeglab', ...
+    'paired', {pairVal{1}, pairVal{1}, 'off'}, 'condstats', 'on', 'groupstats', 'on');
+  assert(isequal(piG3, piG));
   [Fref, ~, pref] = statcond(DC, 'paired', pairVal{1}, 'verbose', 'off');
   for idx = 1:3
     assert(max(abs(siG{idx}(:) - squeeze(Fref{idx}(:)))) < tol);
@@ -402,6 +410,15 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   assert(max(abs(pinterRev{2}(:) - pinterRef{1}(:))) < tol);
   assert(max(abs(pinterRev{3}(:) - pinterRef{3}(:))) < tol);
 
+  % Both positions as the single value of a third variable: same data, same tests.
+  thirdVar = {'variable3', 'position', 'values3', {[1 2]}, 'vartype3', 'categorical'};
+  STUDY3 = std_makedesign(STUDY, ALLEEG, 1, 'name', 'ThreeVars', ...
+    'variable1', 'condition', 'values1', condLabels, ...
+    'variable2', 'group', 'values2', {'g1', 'g2'}, thirdVar{:});
+  assert(numel(STUDY3.design(1).variable) == 3);
+  [~, erpdata3, ~, ~, ~, pinter3] = std_erpplot(STUDY3, ALLEEG, 'channels', {'Cz'}, 'noplot', 'on');
+  assert(isequaln(erpdata3, erpdata) && isequaln(pinter3, pinterH));
+
   % Measure files before 2024.0 had neither dataset indices nor subject IDs.
   files = dir(fullfile(folder, '*.daterp'));
   assert(numel(files) == 7);
@@ -506,26 +523,28 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   [STUDY2, ALLEEG2] = std_editset([], ALLEEG(keepSets), 'name', 'mixed_incomplete', ...
     'updatedat', 'off', 'commands', cmds2);
   STUDY2.filepath = folder;
-  STUDY2 = std_makedesign(STUDY2, ALLEEG2, 1, 'name', 'CondGroup2', ...
-    'variable1', 'condition', 'values1', condLabels, ...
-    'variable2', 'group', 'values2', {'g1', 'g2'});
-  STUDY2.design(1).variable(1).pairing = 'on'; % std_makedesign sets 'off' when someone lacks a condition
   [STUDY2, ALLEEG2] = std_precomp(STUDY2, ALLEEG2, {'Cz'}, 'erp', 'on', ...
     'ersp', 'on', 'erspparams', tfOpts, 'recompute', 'on');
   STUDY2 = pop_statparams(STUDY2, 'mode', 'eeglab', 'condstats', 'on', ...
     'groupstats', 'on', 'method', 'param', 'effect', 'main');
-  plots = {
-    @() std_erpplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'noplot', 'on')
-    @() std_erspplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'subbaseline', 'off', 'noplot', 'on')
-    @() std_erspplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'subbaseline', 'on', 'noplot', 'on')
-  };
-  for k = 1:numel(plots)
-    try
-      plots{k}();
-      error('Expected an incomplete subject error');
-    catch err
-      assert(strcmp(err.identifier, 'statcondmixed:incomplete'), err.message);
-      assert(contains(err.message, 'S01') && contains(err.message, 'S02'));
+  for extraVar = {{}, thirdVar}
+    STUDY2 = std_makedesign(STUDY2, ALLEEG2, 1, 'name', 'CondGroup2', ...
+      'variable1', 'condition', 'values1', condLabels, ...
+      'variable2', 'group', 'values2', {'g1', 'g2'}, extraVar{1}{:});
+    STUDY2.design(1).variable(1).pairing = 'on'; % std_makedesign sets 'off' when someone lacks a condition
+    plots = {
+      @() std_erpplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'noplot', 'on')
+      @() std_erspplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'subbaseline', 'off', 'noplot', 'on')
+      @() std_erspplot(STUDY2, ALLEEG2, 'channels', {'Cz'}, 'subbaseline', 'on', 'noplot', 'on')
+    };
+    for k = 1:numel(plots)
+      try
+        plots{k}();
+        error('Expected an incomplete subject error');
+      catch err
+        assert(strcmp(err.identifier, 'statcondmixed:incomplete'), err.message);
+        assert(contains(err.message, 'S01') && contains(err.message, 'S02'));
+      end
     end
   end
 end

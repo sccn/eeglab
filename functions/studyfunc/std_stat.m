@@ -148,6 +148,7 @@ if ~isempty(varargin) ||isempty(opt)
 end
 
 if ~isfield(opt, 'paired'), opt.paired = { 'off' 'off' }; end
+if length(opt.paired) > 2, opt.paired = opt.paired(1:2); end % the other design variables have a single value
 if isfield(opt, 'cluster'), error('Unknown parameter ''cluster'''); end
 if any(any(cellfun('size', data, 2)==1)), opt.groupstats = 'off'; opt.condstats = 'off'; end
 if isempty(opt.eeglab.naccu)
