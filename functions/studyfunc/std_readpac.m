@@ -14,18 +14,21 @@
 %                the parent cluster (1) and any 'NotClust' clusters}
 %  'freqrange' - [min max] frequency range {default: whole measure range}
 %  'timerange' - [min max] time range {default: whole measure epoch}
-%  'recompute' - ['on'|'off'] 'on' forces recomputation of PAC {default: 'off'}
+%  'recompute' - ['on'|'off'] 'on' computes PAC again and replaces the PAC file.
+%                The settings stored in the file are not used. Those not given
+%                here take the default values of STD_PAC {default: 'off'}
 %  'forceread' - ['on'|'off'] 'on' reads the PAC files. 'off' returns the PAC
 %                already in STUDY, if any, when no PAC setting and no range
 %                is given {default: 'on'}
 %
 % Other optional inputs are passed on to STD_PAC, including its PAC settings
-% ('freqs', 'freqphase', 'cycles', ...). Without any PAC setting, the settings
-% stored in the PAC file of each dataset are used. Saved pairs are then read and
-% the file is left unchanged, but a pair absent from the file is computed and
-% replaces the saved pairs. If any PAC setting is given, the others take the
-% default values of STD_PAC, and a file with other settings is replaced. All
-% files must have the same settings, frequencies and times.
+% ('freqs', 'freqphase', 'cycles', ...). Without any PAC setting, and with
+% 'recompute' 'off', the settings stored in the PAC file of each dataset are
+% used. Saved pairs are then read and the file is left unchanged, but a pair
+% absent from the file is computed and replaces the saved pairs. If any PAC
+% setting is given, the others take the default values of STD_PAC, and a file
+% with other settings is replaced. All files must have the same settings,
+% frequencies and times.
 %
 % Output:
 %    STUDY     - (possibly) updated STUDY structure
