@@ -197,9 +197,8 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         
         % update EEG dataset (add blank channels)
         % ---------------------------------------
+        [~, sorti] = sort(neworder);
         if ~isempty(EEG.icasphere)
-            
-            [~, sorti] = sort(neworder);
             EEG.icachansind = sorti(EEG.icachansind);
             EEG.icachansind = goodchans(EEG.icachansind);
             EEG.chaninfo.icachansind = EEG.icachansind;
@@ -212,6 +211,13 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
             %icachansind2 = sorti(icachansind)
             %data(icachansind,:)
             %data2(icachansind2,:)
+        end
+        if isfield(EEG, 'dipfit') && isfield(EEG.dipfit, 'chansel') && isnumeric(EEG.dipfit.chansel)
+            if all(EEG.dipfit.chansel(:) <= length(sorti))
+                EEG.dipfit.chansel = reshape(goodchans(sorti(EEG.dipfit.chansel)), size(EEG.dipfit.chansel));
+            else
+                warning('eeg_interp: EEG.dipfit.chansel exceeds the number of channels and was left unchanged');
+            end
         end
         % { EEG.chanlocs(neworder).labels; bad_elec(sort(goodchans)).labels }
         %tmpdata                  = zeros(length(bad_elec), size(EEG.data,2), size(EEG.data,3));

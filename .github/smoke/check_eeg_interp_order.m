@@ -108,3 +108,33 @@ for k = 1:size(allOrders6, 1)
   assert(isequal({EEGout6.chanlocs(EEGout6.icachansind).labels}, ref6IcaLabels));
   assert(isequal(EEGout6.data(EEGout6.dipfit.chansel, :, :), ref6DipData));
 end
+
+% Restoring a missing channel must keep DIPFIT on the same recorded electrodes.
+EEGnoica = EEGrm1;
+EEGnoica.icasphere = [];
+EEGnoica.icaweights = [];
+EEGnoica.icawinv = [];
+EEGnoica.icachansind = [];
+EEGnoica.icaact = [];
+cases = {
+  EEGrm1,   [30 8 18 4],    EEGep.chanlocs,           [31 8 19 4]
+  EEGrm1,   [30; 8; 18; 4], EEGep.chanlocs,           [31; 8; 19; 4]
+  EEGrm2,   [2 24 14 28],   EEGep.chanlocs,           [31 8 19 4]
+  EEGrm1,   [30 8 18 4],    EEGep.chanlocs(32:-1:1), [2 25 14 29]
+  EEGrm1,   [30 8 18 4],    EEGep.chanlocs(10),       [30 8 18 4]
+  EEGnoica, [30 8 18 4],    EEGep.chanlocs,           [31 8 19 4]
+  EEGrm1,   [],             EEGep.chanlocs,           []
+  EEGrm1,   1:32,           EEGep.chanlocs,           1:32
+};
+for k = 1:size(cases, 1)
+  EEGin = cases{k, 1};
+  sel = cases{k, 2};
+  EEGin.dipfit = struct('chansel', sel);
+  EEGout = eeg_interp(EEGin, cases{k, 3}, 'spherical');
+  outsel = EEGout.dipfit.chansel;
+  assert(isequal(outsel, cases{k, 4}));
+  if ~isempty(sel) && all(sel <= EEGin.nbchan)
+    assert(isequal({EEGout.chanlocs(outsel).labels}, {EEGin.chanlocs(sel).labels}));
+    assert(isequal(EEGout.data(outsel, :, :), EEGin.data(sel, :, :)));
+  end
+end
