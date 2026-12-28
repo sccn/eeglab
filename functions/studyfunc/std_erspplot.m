@@ -252,8 +252,14 @@ if ~isempty(opt.channels)
         error('Cannot plot several channels on the same figure when using single trial statistics');
     end
 
-    [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, 'channels', opt.channels, 'timerange', params.timerange, ...
-        'freqrange', params.freqrange, 'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', opt.datatype, 'subbaseline', params.subbaseline);
+    readopts = {'channels', opt.channels, 'timerange', params.timerange, 'freqrange', params.freqrange, ...
+        'subject', opt.subject, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', opt.datatype, 'subbaseline', params.subbaseline};
+    matchSubjects = strcmpi(opt.datatype, 'ersp') && strcmpi(params.subbaseline, 'on') && strcmpi(stats.singletrials, 'off');
+    if matchSubjects
+        [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo] = std_readdata(STUDY, ALLEEG, readopts{:});
+    else
+        [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, readopts{:});
+    end
     % 'concatenate', params.concatenate NOT TAKEN INTO ACCOUNT
     paramsersp = zscorescale(paramsersp);
     unitPower = newtimefpowerunit(paramsersp);
@@ -290,7 +296,11 @@ if ~isempty(opt.channels)
             % see above for rational for baseline
             paramsersp.singletrials = stats.singletrials;
             paramsersp.commonbase   = params.subbaseline;
-            allersp = newtimefbaseln(allersp, alltimes, paramsersp);
+            if matchSubjects
+                allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, length(opt.channels));
+            else
+                allersp = newtimefbaseln(allersp, alltimes, paramsersp);
+            end
         else
             paramsersp.singletrials = stats.singletrials;
             allersp = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp, 'uniformoutput', false);
@@ -518,6 +528,50 @@ else
                                            opt.plotmode, 'titles', alltitles, ...
                                           'events', events, 'unitcolor', unitPower, 'chanlocs', ALLEEG(1).chanlocs, plottfopt{:});
         end
+    end
+end
+
+% Match channel power by subject, even when cells have equal counts.
+% ----------------------------------------------------------------
+function data = subjectbaseline(data, times, params, info, nchan)
+
+if (isfield(params, 'baseline') && isnan(params.baseline(1))) || ...
+        (isfield(params, 'powbase') && ~isnan(params.powbase(1))) || ...
+        (isfield(params, 'trialbase') && strcmpi(params.trialbase, 'on'))
+    data = newtimefbaseln(data, times, params);
+    return;
+end
+
+% Frequency, time and (for multiple channels) channel precede subjects.
+dims = repmat({':'}, 1, 2 + (nchan > 1));
+subjects = cell(size(data));
+for k = 1:numel(data)
+    if ~isfield(info{k}, 'subject') || numel(info{k}) ~= size(data{k}, numel(dims)+1)
+        error('std_erspplot:SubjectInfo', 'Expected one subject ID per ERSP slice in design cell %d.', k);
+    end
+    ids = {info{k}.subject};
+    if ~iscellstr(ids) || any(cellfun(@isempty, strtrim(ids))) || numel(unique(ids)) ~= numel(ids)
+        error('std_erspplot:SubjectInfo', 'Missing or duplicate subject ID in design cell %d.', k);
+    end
+    subjects{k} = ids;
+end
+if numel(subjects) == 1 || isequal(subjects{:})
+    data = newtimefbaseln(data, times, params);
+    return;
+end
+
+for id = unique([subjects{:}])
+    [present, slot] = cellfun(@(ids) ismember(id, ids), subjects);
+    cells = find(present);
+    slices = cell(size(cells));
+    for j = 1:numel(cells)
+        k = cells(j);
+        slices{j} = data{k}(dims{:}, slot(k));
+    end
+    slices = newtimefbaseln(slices, times, params);
+    for j = 1:numel(cells)
+        k = cells(j);
+        data{k}(dims{:}, slot(k)) = slices{j};
     end
 end
 
