@@ -30,9 +30,9 @@
 %                columns, a one-way ANOVA is performed. If the data cell 
 %                array contains several rows and columns, and the data is
 %                paired, a two-way repeated measure ANOVA is performed. 
-%                NOTE THAT IF THE DATA is unpaired, EEGLAB will use a 
-%                balanced 1 or 2 way ANOVA and parametric results might not 
-%                be meaningful (bootstrap and permstatcondutation should be fine).
+%                If the data are unpaired, EEGLAB uses a 1-way or 2-way
+%                ANOVA for independent cells of equal or unequal sizes
+%                (Type III sums of squares for 2-way).
 %
 % Optional inputs:
 %   'paired'   = ['on'|'off'] pair the data array {default: 'on' unless 
@@ -69,7 +69,9 @@
 %                sets it to 0.05) and for 1-way Anova or t-test. Returned
 %                pvals hold the cluster p value, (1 + number of surrogates
 %                whose longest cluster is at least as long) / (1 + naccu),
-%                and 1 outside clusters. Because mask uses a strict <,
+%                and 1 outside clusters, except that undefined paired
+%                one-way F values retain NaN p values (also with forceanova).
+%                Because mask uses a strict <,
 %                naccu must be at least 1/alpha for anything to be
 %                significant. Note that this type of cluster correction
 %                only work for matrices, not for channels. When correcting
@@ -82,8 +84,8 @@
 %
 % Outputs:
 %   stats      = F- or T-value array of the same size as input data without 
-%                the last dimension. A T value is returned only when the data 
-%                includes exactly two conditions.
+%                the last dimension. A T value is returned only for exactly
+%                two conditions with 'forceanova' set to 'off'.
 %   df         = degrees of freedom, a (2,1) vector, when F-values are returned
 %   pvals      = array of p-values. Same size as input data without the last
 %                data dimension. All returned p-values are two-tailed.
@@ -217,6 +219,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if strcmpi(g.method, 'permutation'), g.method = 'perm'; end
     if strcmpi(g.verbose, 'on'), verb = 1; else verb = 0; end
     g.naccu = round(g.naccu);
+    isTtest = size(data,1) == 1 && size(data,2) == 2 && strcmpi(g.forceanova, 'off');
     
     % pairing
     % -------
@@ -240,7 +243,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if length(paired) > 1
         if (strcmpi(paired{1}, 'off') && strcmpi(paired{2}, 'on')) || ...
                 (strcmpi(paired{1}, 'on') && strcmpi(paired{2}, 'off'))
-            myfprintf(g.verbose, 'Possible mixed paired and unpaired independent variables, using balanced Anova (which assumes all unpaired)\n');
+            myfprintf(g.verbose, 'Possible mixed paired and unpaired independent variables, using Anova (which assumes all unpaired)\n');
             paired{1} = 'off';
         end
     end
@@ -302,19 +305,19 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
              myfprintf(verb,'paired data, ');
         else myfprintf(verb,'unpaired data, ');
         end
-        if size(data,1) == 1 && size(data,2) == 2
+        if isTtest
              myfprintf(verb,'computing T values\n');
         else myfprintf(verb,'computing F values\n');
         end
         if size(data,1) > 1 
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 2-way repeated measure ANOVA\n');
-            else myfprintf(verb,'Using balanced 2-way ANOVA (not suitable for parametric testing, only bootstrap)\n');
+            else myfprintf(verb,'Using 2-way ANOVA for independent groups (Type III, equivalent to Matlab anovan)\n');
             end
-        elseif size(data,2) > 2
+        elseif ~isTtest
             if strcmpi(g.paired, 'on')
                  myfprintf(verb,'Using 1-way repeated measure ANOVA\n');
-            else myfprintf(verb,'Using balanced 1-way ANOVA (equivalent to Matlab anova1)\n');
+            else myfprintf(verb,'Using 1-way ANOVA (equivalent to Matlab anova1)\n');
             end
         else
             if strcmpi(g.paired, 'on')
@@ -333,7 +336,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     if isempty(g.surrog)
         if size(data,1) == 1 % only one row
 
-            if size(data,2) == 2 && strcmpi(g.forceanova, 'off')
+            if isTtest
 
                 % paired t-test (very fast)
                 % -------------
@@ -488,6 +491,9 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
                     for iClust = 1:length(starts)
                         pvals(starts(iClust)+(0:lens(iClust)-1)) = (1+sum(largestCluster >= lens(iClust)))/(1+length(largestCluster));
                     end
+                    if strcmpi(g.paired, 'on') && (nCond > 2 || strcmpi(g.forceanova, 'on'))
+                        pvals(isnan(ori_vals)) = NaN;
+                    end
                 end
             else
                 pvals = stat_surrogate_pvals(surrogval, ori_vals, tail);
@@ -530,7 +536,7 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
         outputstruct.pval   = pvals;
         outputstruct.df     = df;
         outputstruct.surrog = surrogval;
-        if length(data(:)) == 2
+        if isTtest
              outputstruct.t = ori_vals;
         else outputstruct.f = ori_vals;
         end
