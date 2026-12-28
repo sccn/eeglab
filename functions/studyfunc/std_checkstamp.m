@@ -94,6 +94,13 @@ if ~isfield(S, 'datastamp')
     msg = 'rows';
     return;
   end
+  if nargin >= 3 && iscell(rows) && ~isempty(rows) && isfield(S, 'labels') && iscell(S.labels)
+    [~, ~, ext] = fileparts(filename);
+    if ~std_checklabels(filename, lower(ext(5:end)), S.labels(:)') % channels in another order
+      msg = 'labels';
+      return;
+    end
+  end
   if isfield(S, 'datafiles') && ~isempty(S.datafiles)
     storedList = S.datafiles;
   elseif isfield(S, 'datafile') && ~isempty(S.datafile)
