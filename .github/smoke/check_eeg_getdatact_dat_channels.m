@@ -11,6 +11,17 @@ function write_dat(file, data)
   assert(fwrite(fid, data(:, :)', 'float32') == numel(data));
 end
 
+function check_loadmode(source, reference)
+  for request = {[5 2], [5 2 5]}
+    q = request{1};
+    subset = pop_loadset('filename', source.filename, 'filepath', source.filepath, 'loadmode', q);
+    assert(subset.nbchan == numel(q) && isequal(subset.datachannel, q));
+    assert(isequal({subset.chanlocs.labels}, {reference.chanlocs(q).labels}));
+    assert(isequal(subset.data, reference.data(q, :, :)), ...
+      'Wrong samples for %s with loadmode %s', source.filename, mat2str(q));
+  end
+end
+
 function check_dat_channels(EEGep, open_files)
   D = pop_select(EEGep, 'channel', {'Fz' 'Cz' 'Pz' 'Oz' 'C3'});
   [folder, name] = fileparts(tempname);
@@ -36,6 +47,14 @@ function check_dat_channels(EEGep, open_files)
       end
     end
   end
+
+  % pop_loadset must put the selected rows back in label order, including repeats.
+  T.datfile = T.data;
+  setfile = fullfile(folder, T.filename);
+  save(setfile, '-struct', 'T', '-mat');
+  cleanup_set = onCleanup(@() delete(setfile));
+  check_loadmode(T, D);
+  check_loadmode(EEGep, EEGep);
 
   % A seek beyond EOF and a read at EOF must both close the file.
   write_dat(file, D.data(1:2, :, :));

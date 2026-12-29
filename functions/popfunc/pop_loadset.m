@@ -259,7 +259,10 @@ else
     % load/select specific channel
     % ----------------------------
     EEG.datachannel = g.loadmode;
-    EEG.data   = eeg_getdatact(EEG, 'channel', g.loadmode);
+    % eeg_getdatact returns each channel once in ascending order.
+    [chans, ~, rows] = unique(g.loadmode);
+    EEG.data   = eeg_getdatact(EEG, 'channel', chans);
+    EEG.data   = EEG.data(rows,:,:);
     EEG.nbchan = length(g.loadmode);
     if ~isempty(EEG.chanlocs)
         EEG.chanlocs = EEG.chanlocs(g.loadmode);
