@@ -258,6 +258,34 @@ DgrpShift = {DA0{1, 1} + 1e4, DA0{1, 2} - 1e4; DA0{2, 1} + 1e4, DA0{2, 2} - 1e4}
 assert(abs(Fgrp{1} - refFA0(1)) < tol && abs(Fgrp{3} - refFA0(3)) < tol);
 assert(abs(pGrpPerm{1} - refPermA0(1)) < 0.03 && abs(pGrpPerm{3} - refPermA0(3)) < 0.03);
 
+% An effect without any variance gives NaN, not the ratio of two rounding errors.
+v     = sin((1:500)');                    % one value per point
+vSubj = sin((1:500)' * (1:48) + 1);       % one value per point and person
+vCond = cos((1:500)' * (1:3));            % one value per point and condition
+Yzero = zeros(2000, 48, 3);
+for c = 1:3
+  for sub = 1:48
+    Yzero(:, sub, c) = [v; ...                        % the same value everywhere
+      vSubj(:, sub); ...                              % no effect of condition
+      vSubj(:, sub) + vCond(:, c); ...                % the same effect in everyone
+      vCond(:, mod(c + sub, 3) + 1)];                 % the same mean in everyone
+  end
+end
+kinds = kron(eye(4), ones(500, 1)) * [1 1 1; 1 0 1; 0 0 1; 0 1 0]; % effects that must be NaN
+ordinary = shiftdim(YB, -1);
+Dzero = cell(3, 3);
+for c = 1:3
+  for grp = 1:3
+    Dzero{c, grp} = [Yzero(:, gB == grp, c); ordinary(1, gB == grp, c)];
+  end
+end
+for meth = {'param', 'perm'}
+  [~, ~, pNone, ~, ~, fNone] = std_stat(Dzero, 'paired', {'on', 'off'}, ...
+    'condstats', 'on', 'groupstats', 'on', 'method', meth{1}, 'naccu', 20);
+  assert(isequal(isnan([pNone{:}]), [kinds; 0 0 0] == 1));
+  assert(max(abs([fNone{1}(end) fNone{2}(end) fNone{3}(end)] - refFB)) < tol);
+end
+
 % G. Controls: fully paired, fully unpaired and simple effects match statcond.
 for pairVal = {'on', 'off'}
   [pcG, pgG, piG, scG, sgG, siG] = std_stat(DC, 'mode', 'eeglab', ...

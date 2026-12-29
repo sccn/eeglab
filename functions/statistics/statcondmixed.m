@@ -262,6 +262,12 @@ function [F, df, pvals, epsilon] = statcondmixed(data, varargin)
   F2 = (ssGrp   / df2(1)) ./ (sseGrp  / df2(2));
   F3 = (ssInter / df3(1)) ./ (sseCond / df3(2));
 
+  % An effect and an error that are both within rounding of zero give 0/0.
+  tol = N * K * (N * eps * max(max(abs(Y), [], 3), [], 2)).^2;
+  F1(ssCond  <= tol & sseCond <= tol) = NaN;
+  F2(ssGrp   <= tol & sseGrp  <= tol) = NaN;
+  F3(ssInter <= tol & sseCond <= tol) = NaN;
+
   % Greenhouse-Geisser sphericity factor per feature.
   needEps = (nargout > 3) || strcmpi(g.sphericity, 'gg');
   if needEps
