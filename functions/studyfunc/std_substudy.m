@@ -96,6 +96,9 @@ if ~isempty(opt.dataset)
     tagdel = [ tagdel setdiff([1:length(ALLEEG)], opt.dataset) ];
 end
 tagdel = unique_bc(tagdel);
+if all(ismember(1:length(ALLEEG), tagdel))
+    error('std_substudy selection removed every dataset');
+end
 
 % find new dataset indices
 % ------------------------
