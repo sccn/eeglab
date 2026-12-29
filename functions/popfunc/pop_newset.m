@@ -127,6 +127,26 @@ com = sprintf('[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, %s); ', vararg2
                     }, 'pop_newset', 'ignore');
 if ischar(g), error(g); end
 eeglab_options;
+if isempty(g.retrieve) && length(OLDSET) > 1 && length(EEG) < length(OLDSET) && ...
+        (isempty(EEG) || ~strcmpi(EEG(1).saved, 'justloaded'))
+    % A group operation dropped recordings. Reuse the selected slots.
+    CURRENTSET = OLDSET(1:length(EEG));
+    for k = 1:length(EEG)
+        ALLEEG = eeg_store(ALLEEG, EEG(k), CURRENTSET(k));
+        ALLEEG(CURRENTSET(k)).saved = EEG(k).saved;
+    end
+    dropped = OLDSET(length(EEG)+1:end);
+    ALLEEG(dropped) = [];
+    if isempty(EEG)
+        CURRENTSET = 0;
+        EEG = eeg_emptyset;
+    else
+        for k = 1:length(CURRENTSET)
+            CURRENTSET(k) = CURRENTSET(k) - sum(dropped < CURRENTSET(k));
+        end
+    end
+    return;
+end
 if length(EEG) > 1
     % ***************************************************
     % case 1 -> multiple datasets in memory (none has to be saved), retrieving single dataset

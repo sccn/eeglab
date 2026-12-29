@@ -524,7 +524,9 @@ e_hist_noeegh   = [e_catch 'eegh(LASTCOM);'];
 
 % study checking
 % --------------
-e_check_study = 'if length(EEG) > 1 && CURRENTSTUDY == 1, STUDY = std_checkset(STUDY, ALLEEG); eegh(''STUDY = std_checkset(STUDY, ALLEEG);''); end;';
+e_check_study = [ 'if CURRENTSTUDY == 1 && ~isempty(STUDY), ' ...
+                  '[STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG); eegh(''[STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);''); ' ...
+                  'if isempty(ALLEEG), STUDY = []; CURRENTSTUDY = 0; end; end;' ];
 e_load_study = [e_catch 'if ~isempty(LASTCOM), STUDY = STUDYTMP; STUDY = eegh(LASTCOM, STUDY); ALLEEG = ALLEEGTMP; EEG = ALLEEG; CURRENTSET = [1:length(EEG)]; eegh(''CURRENTSTUDY = 1; EEG = ALLEEG; CURRENTSET = [1:length(EEG)];''); CURRENTSTUDY = 1; disp(''Done.''); end; clear ALLEEGTMP STUDYTMP; eeglab(''redraw'');'];
 e_plot_study = [e_catch 'if ~isempty(LASTCOM), STUDY = STUDYTMP; STUDY = eegh(LASTCOM, STUDY); disp(''Done.''); end; clear ALLEEGTMP STUDYTMP; eeglab(''redraw'');']; % ALLEEG not modified
 

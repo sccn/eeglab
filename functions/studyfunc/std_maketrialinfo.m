@@ -46,6 +46,14 @@
 
 function [STUDY,alltrialinfo] = std_maketrialinfo(STUDY, ALLEEG)
 
+if ~isempty(STUDY) && isfield(STUDY, 'datasetinfo') && length(ALLEEG) < length(STUDY.datasetinfo)
+    [STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);
+end
+if isempty(ALLEEG)
+    alltrialinfo = {};
+    return;
+end
+
 %% test if .epoch field exist in ALLEEG structure
 noepochfield = cellfun(@isempty, { ALLEEG.epoch });
 if any(noepochfield)

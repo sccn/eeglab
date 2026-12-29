@@ -1,7 +1,7 @@
 % EEG_EVAL - apply eeglab function to a collection of input datasets
 %
 % Usage:
-%   >> OUTEEG = eeg_eval(funcname, INEEG, 'key1', value1, 'key2', value2 ...);
+%   >> [OUTEEG, com, removed] = eeg_eval(funcname, INEEG, 'key1', value1, 'key2', value2 ...);
 %
 % Inputs:
 %   funcname      - [string] name of the function
@@ -14,7 +14,11 @@
 %                   Default is 'on'.
 %
 % Outputs:
-%   OUTEEG        - output dataset(s)
+%   OUTEEG        - surviving output dataset(s)
+%   com           - command for history
+%   removed       - original index, setname, filename, filepath, subject and
+%                   function for each recording left with no data. Also
+%                   available via getappdata(0, 'eeglab_removed_datasets').
 %
 % Author: Arnaud Delorme, SCCN, INC, UCSD, 2005
 % 
@@ -47,9 +51,11 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function [EEG, com] = eeg_eval( funcname, EEG, varargin)
+function [EEG, com, removed] = eeg_eval( funcname, EEG, varargin)
     
     com = '';
+    removed = empty_removed_struct();
+    setappdata(0, 'eeglab_removed_datasets', removed);
     if nargin < 2
         help eeg_eval;
         return;
@@ -109,6 +115,8 @@ function [EEG, com] = eeg_eval( funcname, EEG, varargin)
 %         @clean_artifacts
 %     };
     
+    nIn = length(EEG);
+    removedMask = false(1, nIn);
     NEWEEG = EEG;
     parstatus_changed = 0;
 
@@ -124,10 +132,12 @@ function [EEG, com] = eeg_eval( funcname, EEG, varargin)
         end
         
         tmpoptions_store = option_storedisk;
-        parfor i = 1:length(EEG)
+        parfor i = 1:nIn
             fprintf('Processing group dataset %d of %d named: %s ****************\n', i, length(EEG), EEG(i).setname);
             TMPEEG    = eeg_retrieve(EEG, i);
             TMPEEG = feval(func, TMPEEG, g.params{:});
+            removedMask(i) = is_empty_dataset(TMPEEG);
+            if removedMask(i), continue; end
             TMPEEG = eeg_checkset(TMPEEG);
             TMPEEG.saved = 'no';
             if tmpoptions_store
@@ -152,10 +162,12 @@ function [EEG, com] = eeg_eval( funcname, EEG, varargin)
             parstatus_changed = 1;
         end
 
-        for i = 1:length(EEG)
+        for i = 1:nIn
                 fprintf('Processing group dataset %d of %d named: %s ****************\n', i, length(EEG), EEG(i).setname);
             TMPEEG    = eeg_retrieve(EEG, i);
             TMPEEG = feval(func, TMPEEG, g.params{:});
+            removedMask(i) = is_empty_dataset(TMPEEG);
+            if removedMask(i), continue; end
             TMPEEG = eeg_checkset(TMPEEG);
             TMPEEG.saved = 'no';
             if option_storedisk
@@ -168,12 +180,32 @@ function [EEG, com] = eeg_eval( funcname, EEG, varargin)
             end
         end
     end
+    if any(removedMask)
+        removed = build_removed_list(EEG, removedMask, char(funcname));
+        NEWEEG(removedMask) = [];
+        if option_storedisk && isscalar(NEWEEG)
+            NEWEEG = eeg_checkset(NEWEEG, 'loaddata');
+            NEWEEG.saved = 'yes';
+        end
+        for k = 1:length(NEWEEG)
+            if isfield(NEWEEG(k).etc, 'removed_datasets')
+                NEWEEG(k).etc.removed_datasets = [NEWEEG(k).etc.removed_datasets removed];
+            else
+                NEWEEG(k).etc.removed_datasets = removed;
+            end
+        end
+    end
     EEG = NEWEEG;
+    setappdata(0, 'eeglab_removed_datasets', removed);
     
     % set back default parallelization
     % ----------------------
     if parstatus_changed
         ps.Pool.AutoCreate = parstatus;
+    end
+
+    if nIn && isempty(EEG)
+        warning('eeg_eval:all_empty', 'All %d dataset(s) were left with no data by %s. Returning no datasets.', nIn, char(funcname));
     end
 
     % history
@@ -190,3 +222,31 @@ function EEG = update_datafield(EEG)
         EEG.data = 'in set file';
     end
     EEG.icaact = [];
+
+function empty = is_empty_dataset(EEG)
+    empty = isempty(EEG) || ~isfield(EEG, 'data') || isempty(EEG.data) || ...
+        ~isfield(EEG, 'pnts') || isempty(EEG.pnts) || EEG.pnts <= 0 || ...
+        ~isfield(EEG, 'nbchan') || isempty(EEG.nbchan) || EEG.nbchan <= 0;
+
+function removed = empty_removed_struct()
+    removed = struct('index', {}, 'setname', {}, 'filename', {}, ...
+                     'filepath', {}, 'subject', {}, 'function', {});
+
+function removed = build_removed_list(EEG, mask, funcname)
+    removed = empty_removed_struct();
+    for i = find(mask)
+        removed(end+1) = struct('index', i, 'setname', EEG(i).setname, ...
+            'filename', EEG(i).filename, 'filepath', EEG(i).filepath, ...
+            'subject', EEG(i).subject, 'function', funcname);
+        fprintf('eeg_eval: removing dataset %d (%s) left with no data by %s.\n', ...
+                i, format_dataset_label(EEG(i)), funcname);
+    end
+
+function label = format_dataset_label(EEG)
+    label = EEG.filename;
+    if isempty(label), label = EEG.subject; end
+    if isempty(label)
+        label = EEG.setname;
+    elseif ~isempty(EEG.setname)
+        label = [EEG.setname ', ' label];
+    end

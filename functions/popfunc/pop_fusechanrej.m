@@ -39,7 +39,10 @@ if nargin < 1
     return;
 end
 
-if length(EEG) ==  1
+if isempty(EEG), return; end
+empty = arrayfun(@(e) isempty(e.data) || e.pnts == 0 || e.nbchan == 0, EEG);
+if any(empty), EEG(empty) = []; end
+if length(EEG) <= 1
     return;
 end
 

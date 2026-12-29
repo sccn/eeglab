@@ -42,14 +42,14 @@ functionsEEGLAB = { 'pop_chanedit' 'pop_editset' 'pop_comment' 'pop_headplot' 'p
               'pop_roi_connect' 'pop_importmff' 'pop_roi_activity' 'pop_eegstats' };
 
 posEqual = find('=' == LASTCOM);
-if ~isempty(LASTCOM) && ~isempty(EEG) ...
+if ~isempty(LASTCOM) && (~isempty(EEG) || length(CURRENTSET) > 1) ...
         && ~isempty(posEqual) ...
         && contains(LASTCOM(1:posEqual(1)), 'EEG') ... % when no equal sign found, do not create new datasets
         && ~contains(LASTCOM, functionsEEGLAB) ... % when using one of the functions in the list, do not create new datasets
         && ~exist('DEBUG_EEGLAB_MENUS', 'var') % when in debug menu mode, do not create new datasets (see eeglab_execmenu)
 
     % Here the dataset was modified 
-    EEG = eegh(LASTCOM, EEG); 
+    if ~isempty(EEG), EEG = eegh(LASTCOM, EEG); end
     [ALLEEG, EEG, CURRENTSET, LASTCOM] = pop_newset(ALLEEG, EEG, CURRENTSET, 'study', ~isempty(STUDY)+0);
     eegh(LASTCOM);
     disp('Done');
@@ -58,11 +58,16 @@ if ~isempty(LASTCOM) && ~isempty(EEG) ...
 elseif ~isempty(LASTCOM)
 
     % Here the dataset was not modified (plotting only) 
-    EEG = eegh(LASTCOM, EEG); 
-    [ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, CURRENTSET);
-    if ~isempty(posEqual) && contains(LASTCOM(1:posEqual(1)), 'EEG')
-        % dataset modified, store in history
-        eegh('[ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, CURRENTSET);');
+    if ~isempty(EEG), EEG = eegh(LASTCOM, EEG); end
+    if length(CURRENTSET) > 1 && length(EEG) < length(CURRENTSET)
+        [ALLEEG, EEG, CURRENTSET, LASTCOM] = pop_newset(ALLEEG, EEG, CURRENTSET, 'gui', 'off');
+        eegh(LASTCOM);
+    else
+        [ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, CURRENTSET);
+        if ~isempty(posEqual) && contains(LASTCOM(1:posEqual(1)), 'EEG')
+            % dataset modified, store in history
+            eegh('[ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, CURRENTSET);');
+        end
     end
     eeglab('redraw');
     % even though EEG is modified by eegh call, do not keep eeg_store in history
