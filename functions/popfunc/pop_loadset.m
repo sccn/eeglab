@@ -265,6 +265,7 @@ else
         EEG.chanlocs = EEG.chanlocs(g.loadmode);
     end
     EEG.icachansind = [];
+    EEG.chaninfo.icachansind = [];
     EEG.icaact = [];
     EEG.icaweights = [];
     EEG.icasphere = [];
