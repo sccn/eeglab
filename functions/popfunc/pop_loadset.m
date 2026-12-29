@@ -108,7 +108,9 @@ if isempty(g.loadmode), g.loadmode = 'all'; end
 % ---------------------------------
 if ~isempty(g.eeg)
 
-    EEG = pop_loadset( 'filepath', g.eeg.filepath, 'filename', g.eeg.filename);
+    [EEG, command] = pop_loadset( 'filepath', g.eeg.filepath, 'filename', g.eeg.filename, ...
+        'loadmode', g.loadmode, 'check', g.check, 'verbose', g.verbose);
+    return;
 
 else
     eeglab_options;
