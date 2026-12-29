@@ -1714,21 +1714,25 @@ switch lower(g.plotersp)
                 baseunit = strjoin(baseunit, ' ');
             end
             baselabel = ylabel(baseunit);
-            if smallfont
+            if smallfont || plotmap
                 set(baselabel, 'FontSize', 7)
             end
             tick = get(h(5),'YTick');
             if (length(tick)>2)
                 set(h(5),'YTick',[tick(1) ; tick(end-1)])
             end
-            % In narrow subplots, leave room for the traces on the right
-            % and move below the unit label of the preceding subplot.
+            % Keep the label clear of the traces and their first time tick.
             set(baselabel, 'Units', 'normalized')
             labext = get(baselabel, 'Extent');
-            if labext(1) + labext(3) > 1
+            if plotmap || labext(1) + labext(3) > 1
                 labpos = get(baselabel, 'Position');
-                labpos(1) = 0.9; % inset by one pixel even on a 12 pixel panel
-                if ~plotmap
+                if plotmap
+                    % Leave a small gap above the map, whose top is at -0.1.
+                    labpos(1:2) = [0.9 -0.095/height];
+                    set(baselabel, 'VerticalAlignment', 'bottom')
+                else
+                    % Fit between the preceding subplot's unit and ITC title.
+                    labpos(1) = 0.35;
                     labpos(2) = labpos(2) - labext(4)/4;
                 end
                 set(baselabel, 'HorizontalAlignment', 'right', 'Position', labpos)
