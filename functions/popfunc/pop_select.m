@@ -545,7 +545,12 @@ if ~isempty(g.time) || ~isempty(g.notime)
                tmpeventlatency = [ tmpevent.latency ];
         catch, tmpeventlatency = [];
         end
-        alllatencies = 1-(EEG.xmin*EEG.srate); % time 0 point
+        alllatencies = 1 - (EEG.xmin * EEG.srate); % time 0 point
+        % Remove roundoff at integer samples before epoch floors the position.
+        tol = 16 * eps(max([1, abs(alllatencies), abs(double(EEG.xmin) * double(EEG.srate))]));
+        if tol < 0.5 && abs(alllatencies - round(alllatencies)) <= tol
+            alllatencies = round(alllatencies);
+        end
         alllatencies = linspace( alllatencies, EEG.pnts*(EEG.trials-1)+alllatencies, EEG.trials);
         [EEG.data, tmptime, indices, epochevent]= epoch(EEG.data, alllatencies, ...
                                                      [g.time(1) g.time(2)]*EEG.srate, 'allevents', tmpeventlatency);
