@@ -1,0 +1,42 @@
+% Text fields sort by name, and no event is lost
+nEv = length(EEG.event);
+types = {EEG.event.type};
+lats = [EEG.event.latency];
+EEGo = pop_editeventvals(EEG, 'sort', {'type' 0});
+assert(length(EEGo.event) == nEv && isequal({EEGo.event.type}, sort(types)));
+EEGo = pop_editeventvals(EEG, 'sort', {'type' 1});
+sorted = sort(types);
+assert(isequal({EEGo.event.type}, sorted(end:-1:1)));
+for d1 = 0:1
+  for d2 = 0:1
+    EEGo = pop_editeventvals(EEG, 'sort', {'type' d1 'latency' d2});
+    names = {'rt' 'square'};
+    if d1, names = names([2 1]); end
+    expected = [];
+    for iName = 1:2
+      tmp = sort(lats(strcmp(types, names{iName})));
+      if d2, tmp = tmp(end:-1:1); end
+      expected = [expected tmp];
+    end
+    assert(isequal([EEGo.event.latency], expected));
+  end
+end
+EEGo = pop_editeventvals(EEG, 'sort', {'latency' 0});
+assert(isequal([EEGo.event.latency], sort(lats)));
+% values of the four events, expected order after an increasing sort
+cases = {
+  {'square' '' 'rt' 'square'}, [2 3 1 4]
+  {[] 'square' 'rt' 'square'}, [1 3 2 4]
+  {'square' 2 'rt' 10},        [4 2 3 1]
+  {2 'square' 'rt' 10},        [4 1 3 2]
+  {3 [] 1 2},                  [2 3 4 1]
+  {[] 3 1 2},                  [1 3 4 2]
+};
+for iCase = 1:size(cases, 1)
+  EEGs = EEG;
+  EEGs.event = struct('type', cases{iCase, 1}, 'latency', {10 20 30 40});
+  EEGo = pop_editeventvals(EEGs, 'sort', {'type' 0});
+  assert(isequal([EEGo.event.latency]/10, cases{iCase, 2}));
+end
+EEGo = pop_editeventvals(EEG, 'sort', {'position' 0});
+assert(length(EEGo.event) == nEv);
