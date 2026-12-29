@@ -1524,6 +1524,7 @@ switch lower(g.plotitc)
         end
 end
 
+plotmap = (~isempty(g.topovec)) && strcmpi(g.plotitc, 'on') && strcmpi(g.plotersp, 'on');
 if g.plot
     % verboseprintf(g.verbose, '\nNow plotting...\n');
     set(gcf,'DefaultAxesFontSize',g.AXES_FONT)
@@ -1707,9 +1708,13 @@ switch lower(g.plotersp)
             else
                 set(gca,'xdir','normal');
             end
+            % Only one line fits between the spectrum and the scalp map.
+            smallfont = iscell(baseunit);
+            if plotmap && smallfont
+                baseunit = strjoin(baseunit, ' ');
+            end
             baselabel = ylabel(baseunit);
-            if iscell(baseunit)
-                % Keep both lines clear of the ERSP traces in a 560 pixel figure.
+            if smallfont
                 set(baselabel, 'FontSize', 7)
             end
             tick = get(h(5),'YTick');
@@ -1723,7 +1728,9 @@ switch lower(g.plotersp)
             if labext(1) + labext(3) > 1
                 labpos = get(baselabel, 'Position');
                 labpos(1) = 0.9; % inset by one pixel even on a 12 pixel panel
-                labpos(2) = labpos(2) - labext(4)/2;
+                if ~plotmap
+                    labpos(2) = labpos(2) - labext(4)/4;
+                end
                 set(baselabel, 'HorizontalAlignment', 'right', 'Position', labpos)
             end
         end
@@ -1929,7 +1936,7 @@ end %switch
 %
 %%%%%%%%%%%%%%% plot a TOPOPLOT %%%%%%%%%%%%%%%%%%%%%%%
 %
-if (~isempty(g.topovec)) && strcmpi(g.plotitc, 'on') && strcmpi(g.plotersp, 'on')
+if plotmap
     
     if strcmp(g.plotersp,'off')
         h(12) = axes('Position',[-.207 .95 .2 .14].*s+q); % place the scalp map at top-left

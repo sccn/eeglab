@@ -55,6 +55,30 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     assert(bounds(1) + bounds(3) <= 1, 'Spectrum label overlaps the bottom panel in case %d', k);
   end
 
+  % The menu draws a scalp map just below the ERSP traces.
+  figure('Units', 'pixels', 'Position', [100 100 420 315]);
+  newtimef(dat, args{1:4}, 'verbose', 'off', 'topovec', 1, ...
+    'elocs', EEGep.chanlocs, 'chaninfo', EEGep.chaninfo);
+  ax = findall(gcf, 'Type', 'axes');
+  left = ax(arrayfun(@(a) strcmp(a.XLabel.String, 'Frequency (Hz)') && ~strcmp(a.YLabel.String, 'ERP'), ax));
+  assert(isscalar(left));
+  label = left.YLabel;
+  label.Units = 'pixels';
+  bounds = label.Extent;
+  panel = getpixelposition(left);
+  scalp = ax(arrayfun(@(a) strcmp(a.Visible, 'off') && ~isempty(findobj(a, 'Type', 'line')), ax));
+  assert(isscalar(scalp));
+  map = getpixelposition(scalp);
+  % The head is square and centered in the map axes. Check the highest drawn point.
+  lines = findobj(scalp, 'Type', 'line');
+  tip = max(arrayfun(@(line) max(line.YData(:)), lines));
+  side = min(map(3:4));
+  headTop = map(2) + (map(4) - side)/2 + side*(tip - scalp.YLim(1))/diff(scalp.YLim);
+  assert(panel(2) + bounds(2) - 1 >= headTop, 'Spectrum label overlaps the scalp map');
+  assert(bounds(1) + bounds(3) <= panel(3) + 1, 'Spectrum label overlaps the ERSP traces');
+  assert(strcmp(label.String, strjoin(logLabel, ' ')));
+  close all
+
   % Two conditions share the figure with their difference.
   figure('Units', 'pixels', 'Position', [100 100 560 420]);
   newtimef({dat, double(EEGep.data(2,:,:))}, args{:}, 'newfig', 'off');
