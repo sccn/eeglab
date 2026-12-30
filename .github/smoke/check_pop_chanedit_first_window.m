@@ -22,12 +22,13 @@ else
   fclose(fid);
 
   baseEEG = eeg_emptyset;
-  baseEEG.data = rand(2, 100);
+  sample = pop_loadset('filename', 'eeglab_data.set', 'filepath', 'sample_data/');
+  baseEEG.data = sample.data(1:2, 1:100);
   baseEEG.nbchan = 2;
   baseEEG.pnts = 100;
   baseEEG.trials = 1;
-  baseEEG.srate = 100;
-  baseEEG.xmax = 0.99;
+  baseEEG.srate = sample.srate;
+  baseEEG.xmax = (baseEEG.pnts - 1) / baseEEG.srate;
   baseEEG.chanlocs = struct('labels', {'C3', 'C4'});
 
   % Keep X = 85 with theta empty. EEGPrep bb806676 skips lookup for this
@@ -116,4 +117,30 @@ else
   end
   assert(isequaln(win4.chaninfo.nodatchans, hist4.chaninfo.nodatchans));
   assert(isequaln(win4.chaninfo.nodatchans, cli4.chaninfo.nodatchans));
+
+  % 5. Without locations, the first window defaults to importing the file.
+  noLocs = nzEEG;
+  noLocs.chanlocs = [];
+  EEG = noLocs;
+  ctl5 = answer_chanedit_windows(sfpFile, 'default');
+  [win5, ~, ~, com5] = pop_chanedit(EEG);
+  ctl5.stop();
+  st5 = ctl5.state();
+  clear ctl5;
+  assert(~st5.timedOut && st5.lookupDone && st5.editorDone && ~st5.askedQuestion);
+  assert(numel(st5.editorChans) == 5 && sum([st5.editorChans.datachan] == 1) == 2);
+  EEG = noLocs;
+  eval(com5);
+  assert(isequaln(win5.chaninfo.nodatchans, EEG.chaninfo.nodatchans));
+  assert(isequaln(win5.chaninfo.nodatchans, cli2.chaninfo.nodatchans));
+
+  % 6. A blank answer leaves only the placeholder E1 as data. Nz stays separate.
+  ctl6 = answer_chanedit_windows('', 'default');
+  pop_chanedit(noLocs);
+  ctl6.stop();
+  st6 = ctl6.state();
+  clear ctl6;
+  assert(~st6.timedOut && st6.lookupDone && st6.editorDone && st6.askedQuestion);
+  assert(isequal({st6.editorChans.labels}, {'E1', 'Nz'}));
+  assert(isequal([st6.editorChans.datachan], [1 0]));
 end

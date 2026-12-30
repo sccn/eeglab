@@ -351,6 +351,12 @@ end
 fprintf('sopen mode is "%s"\n', strmode);
 dat = sopen(filename, 'r', channels, strmode);
 
+% BIOSIG reads from the header length the file gives, even when it is wrong.
+if ismember(dat.TYPE, {'EDF' 'BDF'}) && abs(dat.HeadLen - 256*(dat.NS+1)) > 0
+    fprintf(2, 'Warning: %s may be corrupted. Its header gives a length of %d bytes, but its %d channels need %d bytes.\n', ...
+        filename, dat.HeadLen, dat.NS, 256*(dat.NS+1));
+end
+
 if strcmpi(memmapdata, 'off')
     fprintf('Reading data in %s format...\n', dat.TYPE);
 

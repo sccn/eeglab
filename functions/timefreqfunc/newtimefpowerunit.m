@@ -1,13 +1,16 @@
 % NEWTIMEFPOWERUNIT - Find power unit for y-axis based on input structure.
 %
 % Usage:    
-%   >>  str = newtimefpowerunit(paramstruct); 
+%   >>  str = newtimefpowerunit(paramstruct);
+%   >>  str = newtimefpowerunit(paramstruct, signalunit);
 %
 % Inputs:
-%   paramstruct - [structure] structure with fields .
+%   paramstruct - [structure] baseline, trialbase, basenorm and scale options.
+%   signalunit  - optional TeX signal unit from eeg_chanunit (default '\muV').
+%                 Only raw power uses the squared signal unit.
 %
 % Outputs:
-%   str         - string containing the 
+%   str         - power label for the selected scale and normalization.
 %
 % Authors: Arnaud Delorme, SCCN, INC, UCSD, August 2016
 
@@ -38,13 +41,14 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function unitPower = newtimefpowerunit(tmpparams)
+function unitPower = newtimefpowerunit(tmpparams, signalunit)
 
 if nargin < 1
     help newtimefunit;
     return;
 end
 
+if nargin < 2, signalunit = '\muV'; end
 if ~isfield(tmpparams, 'baseline'), tmpparams.baseline = 0;     end
 if ~isfield(tmpparams, 'scale'   ), tmpparams.scale    = 'log'; end
 if ~isfield(tmpparams, 'basenorm'), tmpparams.basenorm = 'off'; end
@@ -56,7 +60,7 @@ rawPower = noBaseline && strcmpi(tmpparams.trialbase, 'off');
 % Use the caller's scale. Both newtimef and std_erspplot use linear scale for z scores.
 if strcmpi(tmpparams.scale, 'log')
     if rawPower
-        unitPower = '10*log10(\muV^{2})';
+        unitPower = ['10*log10(' signalunit '^{2})'];
     elseif strcmpi(tmpparams.basenorm, 'on')
         unitPower = '10*log(std.)';
     else
@@ -64,7 +68,7 @@ if strcmpi(tmpparams.scale, 'log')
     end
 else
     if rawPower
-        unitPower = '\muV^{2}';
+        unitPower = [signalunit '^{2}'];
     elseif strcmpi(tmpparams.basenorm, 'on')
         unitPower = 'std.';
     else

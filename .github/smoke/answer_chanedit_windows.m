@@ -1,6 +1,6 @@
 function ctl = answer_chanedit_windows(locFile, mode)
 % ANSWER_CHANEDIT_WINDOWS - Answer pop_chanedit() windows with a MATLAB timer.
-%   mode: 'lookup', 'import', or 'cancel'
+%   mode: 'lookup', 'import', 'cancel', or 'default' (keep the import checkbox as shown)
 
   ticks = 0;
   maxTicks = 400;
@@ -64,7 +64,9 @@ function ctl = answer_chanedit_windows(locFile, mode)
             close(f);
           else
             set(elec, 'string', locFile);
-            set(chk, 'value', double(strcmp(mode, 'import')));
+            if ~strcmp(mode, 'default')
+              set(chk, 'value', double(strcmp(mode, 'import')));
+            end
             set(ok, 'userdata', sprintf('retuninginputui_%d', ticks));
           end
           return;
@@ -88,8 +90,11 @@ function ctl = answer_chanedit_windows(locFile, mode)
               askedQuestion = true;
               close(f);
             else
-              set(ok, 'userdata', '');
               runOkCallback(f, cb);
+              % If Ok ran before inputgui reached waitfor, signal a new value on retry.
+              if strcmp(get(ok, 'userdata'), 'stop')
+                set(ok, 'userdata', sprintf('stop_%d', ticks));
+              end
             end
             return;
           end

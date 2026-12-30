@@ -8,6 +8,7 @@
 %   data       = data consisting of PAIRED arrays to be compared. The last 
 %                dimension of the data array is used to compute ANOVA.
 % Outputs:
+%   F-values are NaN where both the effect and its error are zero.
 %   FR   - F-value for rows.
 %   FC   - F-value for columns.
 %   FI   - F-value for interaction.
@@ -70,141 +71,42 @@
 
 function [fA fB fAB dfApair dfBpair dfABpair] = anova2rm_cell(data)
 
-% compute all means and all std
-% -----------------------------
-a = size(data,1);
-b = size(data,2);
-nd = myndims( data{1} );
-n  = size( data{1} ,nd);
-
-% only for paired stats
-% ---------------------
-if nd == 1
-    AB = zeros(a,b,'double');
-    AS = zeros(a,n,'double');
-    BS = zeros(b,n,'double');
-    sq = double(0);
-    for ind1 = 1:a
-        for ind2 = 1:b
-            vals          = double(data{ind1,ind2});
-            AB(ind1,ind2) = sum(vals);
-            AS(ind1,:)    = AS(ind1,:) + vals';
-            BS(ind2,:)    = BS(ind2,:) + vals';
-            sq            = sq + sum(vals.^2);
-        end
-    end
-    dimA = 2;
-    dimB = 1;
-elseif nd == 2
-    AB = zeros(size(data{1},1),a,b,'double');
-    AS = zeros(size(data{1},1),a,n,'double');
-    BS = zeros(size(data{1},1),b,n,'double');
-    sq = zeros(size(data{1},1),1,'double');
-    for ind1 = 1:a
-        for ind2 = 1:b
-            vals            = double(data{ind1,ind2});
-            AB(:,ind1,ind2) = sum(vals,nd);
-            AS(:,ind1,:)    = AS(:,ind1,:) + reshape(vals,size(data{1},1),1,n);
-            BS(:,ind2,:)    = BS(:,ind2,:) + reshape(vals,size(data{1},1),1,n);
-            sq              = sq + sum(vals.^2,nd);
-        end
-    end
-    dimA = 3;
-    dimB = 2;
-elseif nd == 3
-    AB = zeros(size(data{1},1),size(data{1},2),a,b,'double');
-    AS = zeros(size(data{1},1),size(data{1},2),a,n,'double');
-    BS = zeros(size(data{1},1),size(data{1},2),b,n,'double');
-    sq = zeros(size(data{1},1),size(data{1},2),'double');
-    for ind1 = 1:a
-        for ind2 = 1:b
-            vals              = double(data{ind1,ind2});
-            AB(:,:,ind1,ind2) = sum(vals,nd);
-            AS(:,:,ind1,:)    = AS(:,:,ind1,:) + reshape(vals,size(data{1},1),size(data{1},2),1,n);
-            BS(:,:,ind2,:)    = BS(:,:,ind2,:) + reshape(vals,size(data{1},1),size(data{1},2),1,n);
-            sq                = sq + sum(vals.^2,nd);
-        end
-    end
-    dimA = 4;
-    dimB = 3;
-elseif nd == 4
-    AB = zeros(size(data{1},1),size(data{1},2),size(data{1},3),a,b,'double');
-    AS = zeros(size(data{1},1),size(data{1},2),size(data{1},3),a,n,'double');
-    BS = zeros(size(data{1},1),size(data{1},2),size(data{1},3),b,n,'double');
-    sq = zeros(size(data{1},1),size(data{1},2),size(data{1},3),'double');
-    for ind1 = 1:a
-        for ind2 = 1:b
-            vals                = double(data{ind1,ind2});
-            AB(:,:,:,ind1,ind2) = sum(vals,nd);
-            AS(:,:,:,ind1,:)    = AS(:,:,:,ind1,:) + reshape(vals,size(data{1},1),size(data{1},2),size(data{1},3),1,n);
-            BS(:,:,:,ind2,:)    = BS(:,:,:,ind2,:) + reshape(vals,size(data{1},1),size(data{1},2),size(data{1},3),1,n);
-            sq                  = sq + sum(vals.^2,nd);
-        end
-    end
-    dimA = 5;
-    dimB = 4;
+% Keep each point (including any resampling draw) separate from participants.
+sz = size(data{1});
+if iscolumn(data{1}), sz = [1 sz(1)]; end
+n = sz(end);
+outSize = [sz(1:end-1) 1];
+[a, b] = size(data);
+Y = zeros(prod(outSize), n, a, b);
+for i = 1:numel(data)
+    Y(:,:,i) = reshape(data{i}, [], n);
 end
 
-A = sum(AB,dimA); % sum across columns, so result is ax1 column vector
-B = sum(AB,dimB); % sum across rows, so result is 1xb row vector
-S = sum(AS,dimB); % sum across columns, so result is 1xs row vector
-T = sum(sum(A,dimB),dimA); % could sum either A or B or S, choice is arbitrary
+% Center each factor relative to its first level before averaging over
+% the other factor. Identical levels then give exactly zero differences.
+rows = Y - Y(:,:,1,:);
+rows = rows - mean(rows, 3);
+[fA, dfApair] = effect_f(mean(rows, 4), a-1, outSize);
 
-% degrees of freedom
-dfA = a-1;
-dfB = b-1;
-dfAB = (a-1)*(b-1);
-dfS = n-1;
-dfAS = (a-1)*(n-1);
-dfBS = (b-1)*(n-1);
-dfABS = (a-1)*(b-1)*(n-1);
+Y = Y - Y(:,:,:,1);
+Y = Y - mean(Y, 4);
+[fB, dfBpair] = effect_f(mean(Y, 3), b-1, outSize);
 
-% bracket terms (expected value)
-expA  = sum(A.^2,dimB)./(b*n);
-expB  = sum(B.^2,dimA)./(a*n);
-expAB = sum(sum(AB.^2,dimA),dimB)./n;
-expS  = sum(S.^2,dimA)./(a*b);
-expAS = sum(sum(AS.^2,dimB),dimA)./b;
-expBS = sum(sum(BS.^2,dimB),dimA)./a;
-expY  = sq; %sum(Y.^2);
-expT  = T.^2 / (a*b*n);
+% The interaction is centered along both axes.
+rows = rows - rows(:,:,:,1);
+rows = rows - mean(rows, 4);
+[fAB, dfABpair] = effect_f(rows, (a-1)*(b-1), outSize);
 
-% sums of squares
-ssA   = expA - expT;
-ssB   = expB - expT;
-ssAB  = expAB - expA - expB + expT;
-ssS   = expS - expT;
-ssAS  = expAS - expA - expS + expT;
-ssBS  = expBS - expB - expS + expT;
-ssABS = expY - expAB - expAS - expBS + expA + expB + expS - expT;
-ssTot = expY - expT;
-
-% mean squares
-msA   = ssA / dfA;
-msB   = ssB / dfB;
-msAB  = ssAB / dfAB;
-msS   = ssS / dfS;
-msAS  = ssAS / dfAS;
-msBS  = ssBS / dfBS;
-msABS = ssABS / dfABS;
-
-% f statistic
-fA = msA ./ msAS;
-fB = msB ./ msBS;
-fAB = msAB ./ msABS; 
-dfApair  = [dfA dfAS];
-dfBpair  = [dfB dfBS];
-dfABpair = [dfAB dfABS];
-
-function val = myndims(a)
-    if ndims(a) > 2
-        val = ndims(a);
-    else
-        if size(a,1) == 1,
-            val = 2;
-        elseif size(a,2) == 1,
-            val = 1;
-        else
-            val = 2;
-        end
-    end
+function [f, df] = effect_f(Z, dfEffect, outSize)
+% Pool the effect levels, keeping points and participants separate.
+n = size(Z, 2);
+Z = reshape(Z, size(Z, 1), n, []);
+m = mean(Z, 2);
+% Center the error relative to the first participant as well. A constant
+% nonzero score can otherwise differ from its rounded mean.
+Z = Z - Z(:,1,:);
+Z = Z - mean(Z, 2);
+ssEffect = n * sum(m.^2, 3);
+ssError = sum(sum(Z.^2, 2), 3);
+df = [dfEffect dfEffect*(n-1)];
+f = reshape((ssEffect / df(1)) ./ (ssError / df(2)), outSize);
