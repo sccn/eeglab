@@ -154,7 +154,8 @@ end
 % 8. Points without variance are never significant, whatever the order of the groups.
 const = [1; 0.1; 1e5/3]; % 0.1 and 1e5/3 have no exact mean in double precision
 rows = [double(reshape(EEGep.data(1:3, 120, :), 3, [])); repmat(const, 1, EEGep.trials)];
-sizes = {[7 12 17], [12 17 7], [17 7 12], [6 8 11; 13 12 10], [8 11 6; 12 10 13], [5 5 5; 5 5 6]};
+sizes = {[7 12 17], [12 17 7], [17 7 12], [6 8 11; 13 12 10], [8 11 6; 12 10 13], [5 5 5; 5 5 6], ...
+         [5 5 5], [5 5 5; 5 5 5]};
 opt = {'paired', 'off', 'alpha', 0.05, 'structoutput', 'on', 'verbose', 'off'};
 for k = 1:numel(sizes)
   last = cumsum(sizes{k}(:));
@@ -173,6 +174,31 @@ for k = 1:numel(sizes)
     assert(isequal(res.stat{e}(1:3), alone.stat{e}), 'Constant points change the other points');
   end
 end
+% Balanced groups can have rounding errors in both the cell and grand means.
+args = {'paired', 'off', 'verbose', 'off'};
+for n = [5 7 39]
+  for value = [0.1 0.1i]
+    g = repmat({value*ones(1, n)}, 1, 3);
+    [F, df, p] = statcond(g, args{:});
+    assert(isnan(F) && isnan(p) && isequal(df, [2 3*(n-1)]));
+  end
+  g = repmat({0.1*ones(1, n)}, 1, 3);
+  for method = {'perm', 'bootstrap'}
+    [F, ~, p] = statcond(g, args{:}, 'method', method{1}, 'naccu', 40);
+    assert(isnan(F) && isnan(p));
+  end
+end
+values = [(1:100)/10 100000/3]';
+for n = 5:40
+  [F, ~, p] = statcond(repmat({repmat(values, 1, n)}, 1, 3), args{:});
+  assert(all(isnan(F)) && all(isnan(p)), 'Constant point has a result for n = %d', n);
+end
+[F, ~, p] = statcond({1:5, 2:6, 3:7}, args{:});
+assert(abs(F - 2) < tol && abs(p - 0.177978515625) < tol);
+[F, ~, p] = statcond({ones(1, 5), 2*ones(1, 5), 3*ones(1, 5)}, args{:});
+assert(F == Inf && p == 0);
+F = statcond({1+eps*[0 4], 1+eps*[8 12], 1+eps*[16 20]}, args{:});
+assert(abs(F - 16) < tol);
 % no variance within the cells, only the rows or only the columns differ: no other effect
 opt = {'paired', 'off', 'alpha', 0.05, 'structoutput', 'on', 'verbose', 'off'};
 sizes = {[12 12; 5 3], [5 3; 12 12], [4 7 5; 9 6 3; 2 8 10]};
