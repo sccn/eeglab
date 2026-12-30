@@ -72,11 +72,12 @@ function check_sort_callback(EEGs)
   assert(isequaln(fig.UserData, initial));
 end
 
-function acknowledge_sort(~, ~)
+function acknowledge_sort(t, ~)
   dlg = findall(0, 'type', 'figure', 'name', 'Warning');
   msg = findall(dlg, 'style', 'text', 'string', 'Sorting done');
   if ~isempty(msg)
-    set(ancestor(msg, 'figure'), 'userdata', 'OK');
+    % The first tick may precede waitfor in questdlg2, so change UserData on every tick.
+    set(ancestor(msg, 'figure'), 'userdata', t.TasksExecuted);
   end
 end
 
