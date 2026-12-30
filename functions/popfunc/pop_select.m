@@ -45,6 +45,8 @@
 %                   separated by semicolons. Example: "5 10; 12 EEG.xmax" will retain 
 %                   the indicated times ranges, removing data  outside the indicated ranges 
 %                   e.g. here from 0 to 5 s and from 10 s to 12 s. (See also, 'notime')
+%                   Continuous data include both endpoints. Epoched data
+%                   exclude the last sample of the range.
 %   'rmtime'      - [min max] in seconds. Epoch latency or continuous dataset time range 
 %                   to exclude from the new dataset. For continuous data, may be 
 %                   [min1 max1; min2 max2; ...] to exclude several time ranges. For epoched 
@@ -55,6 +57,8 @@
 %                   to retain several point ranges. (Notes: If both 'point'/'nopoint' and 
 %                   'time' | 'notime' are specified, the 'point' limit values take precedence. 
 %                   The 'point' argument was originally a point vector, now deprecated).
+%                   Continuous data include both endpoints. Epoched data
+%                   exclude the last sample of the range.
 %   'rmpoint'     - [min max] epoch or continuous data point range to exclude in the new dataset. 
 %                   For epoched data, the point range must include either the first (0) 
 %                   or the last point (EEG.pnts), as a central point range cannot be removed. 
@@ -598,6 +602,18 @@ if ~isempty(g.time) || ~isempty(g.notime)
                 disp('Warning: negative minimum time; unchanged to ensure correct latency of initial boundary event');
             end
             tmppoint = min(max(double(g.point), 1), EEG.pnts);
+            if size(tmppoint, 1) > 1
+                tmppoint = sortrows(tmppoint, 1);
+                merged = tmppoint(1, :);
+                for index = 2:size(tmppoint, 1)
+                    if tmppoint(index, 1) <= merged(end, 2)
+                        merged(end, 2) = max(merged(end, 2), tmppoint(index, 2));
+                    else
+                        merged(end+1, :) = tmppoint(index, :);
+                    end
+                end
+                tmppoint = merged;
+            end
             points   = tmppoint';
             points   = points(:)';
             if points(1) ~= 1, points = [1 points];
@@ -630,12 +646,25 @@ if ~isempty(g.time) || ~isempty(g.notime)
             if length(g.time) == 2 && EEG.xmin < 0
                 disp('Warning: negative minimum time; unchanged to ensure correct latency of initial boundary event');
             end
-            g.notime = g.time';
+            tmptime = g.time;
+            if size(tmptime, 1) > 1
+                tmptime = sortrows(tmptime, 1);
+                merged = tmptime(1, :);
+                for index = 2:size(tmptime, 1)
+                    if tmptime(index, 1) <= merged(end, 2)
+                        merged(end, 2) = max(merged(end, 2), tmptime(index, 2));
+                    else
+                        merged(end+1, :) = tmptime(index, :);
+                    end
+                end
+                tmptime = merged;
+            end
+            g.notime = tmptime';
             g.notime = g.notime(:);
             if g.notime(1) ~= 0, g.notime = [EEG.xmin g.notime(:)'];
             else                 g.notime = [g.notime(2:end)'];
             end
-            if g.time(end) == EEG.xmax, g.notime(end) = [];
+            if tmptime(end) == EEG.xmax, g.notime(end) = [];
             else                        g.notime(end+1) = EEG.xmax;
             end
             
