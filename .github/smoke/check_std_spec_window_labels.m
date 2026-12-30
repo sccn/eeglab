@@ -1,4 +1,9 @@
 % Match saved spectral windows to the original recorded trials.
+% std_savedat needs datetime, which Octave lacks (#1340).
+if exist('OCTAVE_VERSION', 'builtin')
+  return
+end
+
 check_windows(EEGep);
 
 function check_windows(EEGep)
