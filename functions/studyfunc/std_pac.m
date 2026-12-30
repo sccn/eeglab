@@ -51,6 +51,10 @@
 %   freqs     - vector of frequencies (in Hz) at which the 
 %               PAC was evaluated. 
 %
+%   With 'method', 'latphase', X contains the full 32 x 32 grid per phase frequency.
+%   Rows and columns represent the real and imaginary parts of scaled power times
+%   exp(i*phase). times and freqs are empty. 'timerange' and 'freqrange' raise an error.
+%
 % Files written or modified:     
 %              [dataset_filename].icapac   <-- saved component PAC
 % OR for channels
@@ -306,6 +310,16 @@ if isempty(comp1)
     return;
 end
 pacall = double(tmppac.(name));
+if isfield(params, 'method') && strcmpi(params.method, 'latphase')
+    % The phase and power grid has no frequency or time axis.
+    if ~isempty(timewindow) || ~isempty(freqrange)
+        error('std_pac: ''timerange'' and ''freqrange'' cannot be used with the ''latphase'' method');
+    end
+    pacvals  = pacall;
+    freqs    = [];
+    timevals = [];
+    return;
+end
 tlen = length(tmppac.times);
 flen = length(tmppac.freqs);
 
@@ -341,7 +355,7 @@ end
 try
     pacvals = pacall(fminind:fmaxind,minind:maxind);
 catch
-    pacvals = pacall; % for 'method', 'latphase'
+    pacvals = pacall; % one amplitude frequency, see #1381
 end
 freqs    = tmppac.freqs(fminind:fmaxind);
 timevals = tmppac.times(minind:maxind);
