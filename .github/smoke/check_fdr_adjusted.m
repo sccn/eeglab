@@ -28,3 +28,20 @@ mask     = std_stat(data, args{:}, 'mcorrect', 'fdr', 'alpha', 0.05);
 assert(max(abs(raw{1}(:) - [0.024995; 0.20])) < 1e-8);
 assert(max(abs(adjusted{1}(:) - [0.04999; 0.20])) < 1e-7);
 assert(isequal(mask{1}(:), [1; 0]) && isequal(logical(mask{1}(:)), direct(:)));
+
+% A p-value of 0 (permutation statistics) stays 0 and remains finite on plots.
+assert(isequal(fdr([0 0.5]), [0 0.5]));
+if exist('OCTAVE_VERSION', 'builtin') && isempty(available_graphics_toolkits())
+  return
+end
+pzero = [zeros(5, 1); 0.5*ones(EEGep.pnts - 5, 1)];
+erp = {mean(EEGep.data(1, :, 1:40), 3)'*[1 1.1 0.9 1]; mean(EEGep.data(1, :, 41:80), 3)'*[1 1.1 0.9 1]};
+std_plotcurve(EEGep.times, erp, 'condstats', {pzero});
+found = false;
+for h = findobj(gcf, 'type', 'line')'
+  y = get(h, 'ydata');
+  assert(all(isfinite(y)));
+  found = found || (numel(y) == EEGep.pnts && all(y(1:5) == 6));
+end
+assert(found);
+close(gcf);

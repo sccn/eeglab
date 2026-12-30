@@ -194,8 +194,8 @@ if strcmpi(opt.effect, 'marginal') || ng == 1 || nc == 1
         pgroupplot = opt.groupstats;
         maxplot = 1;
     else
-        for ind = 1:length(opt.condstats),  pcondplot{ind}  = -log10(opt.condstats{ind}); end
-        for ind = 1:length(opt.groupstats), pgroupplot{ind} = -log10(opt.groupstats{ind}); end
+        for ind = 1:length(opt.condstats),  pcondplot{ind}  = mlog10p(opt.condstats{ind}); end
+        for ind = 1:length(opt.groupstats), pgroupplot{ind} = mlog10p(opt.groupstats{ind}); end
         maxplot = 3;
     end
 elseif strcmpi(opt.effect, 'main') && ~isempty(opt.interstats)
@@ -205,9 +205,9 @@ elseif strcmpi(opt.effect, 'main') && ~isempty(opt.interstats)
         pinterplot = opt.interstats{3};
         maxplot = 1;
     else
-        if ~isempty(opt.interstats{1}), pcondplot  = { -log10(opt.interstats{1}) }; end
-        if ~isempty(opt.interstats{2}), pgroupplot = { -log10(opt.interstats{2}) }; end
-        if ~isempty(opt.interstats{3}), pinterplot = -log10(opt.interstats{3}); end
+        if ~isempty(opt.interstats{1}), pcondplot  = { mlog10p(opt.interstats{1}) }; end
+        if ~isempty(opt.interstats{2}), pgroupplot = { mlog10p(opt.interstats{2}) }; end
+        if ~isempty(opt.interstats{3}), pinterplot = mlog10p(opt.interstats{3}); end
         maxplot = 3;
     end
 end
@@ -414,3 +414,10 @@ function tmpdata2 = myfilt(tmpdata, lowpass, highpass, factor, filtertype)
     tmpdata2 = reshape(tmpdata, size(tmpdata,1), size(tmpdata,2)*size(tmpdata,3)*size(tmpdata,4));
     tmpdata2 = eegfiltfft(tmpdata2',lowpass, highpass, factor, filtertype)';
     tmpdata2 = reshape(tmpdata2, size(tmpdata,1), size(tmpdata,2), size(tmpdata,3), size(tmpdata,4));
+
+% -log10 of p-values. A p-value of 0 (permutation statistics) gives Inf,
+% which plots drop, so it is set to 6 (the color and y axes stop at 3)
+% ----------------------------------------------------------------------
+function p = mlog10p(p)
+    p = -log10(p);
+    p(isinf(p)) = 6;
