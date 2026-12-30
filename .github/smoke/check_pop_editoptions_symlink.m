@@ -1,5 +1,12 @@
 % Save options to real files under isolated home folders.
 if ~ispc
+  icadefs;
+  if ~isempty(EEGOPTION_PATH)
+    fprintf('Skipping the options symlink check because EEGOPTION_PATH overrides HOME.\n');
+    return
+  end
+
+  oldDir = pwd;
   oldHome = getenv('HOME');
   oldPath = path;
   root = tempname;
@@ -72,6 +79,7 @@ if ~ispc
     testError = err;
   end
 
+  cd(oldDir);
   clear cleanupPath cleanupHome cleanupDir
   clear eeg_options
   if ~isempty(testError)
