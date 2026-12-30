@@ -699,6 +699,9 @@ for inddataset = 1:length(ALLEEG)
     
     % check name consistency
     % ----------------------
+    if isa(EEG.setname, 'string') && isscalar(EEG.setname) && ~ismissing(EEG.setname)
+        EEG.setname = char(EEG.setname);
+    end
     if ~isempty(EEG.setname)
         if ~ischar(EEG.setname)
             EEG.setname = '';
