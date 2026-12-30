@@ -365,8 +365,10 @@ if ~isempty(opt.channels)
     if strcmpi(stats.singletrials, 'on')
         % For ITC this is optional but it does not change anything
         if strcmpi(opt.datatype, 'ersp')
-            if ndims(allersp{1}) == 4, for ind = 1:length(allersp(:)), allersp{ind} = mean(allersp{ind},4); end; end
-            if ndims(allersp{1}) == 3, for ind = 1:length(allersp(:)), allersp{ind} = mean(allersp{ind},3); end; end
+            for ind = populated(:)'
+                if ndims(allersp{ind}) == 4, allersp{ind} = mean(allersp{ind}, 4); end
+                if ndims(allersp{ind}) == 3, allersp{ind} = mean(allersp{ind}, 3); end
+            end
             if strcmpi(opt.datatype, 'ersp') && (~isfield(paramsersp, 'scale') || strcmpi(paramsersp.scale, 'log'))
                 allersp = cellfun(@(x)10*log10(x), allersp, 'uniformoutput', false);
             end
@@ -407,9 +409,9 @@ if ~isempty(opt.channels)
                                           'chanlocs', locs, 'threshold', alpha, 'titles', alltitles, 'effect', stats.effect);
         else
             if length(locs) > 1, opt.plottopo = 'on'; else opt.plottopo = 'off'; end
-            if length(locs) == 1 && size(allersp{1},3) > 1
+            if length(locs) == 1 && ~isempty(populated) && size(allersp{populated(1)}, 3) > 1
                 % channels should be in 3rd dim; reshape data to put subjects in the 4th dim if number of channels is 1 
-                for index = 1:length(allersp(:))
+                for index = populated(:)'
                     allersp{index} = reshape(allersp{index}, size(allersp{index},1), size(allersp{index},2), 1, size(allersp{index},3));
                 end
             end
