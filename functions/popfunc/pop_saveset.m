@@ -204,6 +204,7 @@ if strcmpi(g.savemode, 'resave')
     end
 else
     if length(EEG) >1, error('For reasons of consistency, this function  does not save multiple datasets any more'); end
+    if ischar(EEG.data), EEG.data = eeg_getdatact(EEG); end % read before the file name changes
     if ~strcmpi(EEG.filename, g.filename) || ~strcmpi(EEG.filepath, g.filepath)
          EEG.datfile = '';
     end
