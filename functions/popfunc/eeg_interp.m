@@ -32,7 +32,10 @@
 %     EEGOUT   - data set with bad electrode data replaced by
 %                interpolated data
 %
-% Note: See also the sphericalSplineInterpolate function of the clean_rawdata
+% Note: Changing samples of an ICA input channel removes the ICA and its
+%       component results. To remove artifacts with ICA, compute the ICA,
+%       subtract the unwanted components, then interpolate channels.
+%       See also the sphericalSplineInterpolate function of the clean_rawdata
 %       EEGLAB plugin (in the private folder) which approximate Legendre 
 %       polynomials with up to 500 iteration.                  .
 %       The interpolation is computed in double precision whatever the class
@@ -371,6 +374,36 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
     tmpdata(badchans,:,:) = badchansdata;
     EEG.data = tmpdata;
     EEG.nbchan = size(EEG.data,1);
+
+    % A list of locations only adds missing channels, never ICA inputs.
+    if ~isstruct(bad_elec) && ~isempty(ORIEEG.icaweights)
+        inputs = ORIEEG.icachansind;
+        if isempty(inputs), inputs = 1:ORIEEG.nbchan; end
+        icabad = intersect_bc(badchans, inputs);
+        changed = false(1, length(icabad));
+        for k = 1:length(icabad)
+            ch = icabad(k);
+            changed(k) = ~isequal(tmpdata(ch,:,:), ORIEEG.data(ch,:,:));
+        end
+        icabad = icabad(changed);
+        if isempty(icabad)
+            % Undo the temporary channel selection made by pop_select.
+            EEG.icaweights = ORIEEG.icaweights;
+            EEG.icasphere = ORIEEG.icasphere;
+            EEG.icawinv = ORIEEG.icawinv;
+            EEG.icaact = ORIEEG.icaact;
+            EEG.icachansind = ORIEEG.icachansind;
+            EEG.chaninfo.icachansind = EEG.icachansind;
+        else
+            EEG = clearica(EEG);
+            labels = {tmplocs(icabad).labels};
+            for k = 1:length(labels)
+                if isempty(labels{k}), labels{k} = num2str(icabad(k)); end
+            end
+            warning(['eeg_interp: ICA decomposition removed because interpolated channel(s) were used to compute it:%s. ' ...
+                     'Subtract components before interpolating, or compute the ICA again.'], sprintf(' %s', labels{:}));
+        end
+    end
     if ~strcmpi(method, 'sphericalfast')
         EEG = eeg_checkset(EEG);
     end
@@ -488,3 +521,25 @@ for n = 1:maxn % 200
 end
 g = g/(4*pi);    
 
+function EEG = clearica(EEG)
+    EEG.icaweights = [];
+    EEG.icasphere = [];
+    EEG.icawinv = [];
+    EEG.icaact = [];
+    EEG.icachansind = [];
+    EEG.chaninfo.icachansind = [];
+    EEG.specicaact = [];
+    rej = {'icarejjp', 'icarejkurt', 'icarejmanual', 'icarejthresh', 'icarejconst', 'icarejfreq'};
+    for f = [rej strcat(rej, 'E') {'gcompreject'}]
+        if isfield(EEG.reject, f{1}), EEG.reject.(f{1}) = []; end
+    end
+    for f = {'icajp', 'icajpE', 'icakurt', 'icakurtE', 'compenta', 'compentr', ...
+             'compkurta', 'compkurtr', 'compkurtdist'}
+        if isfield(EEG.stats, f{1}), EEG.stats.(f{1}) = []; end
+    end
+    if isfield(EEG.etc, 'ic_classification')
+        EEG.etc = rmfield(EEG.etc, 'ic_classification');
+    end
+    if isfield(EEG, 'dipfit') && isfield(EEG.dipfit, 'model')
+        EEG.dipfit.model = [];
+    end
