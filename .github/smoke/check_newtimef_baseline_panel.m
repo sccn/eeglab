@@ -116,7 +116,8 @@ function check_enlarged_spectrum(panel)
   enlarged = gca;
   assert(enlarged ~= panel);
   label = enlarged.YLabel;
-  assert(isequal(label.String, panel.YLabel.String));
+  assert(strcmp(label.String, strjoin(cellstr(panel.YLabel.String), ' ')), ...
+    'The enlarged spectrum unit should fit on one line below the ticks');
   label.Units = 'normalized';
   pos = enlarged.Position;
   bounds = label.Extent;

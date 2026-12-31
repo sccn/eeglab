@@ -1740,12 +1740,12 @@ switch lower(g.plotersp)
                     labpos(2) = labpos(2) - labext(4)/4;
                 end
                 set(baselabel, 'HorizontalAlignment', 'right', 'Position', labpos)
-                % The enlarged spectrum has no neighbouring panels. Centre
-                % its label in a bottom margin with room for both lines.
-                axcopy(h(5), ['set(gca, "Position", [0.13 0.2 0.775 0.725]); ' ...
-                    'set(get(gca, "YLabel"), "Units", "normalized", "Position", [0.5 -0.24 0], ' ...
-                    '"HorizontalAlignment", "center", "VerticalAlignment", "bottom");'])
             end
+            % The enlarged spectrum has room for the unit on one line.
+            axcopy(h(5), ['set(gca, "Position", [0.13 0.2 0.775 0.725]); ' ...
+                'lab = get(gca, "YLabel"); set(lab, "String", strjoin(cellstr(get(lab, "String")), " "), ' ...
+                '"Units", "normalized", "Position", [0.5 -0.24 0], ' ...
+                '"HorizontalAlignment", "center", "VerticalAlignment", "bottom");'])
         end
 end
 
