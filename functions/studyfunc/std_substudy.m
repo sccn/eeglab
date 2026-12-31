@@ -143,6 +143,11 @@ end
 % -------------------------
 for index = 1:length(STUDY.cluster)
     STUDY.cluster(index).sets(:) = datcoresp(STUDY.cluster(index).sets(:));
+    % Many readers use only the first row, so keep a valid dataset there.
+    for i = 1:size(STUDY.cluster(index).sets,2)
+        col = STUDY.cluster(index).sets(:,i);
+        STUDY.cluster(index).sets(:,i) = [ col(~isnan(col)); col(isnan(col)) ];
+    end
     for i = size(STUDY.cluster(index).sets,2):-1:1
         if all(isnan(STUDY.cluster(index).sets(:,i)))
             STUDY.cluster(index).sets(:,i) = [];
