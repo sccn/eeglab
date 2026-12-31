@@ -459,11 +459,11 @@ else
         readopts = {'clusters', opt.clusters(index), 'datatype', opt.datatype, ...
             'component', opt.comps, 'singletrials', stats.singletrials, 'subbaseline', params.subbaseline, ...
             'timerange', params.timerange, 'freqrange', params.freqrange, 'design', opt.design, 'concatenate', params.concatenate};
-        if matchSubjects
-            [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo] = std_readdata(STUDY, ALLEEG, readopts{:});
-        else
-            [STUDY, allersp, alltimes, allfreqs, events, paramsersp] = std_readdata(STUDY, ALLEEG, readopts{:});
-        end
+        meanAfterLog = strcmpi(opt.datatype, 'ersp') && strcmpi(stats.singletrials, 'off');
+        if meanAfterLog, readopts(end+1:end+2) = {'componentmean', 'off'}; end
+        [STUDY, allersp, alltimes, allfreqs, events, paramsersp, ~, datainfo, cases] = std_readdata(STUDY, ALLEEG, readopts{:});
+        rows = [cases{:}];
+        split = any([rows.split]);
         if length(opt.clusters) > 1, try, subplot(nr,nc,index, 'align'); catch, subplot(nr,nc,index); end; end
         paramsersp = zscorescale(paramsersp);
         
@@ -485,13 +485,18 @@ else
                 paramsersp.singletrials = stats.singletrials;
                 paramsersp.commonbase   = params.subbaseline;
                 if matchSubjects
-                    allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, 1, true);
+                    if split
+                        allersp = subjectbaseline(allersp, alltimes, paramsersp, cases, 1, true);
+                    else
+                        allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, 1, true);
+                    end
                 else
                     allersp = newtimefbaseln(allersp, alltimes, paramsersp);
                 end
             else
                 paramsersp.singletrials = stats.singletrials;
-                allersp = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp, 'uniformoutput', false);
+                present = ~cellfun(@isempty, allersp);
+                allersp(present) = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp(present), 'uniformoutput', false);
             end
             % transform to log (except single trials)
             if strcmpi(stats.singletrials, 'off')
@@ -503,7 +508,11 @@ else
 
         % statistics
         % ----------
-        [pcond pgroup pinter] = std_stat(allersp, stats);
+        if split && meanAfterLog && isempty(opt.comps)
+            [allersp, cases] = std_componentmean(allersp, cases, 3);
+        end
+        [testdata, teststats] = std_pairedcases(allersp, cases, stats);
+        [pcond, pgroup, pinter] = std_stat(testdata, teststats);
         if (~isempty(pcond ) && (size( pcond{1},1) == 1 || size( pcond{1},2) == 1)) || ...
            (~isempty(pgroup) && (size(pgroup{1},1) == 1 || size(pgroup{1},2) == 1)), 
             pcond = {}; pgroup = {}; pinter = {}; 
@@ -545,14 +554,15 @@ else
 end
 
 % Match channels by subject and components by their rank within subject.
-% std_readdata uses the same component list across a subject's cells.
+% With separate ICAs only the same cluster column can share a baseline.
 % ----------------------------------------------------------------
 function data = subjectbaseline(data, times, params, info, nchan, components)
 
 if (isfield(params, 'baseline') && isnan(params.baseline(1))) || ...
         (isfield(params, 'powbase') && ~isnan(params.powbase(1))) || ...
         (isfield(params, 'trialbase') && strcmpi(params.trialbase, 'on'))
-    data = newtimefbaseln(data, times, params);
+    present = ~cellfun(@isempty, data);
+    data(present) = newtimefbaseln(data(present), times, params);
     return;
 end
 
@@ -560,6 +570,10 @@ end
 dims = repmat({':'}, 1, 2 + (nchan > 1));
 subjects = cell(size(data));
 for k = 1:numel(data)
+    if components && isfield(info{k}, 'key')
+        subjects{k} = {info{k}.key};
+        continue;
+    end
     if ~isfield(info{k}, 'subject') || numel(info{k}) ~= size(data{k}, numel(dims)+1)
         error('std_erspplot:SubjectInfo', 'Expected one subject ID per ERSP slice in design cell %d.', k);
     end

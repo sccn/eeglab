@@ -264,7 +264,7 @@ function [ STUDY, ALLEEG ] = std_preclust(STUDY, ALLEEG, cluster_ind, varargin)
             % select ica component ERPs
             % -------------------------
             case 'erp'
-                [STUDY, data, datatime] = std_readerp( STUDY, ALLEEG, 'design', NaN, 'clusters', cluster_ind, 'timerange', timewindow, 'datatype', 'erp', 'componentpol', 'off');
+                [STUDY, data, datatime] = std_readerp( STUDY, ALLEEG, 'design', NaN, 'clusters', cluster_ind, 'componentmean', 'off', 'timerange', timewindow, 'datatype', 'erp', 'componentpol', 'off');
                 % Filtering data to be plotted
                 if ~isempty(erpfilter), data = {myfilt(data{:}, 1000/(datatime(2)-datatime(1)), 0, erpfilter)}; end;       
                 data = data{1}';
@@ -272,7 +272,7 @@ function [ STUDY, ALLEEG ] = std_preclust(STUDY, ALLEEG, cluster_ind, varargin)
             % select ica component spectrum
             % -----------------------------
             case 'spec'
-                [STUDY, data] = std_readerp( STUDY, ALLEEG, 'design', NaN, 'clusters', cluster_ind, 'freqrange', freqrange, 'datatype', 'spec', 'componentpol', 'off');
+                [STUDY, data] = std_readerp( STUDY, ALLEEG, 'design', NaN, 'clusters', cluster_ind, 'componentmean', 'off', 'freqrange', freqrange, 'datatype', 'spec', 'componentpol', 'off');
                 data = data{1}';
                 
             % select ica scalp maps
@@ -349,7 +349,7 @@ function [ STUDY, ALLEEG ] = std_preclust(STUDY, ALLEEG, cluster_ind, varargin)
             % cluster on ica ersp / itc values
             % --------------------------------
             case  {'ersp', 'itc' }
-                [STUDY, data] = std_readersp( STUDY, ALLEEG, 'design', NaN, 'clusters', cluster_ind, 'timerange', timewindow, 'freqrange', freqrange, 'measure', strcom);
+                [STUDY, data] = std_readersp( STUDY, ALLEEG, 'design', NaN, 'clusters', cluster_ind, 'componentmean', 'off', 'timerange', timewindow, 'freqrange', freqrange, 'measure', strcom);
                 data = reshape(data{1}, [size(data{1},1)*size(data{1},2) size(data{1},3)])';
                 
         end
