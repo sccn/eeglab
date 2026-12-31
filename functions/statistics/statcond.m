@@ -54,6 +54,7 @@
 %                ttest2_cell function). Default is 'inhomegenous'.
 %   'surrog'   = surrogate data array (see output). The supplied number of
 %                draws overrides 'naccu'.
+%                Supplied draws determine the p-values for every 'method'.
 %   'stats'    = F- or T-value array (see output).
 %   'tail'     = ['one'|'two'] run one-tailed (F-test) or two tailed
 %                (T-test). This option is only relevant when using the
@@ -66,6 +67,7 @@
 %                the regular output. Allow to output mask and confidence
 %                intervals.
 %   'cluster'  = ['on'|'off'] cluster correction for multiple comparison.
+%                Requires 'method' set to 'perm' or 'bootstrap'.
 %                Only functional when alpha is set (if alpha is NaN, it
 %                sets it to 0.05) and for 1-way Anova or t-test. Returned
 %                pvals hold the cluster p value, (1 + number of surrogates
@@ -473,13 +475,13 @@ function [ ori_vals, df, pvals, surrogval ] = statcond( data, varargin );
     
     % compute p-values
     % ----------------
-    if ~strcmpi(g.method, 'param')
+    if ~strcmpi(g.method, 'param') || ~isempty(g.surrog)
         if iscell( surrogval )
             pvals{1} = stat_surrogate_pvals(surrogval{1}, ori_vals{1}, tail);
             pvals{2} = stat_surrogate_pvals(surrogval{2}, ori_vals{2}, tail);
             pvals{3} = stat_surrogate_pvals(surrogval{3}, ori_vals{3}, tail);
         else
-            if strcmpi(g.cluster, 'on')
+            if strcmpi(g.cluster, 'on') && ~strcmpi(g.method, 'param')
                 if isnan(g.alpha)
                     g.alpha = 0.05;
                     disp('Alpha value set to 0.05 automatically');
