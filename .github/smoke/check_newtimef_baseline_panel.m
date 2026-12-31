@@ -106,6 +106,16 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     check_enlarged_spectrum(left(k));
   end
   close all
+
+  % A two-condition plot must use the same units as the individual calls.
+  newtimef({dat, double(EEGep.data(2,:,:))}, args{:}, 'trialbase', 'full');
+  ax = findall(gcf, 'Type', 'axes');
+  left = ax(arrayfun(@(a) strcmp(a.XLabel.String, 'Frequency (Hz)'), ax));
+  assert(numel(left) == 3);
+  for k = 1:3
+    assert(isequal(left(k).YLabel.String(:), cases{6, 2}(:)));
+  end
+  close all
 end
 
 function check_enlarged_spectrum(panel)

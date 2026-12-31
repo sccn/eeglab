@@ -410,6 +410,28 @@
 
 function [P,R,mbase,timesout,freqs,Pboot,Rboot,alltfX,PA] = newtimef( data, frames, tlimits, Fs, varwin, varargin);
 
+% Keep the conversion flag private to the recursive condition calls.
+if nargin < 1
+    help newtimef;
+    return;
+end
+if nargin < 2, frames = []; end
+if nargin < 3, tlimits = []; end
+if nargin < 4, Fs = []; end
+if nargin < 5, varwin = []; end
+args = [{data, frames, tlimits, Fs, varwin} varargin];
+if nargout == 0
+    % A command may return the ERSP in ans or just print help.
+    newtimefcore(args{1:nargin});
+    if exist('ans', 'var'), P = ans; end
+    return;
+end
+out = cell(1, 9);
+[out{1:nargout}] = newtimefcore(args{1:nargin});
+[P, R, mbase, timesout, freqs, Pboot, Rboot, alltfX, PA] = out{:};
+
+function [P,R,mbase,timesout,freqs,Pboot,Rboot,alltfX,PA,mbaseindb] = newtimefcore(data, frames, tlimits, Fs, varwin, varargin)
+
 % Note: Above, PA is output of 'phsamp','on'
 
 % For future 'timewarp' keyword help: 'timewarp' 3rd element {colors} contains a
@@ -424,11 +446,6 @@ function [P,R,mbase,timesout,freqs,Pboot,Rboot,alltfX,PA] = newtimef( data, fram
 %        But here, we consider    Phase(Pyy) = 0 and |Pyy| = 1 -> Pxy = Pxx
 %        Giving, R = |Sum(Pxx)|/Sum(|Pxx|), the inter-trial coherence (ITC)
 %        Also called 'phase-locking factor' by Tallon-Baudry et al. (1996)
-
-if nargin < 1
-    help newtimef;
-    return;
-end
 
 % Read system (or directory) constants and preferences:
 % ------------------------------------------------------
@@ -908,8 +925,6 @@ end
 % compare 2 conditions 
 %%%%%%%%%%%%%%%%%%%%%%%
 if iscell(data)
-    % The two recursive calls return their spectra in the requested scale.
-    g.fullbaseindb = strcmpi(g.scale, 'log') && ~strcmpi(g.outputformat, 'old');
     if ~guicall && (strcmp(g.basenorm, 'on') || strcmp(g.trialbase, 'on'))  % ------------------------------------- Temporary fix for error when using
         error('EEGLAB error: basenorm and/or trialbase options cannot be used when processing 2 conditions');     % basenorm or trialbase with two conditions
     end
@@ -971,12 +986,13 @@ if iscell(data)
     
     verboseprintf(g.verbose,'\nRunning newtimef() on Condition 2 **********************\n\n');
     
-    [P2,R2,mbase2,timesout,freqs,Pboot2,Rboot2,alltfX2] = ...
-        newtimef( data{2}, frames, tlimits, Fs, g.cycles, 'plotitc', 'off', ...
+    [P2,R2,mbase2,timesout,freqs,Pboot2,Rboot2,alltfX2,~,mbaseindb] = ...
+        newtimefcore( data{2}, frames, tlimits, Fs, g.cycles, 'plotitc', 'off', ...
         'plotersp', 'off', vararginori{:}, 'lowmem', 'off', ...
         'timeStretchMarks', g.timeStretchMarks(:,cond_1_epochs+1:end), ...
         'timeStretchRefs', g.timeStretchRefs);
     
+    g.fullbaseindb = mbaseindb && ~strcmpi(g.outputformat, 'old');
     verboseprintf(g.verbose,'\nComputing difference **********************\n\n');
     
     % recompute power baselines
