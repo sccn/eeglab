@@ -5,28 +5,38 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     'plotitc', 'off', 'verbose', 'off'};
   logLabel = {'10*log10', '(\muV^{2})'};
   ratioLabel = {'power', 'ratio'};
+  absUnit = newtimefpowerunit(struct('scale', 'abs'));
+  fullRatio = 1.06363874297;
+  fullDB = 10*log10(fullRatio);
   % Options, spectrum label, powbase(5) from develop, ERSP unit.
   cases = {
     {},                                      logLabel, 30.4559508633, 'dB'
     {'baseline', [-500 0]},                  logLabel, 30.1263737687, 'dB'
-    {'scale', 'abs'},                        '\muV^{2}', 1110.69568928, '% of baseline'
+    {'scale', 'abs'},                        '\muV^{2}', 1110.69568928, absUnit
     {'basenorm', 'on'},                      '\muV^{2}', 1110.69568928, 'std.'
     {'trialbase', 'on'},                     ratioLabel, 1, 'dB'
-    {'trialbase', 'full'},                   ratioLabel, 1.06363874297, 'dB'
-    {'trialbase', 'full', 'scale', 'abs'},    ratioLabel, 1.06363874297, '% of baseline'
+    {'trialbase', 'full'},                   'dB', fullDB, 'dB'
+    {'trialbase', 'full', 'scale', 'abs'},    ratioLabel, fullRatio, absUnit
     {'trialbase', 'full', 'basenorm', 'on'}, 'std.', 0.00556043687513, 'std.'
     {'baseline', NaN},                       '', 1011.47858365, ''
     {'baseline', NaN, 'scale', 'abs'},       '', 1011.47858365, ''
     {'trialbase', 'on', 'powbase', []},      '\muV^{2}', [], 'dB'
+    {'trialbase', 'full', 'powbase', []},    'dB', fullDB, 'dB'
   };
   for k = 1:size(cases, 1)
     extra = cases{k, 1};
     figure('Units', 'pixels', 'Position', [100 100 560 420]);
     [~, ~, powbase] = newtimef(dat, args{:}, extra{:});
     if k == 1
-      % Supply the default log spectrum to the last case as an external baseline.
-      cases{end, 1}{end} = powbase;
-      cases{end, 3} = 10.^(powbase(5)/10);
+      cases{11, 1}{end} = powbase;
+      cases{11, 3} = 10.^(powbase(5)/10);
+    elseif k == 6
+      cases{12, 1}{end} = powbase;
+      % Before #1196 the log call plots a ratio and exponentiates it on reuse.
+      if abs(powbase(5) - fullRatio) <= 1e-6 * fullRatio
+        cases(6, 2:3) = {ratioLabel, fullRatio};
+        cases(12, 2:3) = {ratioLabel, 10.^(fullRatio/10)};
+      end
     end
 
     ax = findall(gcf, 'Type', 'axes');
@@ -77,6 +87,7 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   assert(panel(2) + bounds(2) - 1 >= headTop, 'Spectrum label overlaps the scalp map');
   assert(bounds(1) + bounds(3) <= panel(3) + 1, 'Spectrum label overlaps the ERSP traces');
   assert(strcmp(label.String, strjoin(logLabel, ' ')));
+  check_enlarged_spectrum(left);
   close all
 
   % Two conditions share the figure with their difference.
@@ -92,6 +103,23 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     bounds = label.Extent;
     panel = getpixelposition(left(k));
     assert(bounds(1) + bounds(3) <= panel(3) + 1, 'Spectrum label overlaps traces in panel %d', k);
+    check_enlarged_spectrum(left(k));
   end
   close all
+end
+
+function check_enlarged_spectrum(panel)
+  % Run the callback installed on the plotted spectrum, as a click would.
+  axes(panel);
+  trace = findobj(panel, 'Type', 'line');
+  eval(trace.ButtonDownFcn);
+  enlarged = gca;
+  assert(enlarged ~= panel);
+  label = enlarged.YLabel;
+  assert(isequal(label.String, panel.YLabel.String));
+  label.Units = 'normalized';
+  pos = enlarged.Position;
+  bounds = label.Extent;
+  assert(pos(2) + pos(4)*bounds(2) >= 0, 'Enlarged spectrum unit falls below the window');
+  close(gcf);
 end

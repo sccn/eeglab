@@ -908,6 +908,8 @@ end
 % compare 2 conditions 
 %%%%%%%%%%%%%%%%%%%%%%%
 if iscell(data)
+    % The two recursive calls return their spectra in the requested scale.
+    g.fullbaseindb = strcmpi(g.scale, 'log') && ~strcmpi(g.outputformat, 'old');
     if ~guicall && (strcmp(g.basenorm, 'on') || strcmp(g.trialbase, 'on'))  % ------------------------------------- Temporary fix for error when using
         error('EEGLAB error: basenorm and/or trialbase options cannot be used when processing 2 conditions');     % basenorm or trialbase with two conditions
     end
@@ -1412,6 +1414,7 @@ end
 
 % convert to log if necessary
 % ---------------------------
+mbaseindb = false; % true when mbase is converted to dB below
 if strcmpi(g.scale, 'log')
     if ~isnan( g.baseline(1) ) && ~isnan( mbase(1) ) && strcmpi(g.trialbase, 'off'), mbase = log10(mbase)*10; end
     P = 10 * log10(P);
@@ -1450,6 +1453,7 @@ if strcmpi(g.plotersp, 'on') || strcmpi(g.plotitc, 'on')
         ERP = mean(data,2);
     end
     if strcmpi(g.plottype, 'image')
+        g.fullbaseindb = mbaseindb;
         plottimef(P, R, Pboot, Rboot, ERP, freqs, timesout, mbase, maskersp, maskitc, g);
     else
         plotallcurves(P, R, Pboot, Rboot, ERP, freqs, timesout, mbase, g);
@@ -1736,6 +1740,11 @@ switch lower(g.plotersp)
                     labpos(2) = labpos(2) - labext(4)/4;
                 end
                 set(baselabel, 'HorizontalAlignment', 'right', 'Position', labpos)
+                % The enlarged spectrum has no neighbouring panels. Centre
+                % its label in a bottom margin with room for both lines.
+                axcopy(h(5), ['set(gca, "Position", [0.13 0.2 0.775 0.725]); ' ...
+                    'set(get(gca, "YLabel"), "Units", "normalized", "Position", [0.5 -0.24 0], ' ...
+                    '"HorizontalAlignment", "center", "VerticalAlignment", "bottom");'])
             end
         end
 end
@@ -1972,7 +1981,9 @@ colormap(g.colormap);
 
 % Unit of the baseline spectrum drawn to the left of the ERSP image
 function unit = basespecunit(g)
-if strcmpi(g.trialbase, 'off') || ~isnan(g.powbase(1))
+if strcmpi(g.trialbase, 'full') && g.fullbaseindb
+    unit = 'dB'; % log of a power ratio, including a reused full baseline
+elseif strcmpi(g.trialbase, 'off') || (strcmpi(g.trialbase, 'on') && ~isnan(g.powbase(1)))
     % Mean baseline power or the spectrum supplied in powbase
     if strcmpi(g.scale, 'log') && strcmpi(g.trialbase, 'off')
         unit = {'10*log10', '(\muV^{2})'};
