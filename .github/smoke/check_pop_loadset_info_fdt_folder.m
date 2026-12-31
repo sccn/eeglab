@@ -7,9 +7,9 @@ mkdir(other);
 source = {'filename', 'two.set', 'filepath', folder};
 pop_saveset(EEG, source{:}, 'savemode', 'twofiles');
 lastwarn('');
-info = pop_loadset(source{:}, 'loadmode', 'info');
+output = evalc('info = pop_loadset(source{:}, ''loadmode'', ''info'');');
 assert(strcmp(info.data, 'two.fdt'));
-assert(isempty(strfind(lastwarn, '.fdt file not found')));
+assert(isempty(strfind([output lastwarn], '.fdt file not found')));
 assert(isequal(eeg_getdatact(info), EEG.data));
 info = pop_loadset('filename', fullfile(folder, 'two.set'), 'loadmode', 'info');
 assert(strcmp(info.data, 'two.fdt'));
@@ -42,9 +42,10 @@ pop_saveset(EEG, source{:}, 'savemode', 'twofiles');
 copyfile(fullfile(folder, 'two.set'), other);
 addpath(folder);
 restorePath = onCleanup(@() rmpath(folder));
-lastwarn('');
-info = pop_loadset('filename', 'two.set', 'filepath', other, 'loadmode', 'info');
-assert(~isempty(strfind(lastwarn, '.fdt file not found')));
+% Octave can replace lastwarn with a backtrace warning during the load.
+missing = {'filename', 'two.set', 'filepath', other};
+output = evalc('info = pop_loadset(missing{:}, ''loadmode'', ''info'');');
+assert(~isempty(strfind(output, '.fdt file not found')));
 assert(strcmp(info.data, 'in set file'));
 clear restorePath
 clear cleanup
