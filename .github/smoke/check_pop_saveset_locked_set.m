@@ -58,7 +58,7 @@ if isunix
 
   assert(system(sprintf('ln -s nowhere.set "%s"', fullfile(folder, 'link.set'))) == 0);
   pop_saveset(EEG, 'filename', 'link.set', 'filepath', folder, 'savemode', 'twofiles');
-  assert(exist(fullfile(folder, 'nowhere.set'), 'file') == 2);
+  assert(exist(fullfile(folder, 'link.set'), 'file') == 2);
   assert(exist(fullfile(folder, 'link.fdt'), 'file') == 2);
 
   mkdir(fullfile(folder, 'fold.set'));
