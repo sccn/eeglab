@@ -430,7 +430,7 @@ if ~isempty(EEG.icaweights) && strcmpi(g.refica, 'on')
         disp('         the ICA decomposition has been removed');
         EEG.icaweights = [];
         EEG.icasphere  = [];
-    elseif length(EEG.icachansind) ~= nchans - length(g.exclude)
+    elseif length(EEG.icachansind) ~= nchans - length(unique(g.exclude))
         disp('Warning: some channels not used for ICA decomposition are used for rereferencing');
         disp('         the ICA decomposition has been removed');
         EEG.icaweights = [];

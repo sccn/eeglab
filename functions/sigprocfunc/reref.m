@@ -133,6 +133,7 @@ g = finputcheck(varargin, { 'icaweight'   'real'    []          [];
                             'keepref'    'string'  {'on','off' }             'off';
                             'elocs'      {'integer','struct'}  []            [] });
 if ischar(g), error(g); end
+g.exclude = unique(g.exclude); % the index shift below needs distinct channels in ascending order
 if ~isempty(g.icaweight)
     g.icaweights = g.icaweight;
 end
