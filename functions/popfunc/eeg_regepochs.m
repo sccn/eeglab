@@ -9,7 +9,7 @@
 %                   to its epoched descendents.
 % Usage:
 %     >> EEGout = eeg_regepochs(EEG); % use defaults
-%     >> EEGout = eeg_regepochs(EEG, 'key', val, ...); 
+%     >> [EEGout, indices] = eeg_regepochs(EEG, 'key', val, ...);
 %
 % Required input:
 %     EEG                 - EEG continuous data structure (EEG.trials = 1)
@@ -35,6 +35,8 @@
 % Outputs:
 %     EEGout              - the input EEG structure separated into consecutive 
 %                           epochs.
+%     indices             - positions of retained epochs in the list of matching
+%                           triggers before rejection. Empty if extraction is off.
 %
 % See also: POP_EDITEVENTVALS, POP_EPOCH, RMBASE
 %
@@ -67,7 +69,9 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function EEG = eeg_regepochs(EEG, varargin)
+function [EEG, indices] = eeg_regepochs(EEG, varargin)
+
+indices = [];
 
 if nargin < 1
     help eeg_regepochs;
@@ -189,7 +193,7 @@ EEG = pop_editeventvals( EEG, 'sort', {'latency' 0});
 if strcmpi(g.extractepochs, 'on')
     fprintf('Splitting the data into %d %2.2f-s epochs\n',nu,eplength); 
     setname = sprintf('%s - %g-s epochs', EEG.setname, g.recurrence);
-    EEG = pop_epoch( EEG, { g.eventtype }, g.limits, 'newname', ...
+    [EEG, indices] = pop_epoch( EEG, { g.eventtype }, g.limits, 'newname', ...
                                       setname, 'epochinfo', 'yes');
     % baseline zero the epochs
     % ------------------------
