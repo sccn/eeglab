@@ -264,11 +264,17 @@ if nargin<2
     
     % dealing with the new field
     %---------------------------
-    sub = 3;
-    if ~isempty( results{end-sub} )
-        args = { args{:}, results{end-sub}, results{end-sub+1} }; % file
+    if ~isempty( results{end-4} )
+        args = { args{:}, results{end-4}, results{end-3} }; % file or array
+        if ~isempty( results{end-3} )
+            args = { args{:}, [ results{end-4} 'type' ], fastif(results{end-2} == 1, 'Char', 'Num') };
+            newindex = length(allfields)+1;
+            if length(userdat) >= newindex && ~isempty( userdat{newindex} )
+                args = { args{:}, [ results{end-4} 'info' ], userdat{newindex} };
+            end
+        end
     end
-    
+
     % handle rename 
     % -------------
     if results{end-1} ~= 1, args = { args{:}, 'rename', [ allfields{results{end-1}-1} '->' results{end} ] }; end;  
@@ -338,7 +344,7 @@ for curfield = tmpfields'
                 % description of a field
                 % ----------------------     
                 fieldname = curfield{1}(1:infofield(end)-1);
-                indexmatch = strmatch( fieldname, allfields);
+                indexmatch = strmatch( fieldname, allfields, 'exact');
                 if isempty( indexmatch )
                     disp(['pop_editeventfield() warning: Field ' fieldname ' not found to add description, ignoring']);
                 else
@@ -357,7 +363,10 @@ for curfield = tmpfields'
                 else
                     fprintf('Updating the type of field "%s" to "Numerical"\n', fieldname);
                     for iEvent = 1:length(EEG.event)
-                        EEG.event(iEvent).(fieldname) = str2double(EEG.event(iEvent).(fieldname));
+                        tmpval = EEG.event(iEvent).(fieldname);
+                        if ~isnumeric(tmpval) || isempty(tmpval)
+                            EEG.event(iEvent).(fieldname) = str2double(tmpval);
+                        end
                     end
                 end
             else
