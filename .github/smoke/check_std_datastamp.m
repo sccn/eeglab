@@ -147,6 +147,14 @@ if ~exist('OCTAVE_VERSION', 'builtin')
     [~, vals2.(['c_' dtypes{i}])] = std_readdata(STUDY, ALLEEG, 'channels', chanLabels, 'datatype', dtypes{i});
     [~, vals2.(['k_' dtypes{i}])] = std_readdata(STUDY, ALLEEG, 'clusters', 1, 'datatype', dtypes{i});
   end
+  % The same request again, all subjects from the cache: same values and axes
+  for i = 1:numel(dtypes)
+    for what = { { 'channels', chanLabels } { 'clusters', 1 } }
+      [STUDYcache, first, x1, y1] = std_readdata(STUDY, ALLEEG, what{1}{:}, 'datatype', dtypes{i});
+      [~, again, x2, y2] = std_readdata(STUDYcache, ALLEEG, what{1}{:}, 'datatype', dtypes{i});
+      assert(isequaln(first, again) && isequaln(x1, x2) && isequaln(y1, y2));
+    end
+  end
   vals2.topo1 = std_readtopo(ALLEEG, 1, 1:4);
   vals2.topo2 = std_readtopo(ALLEEG, 2, 1:4);
   assert(isequal(bytes1, bytes2));

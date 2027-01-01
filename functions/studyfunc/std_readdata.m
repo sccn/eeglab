@@ -365,10 +365,6 @@ for iSubj = 1:length(subjectList)
                 if all(isnan(eventsTmp{iSubj}{iCond})), eventsTmp{iSubj}{iCond} = []; end
                 [dataTmp{iSubj}{iCond}, eventsTmp{iSubj}{iCond}] = processerpim(dataTmp{iSubj}{iCond}, eventsTmp{iSubj}{iCond}, xvals, params);
             end
-            nonEmptyCell = find( cellfun(@isempty, dataTmp{iSubj}) == 0);
-            if ~isempty(nonEmptyCell)
-                yvalsERPim = 1:size(dataTmp{iSubj}{nonEmptyCell(1)},1);
-            end
         elseif strcmpi(opt.datatype, 'custom')
             % Nothing to do for custom data, this is done at reading time
         else
@@ -378,6 +374,12 @@ for iSubj = 1:length(subjectList)
             end
         end
         STUDY.cache = eeg_cache(STUDY.cache, hashcode, { dataTmp{iSubj} xvals yvals eventsTmp{iSubj} params dataTmpSubj{iSubj} });
+    end
+    if strcmpi(opt.datatype, 'erpim') % read from the file or from the cache
+        nonEmptyCell = find( cellfun(@isempty, dataTmp{iSubj}) == 0);
+        if ~isempty(nonEmptyCell)
+            yvalsERPim = 1:size(dataTmp{iSubj}{nonEmptyCell(1)},1);
+        end
     end
     if ~isempty(lastLabels) && isfield(params, 'trialinfo'), params.trialinfo = lastLabels; end % params is the one of the last file
 end
