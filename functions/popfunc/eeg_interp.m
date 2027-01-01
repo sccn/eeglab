@@ -249,7 +249,7 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
             oldelocs  = EEG.chanlocs;
             % Avoid checking the original activations against a temporary channel subset.
             if ~isempty(EEG.icaweights) && ~isempty(badchans)
-                [EEG.icaweights, EEG.icasphere, EEG.icawinv, EEG.icaact, EEG.icachansind] = deal([]);
+                [EEG.icaweights, EEG.icasphere, EEG.icawinv, EEG.icaact, EEG.icachansind, EEG.specicaact] = deal([]);
             end
             EEG       = pop_select(EEG, 'nochannel', badchans);
             EEG.chanlocs = oldelocs;
@@ -396,6 +396,7 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
             EEG.icasphere = ORIEEG.icasphere;
             EEG.icawinv = ORIEEG.icawinv;
             EEG.icaact = ORIEEG.icaact;
+            EEG.specicaact = ORIEEG.specicaact;
             EEG.icachansind = ORIEEG.icachansind;
             EEG.chaninfo.icachansind = EEG.icachansind;
         else

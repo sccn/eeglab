@@ -86,7 +86,14 @@ for ch = [1 28]
   assert(isequal(out.icachansind, setdiff(1:32, ch)));
   assert(isequal(out.icaweights, reduced.icaweights));
 end
-for call = {{1, 'spherical', [100 200]}, {[]}, {2}, {EEGep.chanlocs(end:-1:1)}}
+% A range outside the recording also leaves the component spectra valid.
+logtext = evalc('out = eeg_interp(E, 1, ''spherical'', [100 200]);');
+assert(isequal(out.data, E.data));
+for f = [fields {'specicaact'}], assert(isequal(out.(f{1}), E.(f{1}))); end
+assert(isempty(strfind(logtext, 'ICA decomposition removed')));
+assert(isempty(strfind(logtext, 'ICA activities and weights mismatch')));
+
+for call = {{[]}, {2}, {EEGep.chanlocs(end:-1:1)}}
   args = call{1};
   logtext = evalc('out = eeg_interp(EEGep, args{:});');
   assert(isempty(strfind(logtext, 'ICA decomposition removed')));
