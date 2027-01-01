@@ -168,6 +168,7 @@ if isempty(g.components1)
             g.channels2 = { EEG.chanlocs(g.channels2).labels };
         end
         EEG.data = eeg_getdatact(EEG, 'channel', 1:EEG.nbchan, 'rmcomps', g.rmcomps);
+        origLabels = { EEG.chanlocs.labels };
         EEG = eeg_interp(EEG, g.interp, 'spherical');
     end
     g.indices1 = std_chaninds(EEG, g.channels1);
@@ -185,6 +186,10 @@ if ~isempty(g.components1)
     tmpdata = eeg_getdatact(EEG, 'component', [1:size(EEG(1).icaweights,1)]);
 elseif isempty(g.interp)
     tmpdata = eeg_getdatact(EEG, 'channel', 1:EEG.nbchan, 'rmcomps', g.rmcomps);
+elseif size(EEG.data, 1) < length(EEG.chanlocs)
+    % eeg_interp can add labels without rows when missing channels have no coordinates.
+    tmpdata = zeros(length(EEG.chanlocs), size(EEG.data, 2), size(EEG.data, 3), 'like', EEG.data);
+    tmpdata(ismember({ EEG.chanlocs.labels }, origLabels), :, :) = EEG.data;
 else
     tmpdata = EEG.data;
 end

@@ -235,6 +235,18 @@ assert(isequal(std_pac(M, restored{:}, 'interp', L, force{:}), std_pac(I, restor
 swapped = L;
 swapped([3 4]) = L([4 3]);
 assert(isequal(std_pac(EEG, pair{:}, 'interp', swapped, force{:}), ref));
+
+% A missing EOG1 without coordinates must not shift the recorded signals.
+M = pop_select(EEG, 'nochannel', {'EOG1'});
+for phase = {'Fz', L(end).labels}
+  pair = {'channels1', {'F3'}, 'channels2', phase};
+  [ref, a, b] = std_pac(M, pair{:}, force{:});
+  [got, c, d] = std_pac(M, pair{:}, 'interp', L, force{:});
+  assert(isequal(got, ref) && isequal(c, a) && isequal(d, b), ...
+    'Missing EOG1 changed F3 and %s PAC (max magnitude error %g)', ...
+    phase{1}, max(abs(abs(got(:)) - abs(ref(:)))));
+  assert(isequal(std_pac(M, pair{:}, 'interp', L, opt{:}, 'getparams', 'on'), ref));
+end
 clear cleanup
 
 function got = check_fresh(dataset, pair, opt)
