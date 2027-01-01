@@ -8,7 +8,9 @@
 %   filename - [string] file name
 %
 % Optional inputs:
-%   'channels'   - [integer array] list of channel indices
+%   'channels'   - [integer array] file indices in the requested order (default all).
+%                  Count Status but skip annotation channels. Events are
+%                  read from the full set of channels.
 %   'blockrange' - [min max] integer range of data blocks to import, in seconds.
 %                  Entering [0 3] will import the first three blocks of data.
 %                  Default is empty -> import all data blocks. 
@@ -19,7 +21,7 @@
 %  'uncalibrated' - ['on'|'off'] import uncalibrated data. Default is 'off'
 %  'blockepoch'  - ['on'|'off'] force importing continuous data. Default is 'on'
 %  'bdfeventmode' - [integer] see bdf2biosig_events function help. Default is 4.
-%  'ref'         - [integer] channel index or index(s) for the reference.
+%  'ref'         - [integer] reference indices within the selected channels.
 %                  Reference channels are not removed from the data,
 %                  allowing easy re-referencing. If more than one
 %                  channel, data are referenced to the average of the
@@ -236,7 +238,7 @@ for iFile = 1:length(filename)
     end
     EEG = biosig2eeglab(dat, DAT, interval, g.channels, strcmpi(g.importevent, 'on'), strcmpi(g.importannot, 'on'));
     
-    if strcmpi(g.rmeventchan, 'on') && strcmpi(dat.TYPE, 'BDF') && isfield(dat, 'BDF')
+    if isempty(g.channels) && strcmpi(g.rmeventchan, 'on') && strcmpi(dat.TYPE, 'BDF') && isfield(dat, 'BDF')
         if size(EEG.data,1) >= dat.BDF.Status.Channel
             disp('Removing event channel...');
             EEG.data(dat.BDF.Status.Channel,:) = [];
