@@ -241,6 +241,15 @@ try,
     EEG.saved = 'yes';
     if save_as_dat_file
         if ~ischar(EEG.data)
+            % Check the header before replacing the samples. dir ignores the MATLAB path.
+            setfile = fullfile(EEG.filepath, EEG.filename);
+            if exist(setfile, 'file') && ~isempty(dir(setfile))
+                fid = fopen(setfile, 'r+');
+                if fid == -1
+                    error('MATLAB:save:permissionDenied', 'Unable to write file %s: permission denied.', setfile);
+                end
+                fclose(fid);
+            end
             EEG.data = EEG.datfile;
             tmpdata = floatwrite( tmpdata, fullfile(EEG.filepath, EEG.data), 'ieee-le');
         end
