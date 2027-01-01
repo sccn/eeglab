@@ -4,7 +4,9 @@
 %          >> [pcond, pgroup, pinter, statscond, statsgroup, statsinter] = std_stat( data, 'key', 'val', ...)
 % Inputs:
 %  data  -  [cell array] mean data for each subject group and/or data
-%           condition. For example, to compute mean ERPs statistics from a
+%           condition. The last dimension holds cases (subjects, components
+%           or trials). Statistics are skipped if a single case is detected
+%           in any cell. For example, to compute mean ERPs statistics from a
 %           STUDY for epochs of 800 frames in two conditions from three
 %           groups of 12 subjects:
 %
@@ -141,7 +143,16 @@ end
 
 if ~isfield(opt, 'paired'), opt.paired = { 'off' 'off' }; end
 if isfield(opt, 'cluster'), error('Unknown parameter ''cluster'''); end
-if any(any(cellfun('size', data, 2)==1)), opt.groupstats = 'off'; opt.condstats = 'off'; end
+% the cases (subjects, components or trials) are in the last dimension. MATLAB
+% drops a last dimension of 1, so take the cell with the most dimensions
+ncases = cellfun('size', data, max(cellfun('ndims', data(:))));
+ncases(cellfun('isempty', data)) = 0; % as before, an empty cell does not turn the statistics off
+if any(ncases(:) == 1)
+    if strcmpi(opt.groupstats, 'on') || strcmpi(opt.condstats, 'on')
+        disp('No statistics: at least one design cell has a single case');
+    end
+    opt.groupstats = 'off'; opt.condstats = 'off';
+end
 if isempty(opt.eeglab.naccu)
     opt.eeglab.naccu = max(2000, ceil(40/min(opt.eeglab.alpha))); % max ignores NaN (no threshold)
 end
