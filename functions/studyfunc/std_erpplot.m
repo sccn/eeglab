@@ -301,7 +301,8 @@ if ~isempty(opt.channels)
         end
         unity = 'hzdev';
         meanspec = meanspec/count;
-        erpdata  = cellfun(@(x)bsxfun(@minus, x, meanspec), erpdata, 'uniformoutput', false);
+        filled   = ~cellfun(@isempty, erpdata);
+        erpdata(filled) = cellfun(@(x)bsxfun(@minus, x, meanspec), erpdata(filled), 'uniformoutput', false);
     end
 
     % compute statistics
