@@ -349,7 +349,7 @@ end
 
 % select trials
 % -------------
-if length(opt.trialindices) ~= EEG.trials
+if ~isequal(opt.trialindices(:).', 1:EEG.trials)
     data = data(:,:,opt.trialindices);
 end
 if ~isempty(opt.samples)
