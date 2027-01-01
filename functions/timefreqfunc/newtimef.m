@@ -438,6 +438,28 @@
 
 function [P,R,mbase,timesout,freqs,Pboot,Rboot,alltfX,PA] = newtimef( data, frames, tlimits, Fs, varwin, varargin);
 
+% Keep the conversion flag private to the recursive condition calls.
+if nargin < 1
+    help newtimef;
+    return;
+end
+if nargin < 2, frames = []; end
+if nargin < 3, tlimits = []; end
+if nargin < 4, Fs = []; end
+if nargin < 5, varwin = []; end
+args = [{data, frames, tlimits, Fs, varwin} varargin];
+if nargout == 0
+    % A command may return the ERSP in ans or just print help.
+    newtimefcore(args{1:nargin});
+    if exist('ans', 'var'), P = ans; end
+    return;
+end
+out = cell(1, 9);
+[out{1:nargout}] = newtimefcore(args{1:nargin});
+[P, R, mbase, timesout, freqs, Pboot, Rboot, alltfX, PA] = out{:};
+
+function [P,R,mbase,timesout,freqs,Pboot,Rboot,alltfX,PA,mbaseindb] = newtimefcore(data, frames, tlimits, Fs, varwin, varargin)
+
 % Note: Above, PA is output of 'phsamp','on'
 
 % For future 'timewarp' keyword help: 'timewarp' 3rd element {colors} contains a
@@ -452,11 +474,6 @@ function [P,R,mbase,timesout,freqs,Pboot,Rboot,alltfX,PA] = newtimef( data, fram
 %        But here, we consider    Phase(Pyy) = 0 and |Pyy| = 1 -> Pxy = Pxx
 %        Giving, R = |Sum(Pxx)|/Sum(|Pxx|), the inter-trial coherence (ITC)
 %        Also called 'phase-locking factor' by Tallon-Baudry et al. (1996)
-
-if nargin < 1
-    help newtimef;
-    return;
-end
 
 % Read system (or directory) constants and preferences:
 % ------------------------------------------------------
@@ -997,12 +1014,13 @@ if iscell(data)
     
     verboseprintf(g.verbose,'\nRunning newtimef() on Condition 2 **********************\n\n');
     
-    [P2,R2,mbase2,timesout,freqs,Pboot2,Rboot2,alltfX2] = ...
-        newtimef( data{2}, frames, tlimits, Fs, g.cycles, 'plotitc', 'off', ...
+    [P2,R2,mbase2,timesout,freqs,Pboot2,Rboot2,alltfX2,~,mbaseindb] = ...
+        newtimefcore( data{2}, frames, tlimits, Fs, g.cycles, 'plotitc', 'off', ...
         'plotersp', 'off', vararginori{:}, 'lowmem', 'off', ...
         'timeStretchMarks', g.timeStretchMarks(:,cond_1_epochs+1:end), ...
         'timeStretchRefs', g.timeStretchRefs);
     
+    g.fullbaseindb = mbaseindb && ~strcmpi(g.outputformat, 'old');
     verboseprintf(g.verbose,'\nComputing difference **********************\n\n');
     
     % recompute power baselines
@@ -1499,6 +1517,7 @@ if strcmpi(g.plotersp, 'on') || strcmpi(g.plotitc, 'on')
         ERP = mean(data,2);
     end
     if strcmpi(g.plottype, 'image')
+        g.fullbaseindb = mbaseindb;
         plottimef(P, R, Pboot, Rboot, ERP, freqs, timesout, mbase, maskersp, maskitc, g);
     else
         plotallcurves(P, R, Pboot, Rboot, ERP, freqs, timesout, mbase, g);
@@ -1573,6 +1592,7 @@ switch lower(g.plotitc)
         end
 end
 
+plotmap = (~isempty(g.topovec)) && strcmpi(g.plotitc, 'on') && strcmpi(g.plotersp, 'on');
 if g.plot
     % verboseprintf(g.verbose, '\nNow plotting...\n');
     set(gcf,'DefaultAxesFontSize',g.AXES_FONT)
@@ -1696,8 +1716,10 @@ switch lower(g.plotersp)
 
         if isnan(g.baseline)              % Ramon :for bug 1657
             E = zeros(size(freqs));
+            baseunit = ''; % the zero line is a placeholder
         else
             E = mbase;
+            baseunit = basespecunit(g);
         end
 
         if ~isnan(E(1))
@@ -1754,11 +1776,40 @@ switch lower(g.plotersp)
             else
                 set(gca,'xdir','normal');
             end
-            ylabel(g.unitpower)
+            % Only one line fits between the spectrum and the scalp map.
+            smallfont = iscell(baseunit);
+            if plotmap && smallfont
+                baseunit = strjoin(baseunit, ' ');
+            end
+            baselabel = ylabel(baseunit);
+            if smallfont || plotmap
+                set(baselabel, 'FontSize', 7)
+            end
             tick = get(h(5),'YTick');
             if (length(tick)>2)
                 set(h(5),'YTick',[tick(1) ; tick(end-1)])
             end
+            % Keep the label clear of the traces and their first time tick.
+            set(baselabel, 'Units', 'normalized')
+            labext = get(baselabel, 'Extent');
+            if plotmap || labext(1) + labext(3) > 1
+                labpos = get(baselabel, 'Position');
+                if plotmap
+                    % Leave a small gap above the map, whose top is at -0.1.
+                    labpos(1:2) = [0.9 -0.095/height];
+                    set(baselabel, 'VerticalAlignment', 'bottom')
+                else
+                    % Fit between the preceding subplot's unit and ITC title.
+                    labpos(1) = 0.35;
+                    labpos(2) = labpos(2) - labext(4)/4;
+                end
+                set(baselabel, 'HorizontalAlignment', 'right', 'Position', labpos)
+            end
+            % The enlarged spectrum has room for the unit on one line.
+            axcopy(h(5), ['set(gca, "Position", [0.13 0.2 0.775 0.725]); ' ...
+                'lab = get(gca, "YLabel"); set(lab, "String", strjoin(cellstr(get(lab, "String")), " "), ' ...
+                '"Units", "normalized", "Position", [0.5 -0.24 0], ' ...
+                '"HorizontalAlignment", "center", "VerticalAlignment", "bottom");'])
         end
 end
 
@@ -1962,7 +2013,7 @@ end %switch
 %
 %%%%%%%%%%%%%%% plot a TOPOPLOT %%%%%%%%%%%%%%%%%%%%%%%
 %
-if (~isempty(g.topovec)) && strcmpi(g.plotitc, 'on') && strcmpi(g.plotersp, 'on')
+if plotmap
     
     if strcmp(g.plotersp,'off')
         h(12) = axes('Position',[-.207 .95 .2 .14].*s+q); % place the scalp map at top-left
@@ -1991,6 +2042,23 @@ if g.plot
     try, axcopy(gcf); catch, end
 end
 colormap(g.colormap);
+
+% Unit of the baseline spectrum drawn to the left of the ERSP image
+function unit = basespecunit(g)
+if strcmpi(g.trialbase, 'full') && g.fullbaseindb
+    unit = 'dB'; % log of a power ratio, including a reused full baseline
+elseif strcmpi(g.trialbase, 'off') || (strcmpi(g.trialbase, 'on') && ~isnan(g.powbase(1)))
+    % Mean baseline power or the spectrum supplied in powbase
+    if strcmpi(g.scale, 'log') && strcmpi(g.trialbase, 'off')
+        unit = {'10*log10', '(\muV^{2})'};
+    else
+        unit = '\muV^{2}';
+    end
+elseif strcmpi(g.basenorm, 'on')
+    unit = 'std.';
+else
+    unit = {'power', 'ratio'};
+end
 
 % ---------------
 % Plotting curves
