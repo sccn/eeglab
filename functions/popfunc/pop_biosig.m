@@ -373,19 +373,22 @@ else
     fprintf('Reading data in %s format (file will be mapped to memory so this may take a while)...\n', dat.TYPE);
     inc = ceil(250000/(dat.NS*dat.SPR)); % 1Mb block
     
-    if isempty(blockrange), blockrange = [0 dat.NRec]; end
+    allrecords = isempty(blockrange);
+    if allrecords, blockrange = [0 dat.NRec]; end
     blockrange(2) = min(blockrange(2), dat.NRec);
     allblocks = [blockrange(1):inc:blockrange(end)];
+    if allblocks(end) < blockrange(2), allblocks(end+1) = blockrange(2); end
     count = 1;
     for bind = 1:length(allblocks)-1
         TMPDAT=sread(dat, (allblocks(bind+1)-allblocks(bind))*dat.Dur, allblocks(bind)*dat.Dur);
         if bind == 1
             DAT = mmo([], [size(TMPDAT,2) (allblocks(end)-allblocks(1))*dat.SPR]);
         end
-        DAT(:,count:count+length(TMPDAT)-1) = TMPDAT';
-        count = count+length(TMPDAT);
+        DAT(:,count:count+size(TMPDAT,1)-1) = TMPDAT';
+        count = count+size(TMPDAT,1);
     end
     sclose(dat);
+    if allrecords, blockrange = []; end
 end
 
 if ~isempty(blockrange)
