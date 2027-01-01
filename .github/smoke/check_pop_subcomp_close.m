@@ -29,6 +29,11 @@ function answer(t, ~, existing, action, started)
     if toc(started) > 30
       t.UserData(end+1,:) = {'timeout', labels};
       delete(fig);
+    elseif ~strcmp(fig.Visible, 'on')
+      continue;
+    elseif ~isappdata(fig, 'seenByTimer')
+      % Let questdlg2 enter waitfor before changing UserData.
+      setappdata(fig, 'seenByTimer', true);
     elseif ismember('Cancel', labels) && isempty(fig.UserData)
       t.UserData(end+1,:) = {fig.Name, labels};
       if size(t.UserData, 1) == 1 && strcmp(action, 'Close')
