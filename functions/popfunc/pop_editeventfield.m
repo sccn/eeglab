@@ -385,6 +385,7 @@ for curfield = tmpfields'
 		                      allfields = { curfield{1} };
                               EEG.event = eeg_eventformat(EEG.event, 'struct', allfields);
                               EEG.event = recomputelatency( EEG.event, 1:length(EEG.event), EEG.srate, g.timeunit);
+                              EEG.eventdescription = {}; % the old descriptions belong to the deleted events
                               EEG = eeg_checkset(EEG, 'makeur');
 		                 case 'no' % match existing fields
 		                           % ---------------------
