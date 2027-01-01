@@ -573,7 +573,7 @@ if ~isempty(g.time) || ~isempty(g.notime)
         newevent = [];
         count = 1;
         if ~isempty(epochevent)
-            newevent = EEG.event(1);
+            newevent = EEG.event([]); % no event, same fields
             for index=1:EEG.trials
                 for indexevent = epochevent{index}
                     newevent(count)         = EEG.event(indexevent);
