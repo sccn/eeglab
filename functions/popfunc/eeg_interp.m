@@ -443,7 +443,7 @@ Gsph  = computeg(xbad,ybad,zbad,xelec,yelec,zelec,params);
 
 % compute solution for parameters C
 % ---------------------------------
-meanvalues = mean(values); 
+meanvalues = mean(values, 1);
 values = values - repmat(meanvalues, [size(values,1) 1]); % make mean zero
 
 values = [values;zeros(1,numpoints)];
@@ -457,7 +457,7 @@ allres = zeros(newchans, numpoints);
 % apply results
 % -------------
 for j = 1:size(Gsph,1)
-    allres(j,:) = sum(C .* repmat(Gsph(j,:)', [1 size(C,2)]));        
+    allres(j,:) = sum(C .* repmat(Gsph(j,:)', [1 size(C,2)]), 1);
 end
 allres = allres + repmat(meanvalues, [size(allres,1) 1]);
 
