@@ -45,7 +45,8 @@
 %  setinds  - [cell array] index of the dataset for each cell member in
 %             datavals. Could be ambiguous if datasets are merged in the 
 %             datavals array (the setinds will then contain the index of 
-%             one of the datasets).
+%             one of the datasets). When requesting datainfo, setinds is
+%             empty if any measure file lacks dataset indices.
 %  datainfo - [cell array] trial and participant info corresponding to the 
 %             datavals array.
 %
@@ -356,6 +357,11 @@ for iSubj = 1:length(subjectList)
 end
 if strcmpi(opt.datatype, 'erpim')
     yvals = yvalsERPim;
+    if strcmpi(opt.singletrials, 'off')
+        for iSubj = 1:length(dataTmpSubj)
+            for iCond = 1:length(dataTmpSubj{iSubj}(:)), if ~isempty(dataTmpSubj{iSubj}{iCond}), dataTmpSubj{iSubj}{iCond} = dataTmpSubj{iSubj}{iCond}(1); end; end
+        end
+    end
 end
 fprintf('\n');
 
@@ -458,17 +464,21 @@ end
 
 % fix setinds index
 if nargout > 6
-    datainfo = reorganizedatastruct(dataTmpSubj);
-    try
+    [datainfo, hasIndices] = reorganizedatastruct(dataTmpSubj, subjectList(correspInd));
+    for iCell = 1:numel(datainfo) % data without trial info, unlike a cell without data
+        hasIndices = hasIndices && (~isempty(datainfo{iCell}) || isempty(datavals{iCell}));
+    end
+    if hasIndices
         setinds = cell(size(datainfo));
-        for k = 1:numel(datainfo)
-            if isempty(datavals{k}) && isempty(datainfo{k})
-                continue;
+        for iCell = 1:numel(datainfo)
+            if ~isempty(datainfo{iCell})
+                setinds{iCell} = [datainfo{iCell}.index];
             end
-            setinds{k} = [datainfo{k}.index];
         end
-    catch
+    elseif nargout == 7
         error('Error generating dataset indices, either remove the setinds output or recompute your measures')
+    else
+        setinds = [];
     end
 end
 
@@ -522,10 +532,10 @@ function datavals = reorganizedata(dataTmp, dim)
 
 % reorganize data struct
 % ---------------
-function [datavals,setinds] = reorganizedatastruct(dataTmp)
+function [datavals,hasIndices] = reorganizedatastruct(dataTmp, subjects)
     nonEmptyCell = find( cellfun(@isempty, dataTmp) == 0);
     datavals = cell(size(dataTmp{nonEmptyCell(1)}));
-    setinds  = cell(size(dataTmp{nonEmptyCell(1)}));
+    hasIndices = true;
         
     % copy data
     for iItem=1:length(dataTmp{nonEmptyCell(1)}(:)') % conditions * group
@@ -533,7 +543,12 @@ function [datavals,setinds] = reorganizedatastruct(dataTmp)
         for iCase = 1:length(dataTmp) % subjects
             if ~isempty(dataTmp{iCase}{iItem})
                 numItems = length(dataTmp{iCase}{iItem});
-                setinds{iItem}(end+1) = iCase;
+                % Measures before 2024.0 lack subject and dataset indices.
+                % The subject is known from the read, even for cached components.
+                if isstruct(dataTmp{iCase}{iItem}) && ~isfield(dataTmp{iCase}{iItem}, 'subject')
+                    [dataTmp{iCase}{iItem}.subject] = deal(subjects{iCase});
+                end
+                hasIndices = hasIndices && isfield(dataTmp{iCase}{iItem}, 'index');
                 if isstruct(dataTmp{iCase}{iItem}) && ~isempty(datavals{iItem})
 
                     % handle special case of dissimilar structures
