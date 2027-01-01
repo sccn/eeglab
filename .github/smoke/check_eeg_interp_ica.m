@@ -25,6 +25,7 @@ for k = 1:length(calls)
               names '. Subtract components before interpolating, or compute the ICA again.'];
   logtext = evalc('out = eeg_interp(inputEEG, args{:});');
   assert(length(strfind(logtext, 'ICA decomposition removed')) == 1);
+  assert(isempty(strfind(logtext, 'ICA activities and weights mismatch')));
   assert(~isempty(strfind(regexprep(logtext, '\s+', ' '), expected)));
   plain = inputEEG;
   for f = fields, plain.(f{1}) = []; end
@@ -51,6 +52,15 @@ for k = 1:length(calls)
     assert(~isfield(R.dipfit, 'model') || isempty(R.dipfit.model));
   end
 end
+
+% Empty ICA indices mean all channels. Report the number if the label is empty.
+allchans = E;
+allchans.icachansind = [];
+allchans.chaninfo.icachansind = [];
+allchans.chanlocs(1).labels = '';
+logtext = evalc('out = eeg_interp(allchans, [3 1]);');
+assert(isempty(out.icaweights));
+assert(~isempty(strfind(regexprep(logtext, '\s+', ' '), 'used to compute it: 1 F3.')));
 
 % Interpolating outside the ICA must preserve the original channel numbers.
 B = EEGep;
@@ -80,6 +90,7 @@ for call = {{1, 'spherical', [100 200]}, {[]}, {2}, {EEGep.chanlocs(end:-1:1)}}
   args = call{1};
   logtext = evalc('out = eeg_interp(EEGep, args{:});');
   assert(isempty(strfind(logtext, 'ICA decomposition removed')));
+  assert(isempty(strfind(logtext, 'ICA activities and weights mismatch')));
   assert(isequal(out.data(out.icachansind,:,:), EEGep.data));
   for f = fields(1:4), assert(isequal(out.(f{1}), EEGep.(f{1}))); end
   if ~isstruct(args{1}), assert(isequal(out.icachansind, EEGep.icachansind)); end
@@ -87,5 +98,6 @@ end
 logtext = evalc('[out, com] = pop_interp(EEGep, 1, ''spherical'');');
 assert(isempty(out.icaweights) && isempty(com));
 assert(length(strfind(logtext, 'ICA decomposition removed')) == 1);
+assert(isempty(strfind(logtext, 'ICA activities and weights mismatch')));
 logtext = evalc('eeg_getdatact(pop_select(EEGep, ''nochannel'', 10), ''interp'', EEGep.chanlocs);');
 assert(isempty(strfind(logtext, 'ICA decomposition removed')));

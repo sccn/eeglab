@@ -247,6 +247,10 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
             EEG.nbchan = length(goodchans);
         else
             oldelocs  = EEG.chanlocs;
+            % Avoid checking the original activations against a temporary channel subset.
+            if ~isempty(EEG.icaweights) && ~isempty(badchans)
+                [EEG.icaweights, EEG.icasphere, EEG.icawinv, EEG.icaact, EEG.icachansind] = deal([]);
+            end
             EEG       = pop_select(EEG, 'nochannel', badchans);
             EEG.chanlocs = oldelocs;
             disp('Interpolating missing channels...');
