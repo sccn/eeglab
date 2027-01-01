@@ -100,46 +100,30 @@ if iscell(fileBaseName)
             [measureDataTmp{iFile}, parameters, measureRange1, measureRange2, eventsTmp{iFile}, trialInfoTmp{iFile}] = std_readfile(fileBaseName{iFile}, varargin{:});
         end
     
-        % get the size of each session cond x group and sum 3rd dim (trials) for each cond and group
-        % ignore empty cells; these are always trials, even when processing subjects
-        measureData = cell(size(measureDataTmp{1})); % cond x group
-        sz          = cell(size(measureDataTmp{1})); % cond x group
-        trialInfo   = cell(size(measureDataTmp{1})); % cond x group
-        for iSess = 1:length(measureDataTmp) % scan session
-            szTmp = cellfun(@size, measureDataTmp{iSess}, 'uniformoutput', false); 
-            for iCond = 1:length(sz(:))
-                if szTmp{iCond}(1) ~= 0
-                    if isempty(sz{iCond})
-                        sz{iCond} = szTmp{iCond};
-                    else
-                        sz{iCond}(2) = sz{iCond}(2)+szTmp{iCond}(2);
-                    end
-                end
-            end
-        end
-        for iCond = 1:length(sz(:))
-            trialInfo{  iCond} = [];
-            if isempty(sz{iCond})
-                measureData{iCond} = [];
-            else
-                measureData{iCond} = zeros(sz{iCond});
-            end
+        % Time-frequency files store frequencies x times x trials x channels.
+        % A single selected trial may leave only two dimensions.
+        [~, ~, ext] = fileparts(fileBaseName{1});
+        trialDim = 2;
+        if any(strcmpi(ext, { '.dattimef' '.icatimef' })) || any(strcmpi('timef', varargin))
+            trialDim = 3;
         end
 
-        % combine arrays
-        events = eventsTmp{1};
-        for iCond = 1:length(measureDataTmp{1}(:))
-            pointer = 1; 
+        measureData = cell(size(measureDataTmp{1}));
+        trialInfo   = cell(size(measureDataTmp{1}));
+        events      = eventsTmp{1};
+        for iCond = 1:numel(measureData)
+            sessData = {};
             for iSess = 1:length(measureDataTmp)
                 if ~isempty(measureDataTmp{iSess}{iCond})
-                    % when trials concatenate them
-                    measureData{iCond}(:, pointer:pointer+size(measureDataTmp{iSess}{iCond},2)-1,:,:) = measureDataTmp{iSess}{iCond};
+                    % Mixed inputs would make cat round double values to single.
+                    sessData{end+1} = double(measureDataTmp{iSess}{iCond});
                     trialInfo{iCond} = [ trialInfo{iCond} trialInfoTmp{iSess}{iCond} ];
-                    pointer = pointer + size(measureDataTmp{iSess}{iCond},2);
                 end
             end
+            if ~isempty(sessData)
+                measureData{iCond} = cat(trialDim, sessData{:});
+            end
         end
-        
         return
     else
         fileBaseName = fileBaseName{1};
