@@ -781,25 +781,15 @@ end
 % ------------
 if ~isempty(EEG.icachansind)
     
-    rmchans = setdiff_bc( EEG.icachansind, g.channel ); % channels to remove
-    
-    % channel sub-indices
-    % -------------------
-    icachans = 1:length(EEG.icachansind);
-    for index = length(rmchans):-1:1
-        chanind           = find(EEG.icachansind == rmchans(index));
-        icachans(chanind) = [];
-    end
-        
-    % new channels indices
-    % --------------------
-    count   = 1;
+    % Keep rows of icawinv in the original ICA channel order
+    % ------------------------------------------------------
+    icachans = find(ismember(EEG.icachansind(:)', g.channel));
+
+    % Map each retained ICA channel to its new data row
+    % -------------------------------------------------
     newinds = [];
-    for index = 1:length(g.channel)
-        if any(EEG.icachansind == g.channel(index))
-            newinds(count) = index;
-            count          = count+1;
-        end
+    for index = 1:length(icachans)
+        newinds(index) = find(g.channel == EEG.icachansind(icachans(index)));
     end
     EEG.icachansind = newinds;
     
