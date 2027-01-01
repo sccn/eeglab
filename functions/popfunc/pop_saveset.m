@@ -242,7 +242,13 @@ try,
     if save_as_dat_file
         if ~ischar(EEG.data)
             EEG.data = EEG.datfile;
-            tmpdata = floatwrite( tmpdata, fullfile(EEG.filepath, EEG.data), 'ieee-le');
+            [~, ~, datext] = fileparts(EEG.data);
+            if strcmpi(datext, '.dat') && isa(tmpdata, 'single')
+                % Legacy .dat stores one channel at a time. Keep tmpdata in its original shape.
+                floatwrite( reshape(tmpdata, EEG.nbchan, EEG.pnts*EEG.trials)', fullfile(EEG.filepath, EEG.data), 'ieee-le');
+            else
+                tmpdata = floatwrite( tmpdata, fullfile(EEG.filepath, EEG.data), 'ieee-le');
+            end
         end
     end
     
