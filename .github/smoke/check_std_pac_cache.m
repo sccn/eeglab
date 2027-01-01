@@ -185,6 +185,68 @@ catch err
   message = err.message;
 end
 assert(strcmp(message, 'Cannot compute PAC for components and channels at the same time'));
+
+% Restoring FPz moves F3 and Fz from rows 2 and 3 to rows 3 and 4.
+L = EEG.chanlocs;
+M = pop_select(EEG, 'nochannel', {'FPz'});
+I = eeg_interp(M, L, 'spherical');
+pair = {'channels1', {'F3'}, 'channels2', {'Fz'}};
+other = {'channels1', {'EOG1'}, 'channels2', {'F3'}};
+force = [opt {'recompute', 'on'}];
+file = fullfile(folder, 'S1.datpac');
+[ref, a, b] = std_pac(M, pair{:}, force{:});
+[got, c, d] = std_pac(M, pair{:}, 'interp', L, force{:});
+saved = load('-mat', file);
+assert(isequal(size(got), [4 25]) && ~isreal(got) && all(isfinite(got(:))));
+assert(isequal(got, ref) && isequal(c, a) && isequal(d, b), ...
+  'Restoring FPz changed F3 and Fz PAC (max magnitude error %g)', max(abs(abs(got(:)) - abs(ref(:)))));
+assert(isequal(double(saved.chan3_4_pac), ref));
+assert(isequal(saved.chanlabels1, {'F3'}) && isequal(saved.chanlabels2, {'Fz'}));
+[direct, c, d] = std_pac(I, pair{:}, force{:});
+assert(isequal(direct, ref) && isequal(c, a) && isequal(d, b));
+assert(~isequal(got, std_pac(I, other{:}, force{:})));
+
+% A file with only the old row numbers must miss, even for getparams.
+std_pac(I, other{:}, 'interp', L, force{:});
+request = [pair {'interp', L} opt];
+[miss, ~, ~, params] = std_pac(M, request{:}, 'getparams', 'on');
+assert(isempty(miss) && ~isempty(params) && ~ismember('chan3_4_pac', who('-file', file)));
+assert(isequal(std_pac(M, request{:}), ref));
+
+% Changing F3 under the same filename must invalidate the interpolated pair.
+doubled = M;
+doubled.data(2,:,:) = M.data(2,:,:) * 2;
+doubled.icaact = [];
+doubled = eeg_checkset(doubled);
+assert(isempty(std_pac(doubled, request{:}, 'getparams', 'on')));
+check_fresh(doubled, pair, [{'interp', L} opt]);
+
+std_pac(I, 'channels1', {'EOG1','F3'}, 'channels2', {'F3','Fz'}, 'interp', L, force{:});
+saved = load('-mat', file);
+saved.chan3_4_pac(1) = 12345;
+std_savedat(file, saved);
+hit = std_pac(M, request{:});
+assert(hit(1) == 12345);
+assert(isequal(std_pac(M, request{:}, 'getparams', 'on'), hit));
+
+assert(isequal(std_pac(M, 'channels1', 2, 'channels2', 3, 'interp', L, force{:}), ref));
+restored = {'channels1', {'FPz'}, 'channels2', {'Fz'}};
+assert(isequal(std_pac(M, restored{:}, 'interp', L, force{:}), std_pac(I, restored{:}, force{:})));
+swapped = L;
+swapped([3 4]) = L([4 3]);
+assert(isequal(std_pac(EEG, pair{:}, 'interp', swapped, force{:}), ref));
+
+% A missing EOG1 without coordinates must not shift the recorded signals.
+M = pop_select(EEG, 'nochannel', {'EOG1'});
+for phase = {'Fz', L(end).labels}
+  pair = {'channels1', {'F3'}, 'channels2', phase};
+  [ref, a, b] = std_pac(M, pair{:}, force{:});
+  [got, c, d] = std_pac(M, pair{:}, 'interp', L, force{:});
+  assert(isequal(got, ref) && isequal(c, a) && isequal(d, b), ...
+    'Missing EOG1 changed F3 and %s PAC (max magnitude error %g)', ...
+    phase{1}, max(abs(abs(got(:)) - abs(ref(:)))));
+  assert(isequal(std_pac(M, pair{:}, 'interp', L, opt{:}, 'getparams', 'on'), ref));
+end
 clear cleanup
 
 function got = check_fresh(dataset, pair, opt)
