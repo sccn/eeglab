@@ -301,6 +301,14 @@ for index=1:length(EEG)
     EEG(index).saved = 'justloaded';
 end
 
+% name the file in the history command instead of writing the whole dataset
+% -------------------------------------------------------------------------
+if ~isempty(g.eeg)
+    indEEG = 2*find(strcmpi(options(1:2:end), 'eeg'))-1;
+    options([indEEG indEEG+1]) = [];
+    options = [ { 'filename' g.eeg.filename 'filepath' g.eeg.filepath } options ];
+end
+
 command = sprintf('EEG = pop_loadset(%s);', vararg2str(options));
 return;
 
