@@ -254,6 +254,9 @@ try,
         EEG.datfile = [];
     end
     
+    % Store the samples in the .set file instead of the memory map.
+    if isa(EEG.data, 'mmo'), EEG.data = EEG.data(:,:,:); end
+
     v73 = eeg_v73flags;
     if strcmpi(g.version, '7')
         disp('Version 7 MAT format is no longer used, saving in v6 format (automatic v7.3 over 2 GB)');
