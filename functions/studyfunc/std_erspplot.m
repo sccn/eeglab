@@ -264,7 +264,9 @@ if ~isempty(opt.channels)
     % 'concatenate', params.concatenate NOT TAKEN INTO ACCOUNT
     paramsersp = zscorescale(paramsersp);
     
-    if strcmpi(opt.datatype, 'ersp') && strcmpi(params.subbaseline, 'off')
+    % Keep the design grid intact and select power and subject IDs together.
+    populated = find(~cellfun(@isempty, allersp));
+    if strcmpi(opt.datatype, 'ersp') && ~isempty(populated) && strcmpi(params.subbaseline, 'off')
         if  strcmpi(stats.singletrials, 'off')
             % rational for baseline
             % - no baseline calculation or log transformation at reading time (except single trial baseline if any)
@@ -272,7 +274,7 @@ if ~isempty(opt.channels)
             % - otherwise, do so after baseline removal
             paramsersp.singletrials = stats.singletrials;
             paramsersp.commonbase   = params.subbaseline;
-            [allersp,basesamples,basevals] = newtimefbaseln(allersp, alltimes, paramsersp);
+            allersp(populated) = newtimefbaseln(allersp(populated), alltimes, paramsersp);
         else
             opt.subbaseline = 'on';
             disp('Warning: when using single-trial statistics, a common baseline is forced across all conditions');
@@ -288,7 +290,7 @@ if ~isempty(opt.channels)
     
     % average single trials
     % ---------------------
-    if strcmpi(opt.datatype, 'ersp')
+    if strcmpi(opt.datatype, 'ersp') && ~isempty(populated)
         if  strcmpi(params.subbaseline, 'on')
             disp('Computing common baseline has changed since EEGLAB 14: averaging baselines is now');
             disp('performed before log-transformation of the baseline - in a similar way that baseline'); 
@@ -297,13 +299,13 @@ if ~isempty(opt.channels)
             paramsersp.singletrials = stats.singletrials;
             paramsersp.commonbase   = params.subbaseline;
             if matchSubjects
-                allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, length(opt.channels), false);
+                allersp(populated) = subjectbaseline(allersp(populated), alltimes, paramsersp, datainfo(populated), length(opt.channels), false);
             else
-                allersp = newtimefbaseln(allersp, alltimes, paramsersp);
+                allersp(populated) = newtimefbaseln(allersp(populated), alltimes, paramsersp);
             end
         else
             paramsersp.singletrials = stats.singletrials;
-            allersp = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp, 'uniformoutput', false);
+            allersp(populated) = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp(populated), 'uniformoutput', false);
         end
         % transform to log (except single trials where the transformation
         % is after taking the average - which is after doing stats
@@ -362,8 +364,10 @@ if ~isempty(opt.channels)
     if strcmpi(stats.singletrials, 'on')
         % For ITC this is optional but it does not change anything
         if strcmpi(opt.datatype, 'ersp')
-            if ndims(allersp{1}) == 4, for ind = 1:length(allersp(:)), allersp{ind} = mean(allersp{ind},4); end; end
-            if ndims(allersp{1}) == 3, for ind = 1:length(allersp(:)), allersp{ind} = mean(allersp{ind},3); end; end
+            for ind = populated(:)'
+                if ndims(allersp{ind}) == 4, allersp{ind} = mean(allersp{ind}, 4); end
+                if ndims(allersp{ind}) == 3, allersp{ind} = mean(allersp{ind}, 3); end
+            end
             if strcmpi(opt.datatype, 'ersp') && (~isfield(paramsersp, 'scale') || strcmpi(paramsersp.scale, 'log'))
                 allersp = cellfun(@(x)10*log10(x), allersp, 'uniformoutput', false);
             end
@@ -407,9 +411,9 @@ if ~isempty(opt.channels)
                                           'chanlocs', locs, 'threshold', alpha, 'titles', alltitles, 'effect', stats.effect);
         else
             if length(locs) > 1, opt.plottopo = 'on'; else opt.plottopo = 'off'; end
-            if length(locs) == 1 && size(allersp{1},3) > 1
+            if length(locs) == 1 && ~isempty(populated) && size(allersp{populated(1)}, 3) > 1
                 % channels should be in 3rd dim; reshape data to put subjects in the 4th dim if number of channels is 1 
-                for index = 1:length(allersp(:))
+                for index = populated(:)'
                     allersp{index} = reshape(allersp{index}, size(allersp{index},1), size(allersp{index},2), 1, size(allersp{index},3));
                 end
             end
