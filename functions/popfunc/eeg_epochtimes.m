@@ -3,7 +3,7 @@
 %                  eeg_checkset resets EEG.xmin and EEG.times to start at 0.
 %
 % Usage:
-%   >> times = eeg_epochtimes(EEG);
+%   >> [times, reason] = eeg_epochtimes(EEG);
 %
 % Inputs:
 %   EEG   - EEGLAB dataset structure
@@ -11,6 +11,8 @@
 % Outputs:
 %   times - latency vector in milliseconds, or [] when EEG has one trial
 %           without a valid EEG.etc.oneepoch record.
+%   reason - why the record is invalid, or '' for valid times, several
+%            epochs or an absent record.
 %
 % Author: Arnaud Delorme, SCCN, INC, UCSD, 2026
 %
@@ -43,9 +45,10 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function times = eeg_epochtimes(EEG)
+function [times, reason] = eeg_epochtimes(EEG)
 
 times = [];
+reason = '';
 if nargin < 1
   help eeg_epochtimes;
   return;
@@ -57,27 +60,36 @@ if EEG.trials > 1
   times = EEG.times;
   return;
 end
-if EEG.trials ~= 1 || EEG.pnts < 1
+if ~isfield(EEG, 'etc') || ~isstruct(EEG.etc) || numel(EEG.etc) ~= 1 || ~isfield(EEG.etc, 'oneepoch')
   return;
 end
-if ~isfield(EEG, 'etc') || ~isstruct(EEG.etc) || ~isfield(EEG.etc, 'oneepoch')
+if EEG.trials ~= 1 || EEG.pnts < 1
+  reason = 'the number of points or the sampling rate of the data changed';
   return;
 end
 r = EEG.etc.oneepoch;
-if ~isstruct(r) || numel(r) ~= 1 || ~all(isfield(r, {'xmin' 'xmax' 'pnts' 'srate'}))
+fields = {'xmin' 'xmax' 'pnts' 'srate'};
+if ~isstruct(r) || numel(r) ~= 1 || ~all(isfield(r, fields))
+  reason = 'it is not a structure with xmin, xmax, pnts and srate';
   return;
 end
-if ~isnumeric(r.xmin) || numel(r.xmin) ~= 1 || ~isnumeric(r.xmax) || numel(r.xmax) ~= 1 ...
-    || ~isnumeric(r.pnts) || numel(r.pnts) ~= 1 || ~isnumeric(r.srate) || numel(r.srate) ~= 1
-  return;
+for k = 1:numel(fields)
+  value = r.(fields{k});
+  if ~isnumeric(value) || numel(value) ~= 1 || ~isreal(value) || ~isfinite(value)
+    reason = sprintf('its field %s is not one finite number', fields{k});
+    return;
+  end
 end
 if ~isequal(double(r.pnts), double(EEG.pnts)) || ~isequal(double(r.srate), double(EEG.srate))
+  reason = 'the number of points or the sampling rate of the data changed';
   return;
 end
 if round((double(r.xmax) - double(r.xmin)) * double(r.srate)) + 1 ~= double(EEG.pnts)
+  reason = 'its time limits do not match its number of points';
   return;
 end
 if isfield(EEG, 'event') && ~isempty(EEG.event) && isfield(EEG.event, 'type') && ~isempty(eeg_findboundaries(EEG.event))
+  reason = 'the data contain a boundary event';
   return;
 end
 times = linspace(double(r.xmin) * 1000, double(r.xmax) * 1000, double(EEG.pnts));
