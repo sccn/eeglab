@@ -30,7 +30,9 @@
 %                  bands on the shared panel. {default: 'apart'}
 %   'subtractsubjectmean' - ['on'|'off'] subtract individual subject mean
 %                  from each spectrum before plotting and computing
-%                  statistics. Default is 'off'.
+%                  statistics. Default is 'off'. Design cells with data must have
+%                  the same number of subjects unless single trial statistics
+%                  are used.
 %   'averagechan' - ['rms'|'on'|'off'] average data channels when several are
 %                  selected ('on') or compute root mean square ('rms').
 %

@@ -290,10 +290,16 @@ if ~isempty(opt.channels)
         count    = 0;
         for iSpec = 1:length(erpdata(:))
             if ~isempty(erpdata{iSpec})
-                if count == 0, meanspec = zeros(size(erpdata{iSpec},1),1); end
+                if count == 0
+                    cellsize = size(erpdata{iSpec});
+                    meanspec = zeros(cellsize(1),1);
+                end
                 if strcmpi(stats.singletrials, 'on')
                     meanspec = meanspec + mean(erpdata{iSpec},2);
                 else
+                    if ~isequal(size(erpdata{iSpec}), cellsize)
+                        error('subtractsubjectmean requires matching subject counts across design cells');
+                    end
                     meanspec = meanspec + erpdata{iSpec};
                 end
                 count = count+1;
