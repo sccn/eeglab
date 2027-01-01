@@ -677,11 +677,29 @@ else
                 end
                 if ~isempty( args{ curfield+1 } )
                     allrad = [ chans.sph_radius ];
+                    % Keep fiducials in the list. A nested pop_chanedit returns only data channels.
+                    [~, ~, chans] = eeg_checkchanlocs(chans);
+                    % As in 'transform', give polar-only locations 3-D coordinates first.
+                    polaronly = find(~cellfun('isempty', { chans.theta }) & ~cellfun('isempty', { chans.radius }) & cellfun('isempty', { chans.X }));
+                    if ~isempty(polaronly)
+                        meanrad = mean([ chans.sph_radius ]);
+                        if isempty([ chans.sph_radius ]), meanrad = 85; end % default head radius
+                        for ind = polaronly
+                            if isempty(chans(ind).sph_radius), chans(ind).sph_radius = meanrad; end
+                        end
+                        chans(polaronly) = convertlocs(chans(polaronly), 'topo2cart');
+                    end
+                    indices = find(~cellfun('isempty', { chans.theta }) & ~cellfun('isempty', { chans.X })); % as in readlocs
                     if length(unique(allrad)) <= 1 % already spherical
-                        chans = pop_chanedit(chans, 'transform', [ 'sph_radius = ' num2str( args{ curfield+1 } ) ';' ]);
+                        for ind = indices
+                            chans(ind).sph_radius = args{ curfield+1 };
+                        end
                     else % non-spherical, finding best match
                         factor = args{ curfield+1 } / mean(allrad);
-                        chans = pop_chanedit(chans, 'transform', [ 'sph_radius = sph_radius*' num2str( factor ) ';' ]);
+                        for ind = indices
+                            if isempty(chans(ind).sph_radius), chans(ind).sph_radius = 85; end % default head radius
+                            chans(ind).sph_radius = chans(ind).sph_radius * factor;
+                        end
                         disp('Warning: electrodes do not lie on a sphere. Sphere model fitting for');
                         disp('         dipole localization will work but generate many warnings');
                     end
