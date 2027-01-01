@@ -283,6 +283,9 @@ if length(comp1) > 1 || length(comp2) > 1
     for index1 = 1:length(comp1)
         for index2 = 1:length(comp2)
             [tmppac, freqs, timevals, params] = std_readpac(filename, prefix, comp1(index1), comp2(index2), timewindow, freqrange);
+            if index1 == 1 && index2 == 1
+                pacvals = zeros([length(comp1) length(comp2) size(tmppac)]);
+            end
             pacvals(index1,index2,:,:,:) = tmppac;
         end
     end
@@ -308,6 +311,9 @@ end
 pacall = double(tmppac.(name));
 tlen = length(tmppac.times);
 flen = length(tmppac.freqs);
+if flen == 1 && isequal(size(pacall), [tlen 1])
+    pacall = pacall.'; % Squeezed when saved with one frequency
+end
 
 % select plotting or clustering time/freq range
 % ---------------------------------------------
