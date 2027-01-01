@@ -195,6 +195,7 @@ if strcmpi(g.savemode, 'resave')
     if isfield(EEG, 'datfile')
         if ~isempty(EEG.datfile)
             save_as_dat_file = 1;
+            option_savetwofiles = true; % Keep the two file format on resave.
         end
     end
     if ischar(EEG.data) && ~save_as_dat_file % data in .set file
