@@ -115,12 +115,13 @@ if iscell(fileBaseName)
             sessData = {};
             for iSess = 1:length(measureDataTmp)
                 if ~isempty(measureDataTmp{iSess}{iCond})
-                    sessData{end+1} = measureDataTmp{iSess}{iCond};
+                    % Mixed inputs would make cat round double values to single.
+                    sessData{end+1} = double(measureDataTmp{iSess}{iCond});
                     trialInfo{iCond} = [ trialInfo{iCond} trialInfoTmp{iSess}{iCond} ];
                 end
             end
             if ~isempty(sessData)
-                measureData{iCond} = double(cat(trialDim, sessData{:}));
+                measureData{iCond} = cat(trialDim, sessData{:});
             end
         end
         return

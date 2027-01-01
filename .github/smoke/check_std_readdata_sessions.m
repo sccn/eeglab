@@ -8,9 +8,11 @@ parameters = {'baseline', NaN};
 designvar = struct('label', 'kind', 'value', {{'rare'}});
 for ext = {'.dattimef', '.daterp', '.datspec'}
   isTF = strcmp(ext{1}, '.dattimef');
-  cases = [3 2];
-  if isTF, cases = [3 3; 3 2; 1 2; 2 1; 1 1; 0 3]; end
-  for counts = cases'
+  % Selected trial counts and the session stored as double (0 for neither).
+  cases = [3 2 0; 3 2 1; 3 2 2];
+  if isTF, cases = [cases; 3 3 0; 1 2 0; 2 1 0; 1 1 0; 0 3 0]; end
+  for testCase = cases'
+    counts = testCase(1:2);
     expected = [];
     ids = [];
     for s = 1:2
@@ -23,6 +25,8 @@ for ext = {'.dattimef', '.daterp', '.datspec'}
       freqs = 1:4;
       for c = 1:2
         x = reshape(single(EEGep.data(c, 1:20, trials)), 4, 5, n);
+        % Division by three gives values that lose precision in single.
+        if s == testCase(3), x = double(x) / 3; end
         if isTF
           values = complex(x, -x);
         else
@@ -38,13 +42,14 @@ for ext = {'.dattimef', '.daterp', '.datspec'}
       else
         selected = cat(3, chan1, chan2);
       end
+      selected = double(selected);
       if s == 1, expected = selected; else expected = cat(2 + isTF, expected, selected); end
     end
     for nc = 1:2
       args = {'channels', labels(1:nc), 'designvar', designvar};
       [d, ~, ~, ~, ~, info] = std_readfile(files, args{:});
       if isTF, ref = expected(:, :, :, 1:nc); else ref = expected(:, :, 1:nc); end
-      assert(isa(d{1}, 'double') && isequal(d{1}, double(ref)));
+      assert(isa(d{1}, 'double') && isequal(d{1}, ref));
       assert(isequal([info{1}.id], ids));
       if isTF
         base = {fullfile(folder, '1'), fullfile(folder, '2')};
