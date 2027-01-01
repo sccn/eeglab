@@ -282,7 +282,7 @@ end
 
 % set file name and path
 % ----------------------
-if length(EEG) == 1
+if length(EEG) == 1 && isempty(g.eeg)
     tmpfilename = g.filename{1};
     if isempty(g.filepath)
         [g.filepath tmpfilename ext] = fileparts(tmpfilename);
