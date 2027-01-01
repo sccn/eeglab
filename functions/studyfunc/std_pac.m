@@ -12,10 +12,10 @@
 %                  for phase in PAC {default|[]: all }
 %   'channels1'  - [numeric vector or cell array of channel labels] channels 
 %                  in the EEG structure for spectral amplitude in PAC 
-%                  {default|[]: no channels}
+%                  {default: all channels if channels2 is given}
 %   'channels2'  - [numeric vector or cell array of channel labels] channels 
 %                  in the EEG structure for phase in PAC 
-%                  {default|[]: no channels}
+%                  {default: all channels if channels1 is given}
 %   'freqs'      - [minHz maxHz] the PAC frequency range to compute power.
 %                  {default: 12 to EEG sampling rate divided by 2}
 %   'cycles'     - [wavecycles (factor)]. If 0 -> DFT (constant window length 
@@ -119,7 +119,10 @@ if ischar(g), error(g); end
 
 % checking input parameters
 % -------------------------
-if isempty(g.components1) && isempty(g.channels1)
+if ~isempty(g.components2) && ~isempty(g.channels2)
+    error('Cannot compute PAC for components and channels at the same time');
+end
+if isempty(g.components1) && isempty(g.channels1) && isempty(g.channels2)
     if isempty(EEG(1).icaweights)
         error('EEG.icaweights not found');
     end
@@ -139,6 +142,7 @@ if ~isempty(g.components1)
     prefix = 'comp';
     fileext = 'icapac';
 else
+    if isempty(g.channels1), g.channels1 = {}; end
     g.indices1 = std_chaninds(EEG, g.channels1);
     g.indices2 = std_chaninds(EEG, g.channels2);
     prefix = 'chan';
@@ -211,7 +215,7 @@ all_pac.datatype   = 'PAC';
 all_pac.parameters = tmpparams;
 all_pac.pacinput   = pacinput;
 
-if ~isempty(g.channels1)
+if strcmp(prefix, 'chan')
     all_pac.rmcomps = g.rmcomps;
     all_pac.interp = g.interp;
     if ~isempty(EEG(1).chanlocs)
