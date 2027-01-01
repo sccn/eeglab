@@ -16,6 +16,9 @@
 %     method   - [string] method used for interpolation (default is 'spherical').
 %                'invdist'/'v4' uses inverse distance on the scalp
 %                'spherical' uses superfast spherical interpolation. 
+%                'sphericalfast' uses the same interpolation as 'spherical'
+%                but skips pop_select and eeg_checkset. It returns double
+%                data and leaves the ICA fields unchanged.
 %                'sphericalKang' uses Kang et al. 2015 parameters 
 %                'spacetime' uses griddata3 to interpolate both in space 
 %                and time (very slow and cannot be interrupted).
@@ -24,10 +27,11 @@
 %                the start time and the second element is the end time.
 %     params   - [1x3 array] Parameters [lambda m n]. Defaults are
 %                'spherical'     -> lambda=0, m = 4, n =7 (Perin et al., 1989)
+%                'sphericalfast' uses the same defaults as 'spherical'.
 %                'sphericalKang' -> lambda=1e-8, m = 3 , n = 50 (Kang et al., 2015)
-%                if the 'params' input is used, then a spherical
-%                interpolation is used with these parameters (method is
-%                ignored). See also https://github.com/sccn/eeglab/issues/500
+%                With explicit parameters, the method is set to 'spherical'
+%                unless it is 'sphericalfast'.
+%                See also https://github.com/sccn/eeglab/issues/500
 % Output: 
 %     EEGOUT   - data set with bad electrode data replaced by
 %                interpolated data
@@ -37,7 +41,7 @@
 %       polynomials with up to 500 iteration.                  .
 %       The interpolation is computed in double precision whatever the class
 %       of EEG.data. The class of the output data follows the option_single
-%       option as before.
+%       option except for 'sphericalfast', which returns double data.
 %       The 'invdist' and 'spacetime' methods convert theta from degrees to
 %       radians before the planar projection. Earlier versions used theta in
 %       degrees, so the output of these two methods differs from them
@@ -98,7 +102,7 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         t_range = [ORIEEG.xmin ORIEEG.xmax];
     end
     if nargin < 5
-        if strcmpi(method, 'spherical')
+        if strcmpi(method, 'spherical') || strcmpi(method, 'sphericalfast')
             params = [0 4 7];
         elseif strcmpi(method, 'sphericalKang')
             params = [1e-8 3 50];
@@ -109,7 +113,9 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
         if length(params) ~=3 
             error('parameters array must have 3 elements')
         end
-        method = 'spherical';
+        if ~strcmpi(method, 'sphericalfast')
+            method = 'spherical';
+        end
     end
 
     % check channel structure
