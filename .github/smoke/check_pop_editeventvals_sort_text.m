@@ -40,3 +40,19 @@ for iCase = 1:size(cases, 1)
 end
 EEGo = pop_editeventvals(EEG, 'sort', {'position' 0});
 assert(length(EEGo.event) == nEv);
+
+% A label in a single cell stays wrapped in the event, for either sort key.
+EEGs = EEG;
+EEGs.event = EEG.event(1:4);
+[EEGs.event.condition] = deal({'beta'}, {'charlie'}, {'alpha'}, {'delta'});
+[EEGs.event.block] = deal(2, 1, 2, 1);
+EEGo = pop_editeventvals(EEGs, 'sort', {'condition' 0});
+assert(isequaln(EEGo.event, EEGs.event([3 1 2 4])));
+EEGo = pop_editeventvals(EEGs, 'sort', {'block' 0 'condition' 0});
+assert(isequaln(EEGo.event, EEGs.event([2 4 3 1])));
+
+% Unsupported values report the failure and keep the original order.
+[EEGs.event.condition] = deal(struct('value', 1));
+msg = evalc('EEGo = pop_editeventvals(EEGs, ''sort'', {''condition'' 0});');
+assert(~isempty(strfind(msg, 'Sorting failed. Check that selected fields contain uniform value format.')));
+assert(isequaln(EEGo.event, EEGs.event));

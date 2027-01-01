@@ -629,16 +629,19 @@ function strval = reformat( val, latencycondition, trialcondition, eventnum)
 % sort also empty values
 % ----------------------
 function [X, I] = mysort(tmparray)
-    isempt = cellfun(@isempty, tmparray);
-    if all(isempt | cellfun(@(x) isnumeric(x) || islogical(x), tmparray))
-        tmparray(isempt) = { 0 };
-        if all(cellfun(@numel, tmparray) == 1), tmparray = [ tmparray{:} ]; end
-    else % text, or text mixed with numbers: sort as text
-        tmparray(isempt) = { '' };
-        nochar = ~cellfun(@ischar, tmparray);
-        tmparray(nochar) = cellfun(@num2str, tmparray(nochar), 'uniformoutput', false);
-    end
     try
+        % Unwrap single cells in the sort keys only.
+        wrapped = cellfun(@(x) iscell(x) && isscalar(x), tmparray);
+        tmparray(wrapped) = cellfun(@(x) x{1}, tmparray(wrapped), 'uniformoutput', false);
+        isempt = cellfun(@isempty, tmparray);
+        if all(isempt | cellfun(@(x) isnumeric(x) || islogical(x), tmparray))
+            tmparray(isempt) = { 0 };
+            if all(cellfun(@numel, tmparray) == 1), tmparray = [ tmparray{:} ]; end
+        else % text, or text mixed with numbers: sort as text
+            tmparray(isempt) = { '' };
+            nochar = ~cellfun(@ischar, tmparray);
+            tmparray(nochar) = cellfun(@num2str, tmparray(nochar), 'uniformoutput', false);
+        end
         [X, I] = sort(tmparray);
     catch
         disp('Sorting failed. Check that selected fields contain uniform value format.');
