@@ -15,6 +15,7 @@
 %   'saveold'     - ['filename'] filename in which to save the old dataset
 %   'savenew'     - ['filename'] filename in which to save the new dataset
 %   'retrieve'    - [index] retrieve the old dataset (ignore recent changes)
+%   'groupremoval' - [0|1] replace the selection with surviving datasets {0}
 %   'guistring'   - ['string'] text for the GUI
 %
 % Note: Calls EEG_STORE which may modify the variable ALLEEG 
@@ -124,11 +125,11 @@ com = sprintf('[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, %s); ', vararg2
     'guistring',     'string',   { },              'What do you want to do with the new dataset?';
     'retrieve'       'integer'  []                 [];
     'study'          'integer'  [0 1]              0;
+    'groupremoval'   'integer'  [0 1]              0;
                     }, 'pop_newset', 'ignore');
 if ischar(g), error(g); end
 eeglab_options;
-if isempty(g.retrieve) && length(OLDSET) > 1 && length(EEG) < length(OLDSET) && ...
-        (isempty(EEG) || ~strcmpi(EEG(1).saved, 'justloaded'))
+if g.groupremoval && isempty(g.retrieve) && length(OLDSET) > 1 && length(EEG) < length(OLDSET)
     % A group operation dropped recordings. Reuse the selected slots.
     CURRENTSET = OLDSET(1:length(EEG));
     for k = 1:length(EEG)

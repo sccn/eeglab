@@ -121,8 +121,7 @@ if nargin < 2
     help std_makedesign;
     return;
 end
-reconciled = ~isempty(STUDY) && isfield(STUDY, 'datasetinfo') && length(ALLEEG) < length(STUDY.datasetinfo);
-if reconciled
+if ~isempty(STUDY) && isfield(STUDY, 'datasetinfo') && length(ALLEEG) < length(STUDY.datasetinfo)
     [STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);
 end
 if isempty(ALLEEG)
@@ -185,8 +184,12 @@ opt = finputcheck(varargin,  {'variable1'     'string'    []     defdes.variable
                               'defaultdesign' 'string'    { 'on','off','forceoff'} fastif(nargin < 3, 'on', 'off') }, ...
                               'std_makedesign', 'ignore');
 if ischar(opt), error(opt); end
-if reconciled && ~isempty(opt.subjselect)
+% A previous step such as std_maketrialinfo may already have updated the STUDY.
+if ~isempty(opt.subjselect) && isfield(STUDY, 'etc') && isfield(STUDY.etc, 'removed_datasets')
     opt.subjselect = intersect(opt.subjselect, { STUDY.datasetinfo.subject }, 'stable');
+    if isempty(opt.subjselect)
+        error('std_makedesign:noSubjects', 'None of the selected subjects have recordings left in the STUDY.');
+    end
 end
 if ~isempty(opt.dataselect), opt.datselect = opt.dataselect; end
 if strcmpi(opt.variable1, 'none'), opt.variable1 = ''; end

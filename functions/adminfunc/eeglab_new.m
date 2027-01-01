@@ -42,14 +42,27 @@ functionsEEGLAB = { 'pop_chanedit' 'pop_editset' 'pop_comment' 'pop_headplot' 'p
               'pop_roi_connect' 'pop_importmff' 'pop_roi_activity' 'pop_eegstats' };
 
 posEqual = find('=' == LASTCOM);
-if ~isempty(LASTCOM) && (~isempty(EEG) || length(CURRENTSET) > 1) ...
+% Only group processing reports removed datasets. A merge or import can
+% also return fewer datasets than were selected.
+groupRemoval = ~isempty(LASTCOM) && length(CURRENTSET) > 1 && length(EEG) < length(CURRENTSET) && ...
+    (isempty(EEG) || (isfield(EEG(1).etc, 'removed_datasets') && ~strcmpi(EEG(1).saved, 'justloaded')));
+if groupRemoval
+    if isempty(EEG)
+        eegh(LASTCOM);
+    else
+        EEG = eegh(LASTCOM, EEG);
+    end
+    [ALLEEG, EEG, CURRENTSET, LASTCOM] = pop_newset(ALLEEG, EEG, CURRENTSET, 'groupremoval', 1);
+    eegh(LASTCOM);
+    disp('Done');
+elseif ~isempty(LASTCOM) && ~isempty(EEG) ...
         && ~isempty(posEqual) ...
         && contains(LASTCOM(1:posEqual(1)), 'EEG') ... % when no equal sign found, do not create new datasets
         && ~contains(LASTCOM, functionsEEGLAB) ... % when using one of the functions in the list, do not create new datasets
         && ~exist('DEBUG_EEGLAB_MENUS', 'var') % when in debug menu mode, do not create new datasets (see eeglab_execmenu)
 
     % Here the dataset was modified 
-    if ~isempty(EEG), EEG = eegh(LASTCOM, EEG); end
+    EEG = eegh(LASTCOM, EEG);
     [ALLEEG, EEG, CURRENTSET, LASTCOM] = pop_newset(ALLEEG, EEG, CURRENTSET, 'study', ~isempty(STUDY)+0);
     eegh(LASTCOM);
     disp('Done');
@@ -59,15 +72,10 @@ elseif ~isempty(LASTCOM)
 
     % Here the dataset was not modified (plotting only) 
     if ~isempty(EEG), EEG = eegh(LASTCOM, EEG); end
-    if length(CURRENTSET) > 1 && length(EEG) < length(CURRENTSET)
-        [ALLEEG, EEG, CURRENTSET, LASTCOM] = pop_newset(ALLEEG, EEG, CURRENTSET, 'gui', 'off');
-        eegh(LASTCOM);
-    else
-        [ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, CURRENTSET);
-        if ~isempty(posEqual) && contains(LASTCOM(1:posEqual(1)), 'EEG')
-            % dataset modified, store in history
-            eegh('[ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, CURRENTSET);');
-        end
+    [ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, CURRENTSET);
+    if ~isempty(posEqual) && contains(LASTCOM(1:posEqual(1)), 'EEG')
+        % dataset modified, store in history
+        eegh('[ALLEEG, EEG, CURRENTSET] = eeg_store(ALLEEG, EEG, CURRENTSET);');
     end
     eeglab('redraw');
     % even though EEG is modified by eegh call, do not keep eeg_store in history
