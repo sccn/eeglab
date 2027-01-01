@@ -3,39 +3,6 @@ if ~exist('sopen', 'file')
   return;
 end
 
-for ext = {'edf', 'bdf'}
-  file = fullfile('sample_data', 'test_data', ['test.' ext{1}]);
-  isBdf = strcmp(ext{1}, 'bdf');
-  original = pop_biosig(file);
-  assert(numel(original.event) == 41*isBdf);
-  for selection = {1:3, [3 1], 1:(16+isBdf)}
-    channels = selection{1};
-    rows = channels(channels <= 16);
-    selected = pop_biosig(file, 'channels', channels);
-    assert(selected.nbchan == numel(rows));
-    assert(isequaln(selected.data, original.data(rows,:)));
-    assert(isequal({selected.chanlocs.labels}, {original.chanlocs(rows).labels}));
-    assert(isequaln(selected.event, original.event));
-    assert(isequaln(selected.urevent, original.urevent));
-  end
-  checkinvalid(file, 0);
-  checkinvalid(file, 99);
-  selected = pop_biosig(file, 'channels', 2:4);
-  expected = pop_reref(selected, 1, 'keepref', 'on');
-  referenced = pop_biosig(file, 'channels', 2:4, 'ref', 1);
-  assert(isequaln(referenced.data, expected.data));
-  blocks = pop_biosig(file, 'channels', 1:3, 'blockepoch', 'on');
-  assert(isequaln(blocks.data, reshape(original.data(1:3,:), 3, 256, 60)));
-  if isBdf
-    checkinvalid(file, 17);
-    selected = pop_biosig(file, 'channels', [1 2 17], 'importevent', 'off');
-    assert(isempty(selected.event) && isequaln(selected.data, original.data(1:2,:)));
-    assert(isequal({selected.chanlocs.labels}, {'A1', 'A2'}));
-    checkstatus(file, original);
-  end
-end
-fprintf('BIOSIG channel selection check passed.\n');
-
 function checkinvalid(file, channel)
   try
     pop_biosig(file, 'channels', channel);
@@ -84,3 +51,36 @@ function checkstatus(file, original)
   assert(isequaln(selected.data, fullImport.data(1:3,:)));
   assert(~isempty(fullImport.event) && isequaln(selected.event, fullImport.event));
 end
+
+for ext = {'edf', 'bdf'}
+  file = fullfile('sample_data', 'test_data', ['test.' ext{1}]);
+  isBdf = strcmp(ext{1}, 'bdf');
+  original = pop_biosig(file);
+  assert(numel(original.event) == 41*isBdf);
+  for selection = {1:3, [3 1], 1:(16+isBdf)}
+    channels = selection{1};
+    rows = channels(channels <= 16);
+    selected = pop_biosig(file, 'channels', channels);
+    assert(selected.nbchan == numel(rows));
+    assert(isequaln(selected.data, original.data(rows,:)));
+    assert(isequal({selected.chanlocs.labels}, {original.chanlocs(rows).labels}));
+    assert(isequaln(selected.event, original.event));
+    assert(isequaln(selected.urevent, original.urevent));
+  end
+  checkinvalid(file, 0);
+  checkinvalid(file, 99);
+  selected = pop_biosig(file, 'channels', 2:4);
+  expected = pop_reref(selected, 1, 'keepref', 'on');
+  referenced = pop_biosig(file, 'channels', 2:4, 'ref', 1);
+  assert(isequaln(referenced.data, expected.data));
+  blocks = pop_biosig(file, 'channels', 1:3, 'blockepoch', 'on');
+  assert(isequaln(blocks.data, reshape(original.data(1:3,:), 3, 256, 60)));
+  if isBdf
+    checkinvalid(file, 17);
+    selected = pop_biosig(file, 'channels', [1 2 17], 'importevent', 'off');
+    assert(isempty(selected.event) && isequaln(selected.data, original.data(1:2,:)));
+    assert(isequal({selected.chanlocs.labels}, {'A1', 'A2'}));
+    checkstatus(file, original);
+  end
+end
+fprintf('BIOSIG channel selection check passed.\n');
