@@ -47,4 +47,24 @@ if ~exist('OCTAVE_VERSION', 'builtin')
   assert(isequal([Tkeep.datasetinfo.index], [1 2 3]));
   assert(isequaln(Tkeep, TkeepRef));
   assert(isequaln(Bkeep, BkeepRef));
+
+  % A selection that keeps no dataset raises a clear error.
+  emptySel = {{'subject', {'S01'}, 'condition', {'C2'}}, {'subject', {'missing'}}, ...
+              {'condition', {'missing'}}, {'group', {'missing'}}, {'dataset', 99}};
+  rmdat = {'on', 'off'};
+  for k = 1:numel(emptySel)
+    for r = 1:2
+      msg = '';
+      try
+        std_substudy(S, A, emptySel{k}{:}, 'rmdat', rmdat{r});
+      catch err
+        msg = err.message;
+      end
+      assert(~isempty(strfind(msg, 'std_substudy selection removed every dataset')));
+    end
+  end
+
+  % An unmatched label next to a matching one is still accepted.
+  [~, Bmix] = std_substudy(S, A, 'subject', {'S02', 'missing'});
+  assert(isequal({Bmix.subject}, {'S02'}));
 end

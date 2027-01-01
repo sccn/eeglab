@@ -49,6 +49,13 @@
 %  'values2'  - {cell array of 'strings'} - variable2 values to include in the 
 %               design {default: all}. Here, 'var[12]' must be field names 
 %               in STUDY.datasetinfo or  STUDY.datasetinfo.trialinfo. 
+%  'variable3' - ['string'] third independent variable name {default: ''}
+%  'values3'  - {cell array} variable3 values to include {default: all}
+%  'variable4' - ['string'] fourth independent variable name {default: ''}
+%  'values4'  - {cell array} variable4 values to include {default: all}
+%  'vartype1' to 'vartype4' - ['categorical'|'continuous'] type of each
+%               independent variable {default: 'categorical'}. Specify
+%               'continuous' for a continuous covariate.
 %  'subjselect' - {cell array} subject codes of specific subjects to include 
 %               in the STUDY design {default: all subjects in the specified 
 %               conditions, groups, etc.} If 'datselect' is also specified,
@@ -138,6 +145,8 @@ defdes.variable(3).value = {};
 defdes.variable(4).value = {};
 defdes.variable(1).vartype = 'categorical';
 defdes.variable(2).vartype = 'categorical';
+defdes.variable(3).vartype = 'categorical';
+defdes.variable(4).vartype = 'categorical';
 defdes.filepath = '';
 defdes.include = {};
 orivarargin = varargin;
@@ -150,8 +159,9 @@ if length(defdes.variable) == 0, defdes.variable(1).label = 'continuous'; defdes
 if length(defdes.variable) == 1, defdes.variable(2).label = 'continuous'; defdes.variable(2).vartype = 'categorical'; defdes.variable(2).value = {}; end
 if length(defdes.variable) == 2, defdes.variable(3).label = 'continuous'; defdes.variable(3).vartype = 'categorical'; defdes.variable(3).value = {}; end
 if length(defdes.variable) == 3, defdes.variable(4).label = 'continuous'; defdes.variable(4).vartype = 'categorical'; defdes.variable(4).value = {}; end
+if ~isfield(defdes.variable, 'vartype'), defdes.variable(1).vartype = ''; end
 for iVar = 1:4
-    if isempty(defdes.variable(iVar).vartype), defdes.variable(iVar).vartype = 'continuous'; end
+    if isempty(defdes.variable(iVar).vartype), defdes.variable(iVar).vartype = 'categorical'; end
     if isempty(defdes.variable(iVar).label)  , defdes.variable(iVar).label = ''; end
 end
 opt = finputcheck(varargin,  {'variable1'     'string'    []     defdes.variable(1).label;
@@ -340,7 +350,7 @@ end
 % this allows selecting some specific conditions and still processing the
 % data in EEGLAB standard stat functions
 if length(STUDY.design(designind).variable) > 2
-    if all(cellfun(@(x)isequal(x, 'categorical'), { STUDY.design(designind).variable(3).vartype })) % only categorical
+    if all(cellfun(@(x)isequal(x, 'categorical'), { STUDY.design(designind).variable.vartype })) % only categorical
         varLen = cellfun(@(x)length(x), {STUDY.design(designind).variable.value});
         indLen1 = find(varLen == 1);
         STUDY.design(designind).variable = [ STUDY.design(designind).variable(setdiff(1:length(varLen), indLen1)) STUDY.design(designind).variable(indLen1) ];

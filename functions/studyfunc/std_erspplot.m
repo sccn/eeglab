@@ -272,9 +272,10 @@ if ~isempty(opt.channels)
     end
     % 'concatenate', params.concatenate NOT TAKEN INTO ACCOUNT
     paramsersp = zscorescale(paramsersp);
-    unitPower = newtimefpowerunit(paramsersp);
     
-    if strcmpi(opt.datatype, 'ersp') && strcmpi(params.subbaseline, 'off')
+    % Keep the design grid intact and select power and subject IDs together.
+    populated = find(~cellfun(@isempty, allersp));
+    if strcmpi(opt.datatype, 'ersp') && ~isempty(populated) && strcmpi(params.subbaseline, 'off')
         if  strcmpi(stats.singletrials, 'off')
             % rational for baseline
             % - no baseline calculation or log transformation at reading time (except single trial baseline if any)
@@ -282,7 +283,7 @@ if ~isempty(opt.channels)
             % - otherwise, do so after baseline removal
             paramsersp.singletrials = stats.singletrials;
             paramsersp.commonbase   = params.subbaseline;
-            [allersp,basesamples,basevals] = newtimefbaseln(allersp, alltimes, paramsersp);
+            allersp(populated) = newtimefbaseln(allersp(populated), alltimes, paramsersp);
         else
             opt.subbaseline = 'on';
             disp('Warning: when using single-trial statistics, a common baseline is forced across all conditions');
@@ -298,7 +299,7 @@ if ~isempty(opt.channels)
     
     % average single trials
     % ---------------------
-    if strcmpi(opt.datatype, 'ersp')
+    if strcmpi(opt.datatype, 'ersp') && ~isempty(populated)
         if  strcmpi(params.subbaseline, 'on')
             disp('Computing common baseline has changed since EEGLAB 14: averaging baselines is now');
             disp('performed before log-transformation of the baseline - in a similar way that baseline'); 
@@ -307,13 +308,13 @@ if ~isempty(opt.channels)
             paramsersp.singletrials = stats.singletrials;
             paramsersp.commonbase   = params.subbaseline;
             if matchSubjects
-                allersp = subjectbaseline(allersp, alltimes, paramsersp, datainfo, length(opt.channels), false);
+                allersp(populated) = subjectbaseline(allersp(populated), alltimes, paramsersp, datainfo(populated), length(opt.channels), false);
             else
-                allersp = newtimefbaseln(allersp, alltimes, paramsersp);
+                allersp(populated) = newtimefbaseln(allersp(populated), alltimes, paramsersp);
             end
         else
             paramsersp.singletrials = stats.singletrials;
-            allersp = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp, 'uniformoutput', false);
+            allersp(populated) = cellfun(@(x)newtimefbaseln(x, alltimes, paramsersp), allersp(populated), 'uniformoutput', false);
         end
         % transform to log (except single trials where the transformation
         % is after taking the average - which is after doing stats
@@ -372,8 +373,10 @@ if ~isempty(opt.channels)
     if strcmpi(stats.singletrials, 'on')
         % For ITC this is optional but it does not change anything
         if strcmpi(opt.datatype, 'ersp')
-            if ndims(allersp{1}) == 4, for ind = 1:length(allersp(:)), allersp{ind} = mean(allersp{ind},4); end; end
-            if ndims(allersp{1}) == 3, for ind = 1:length(allersp(:)), allersp{ind} = mean(allersp{ind},3); end; end
+            for ind = populated(:)'
+                if ndims(allersp{ind}) == 4, allersp{ind} = mean(allersp{ind}, 4); end
+                if ndims(allersp{ind}) == 3, allersp{ind} = mean(allersp{ind}, 3); end
+            end
             if strcmpi(opt.datatype, 'ersp') && (~isfield(paramsersp, 'scale') || strcmpi(paramsersp.scale, 'log'))
                 allersp = cellfun(@(x)10*log10(x), allersp, 'uniformoutput', false);
             end
@@ -389,6 +392,9 @@ if ~isempty(opt.channels)
     % plot specific channel(s)
     % ------------------------
     if ~strcmpi(opt.plotmode, 'none')
+        if isempty(params.plottf)
+            unitPower = erspunit(paramsersp, STUDY, ALLEEG, opt, []);
+        end
         locsOri = eeg_mergelocs(ALLEEG.chanlocs);
         locs = locsOri(std_chaninds(STUDY, opt.channels));
         
@@ -414,9 +420,9 @@ if ~isempty(opt.channels)
                                           'chanlocs', locs, 'threshold', alpha, 'titles', alltitles, 'effect', stats.effect);
         else
             if length(locs) > 1, opt.plottopo = 'on'; else opt.plottopo = 'off'; end
-            if length(locs) == 1 && size(allersp{1},3) > 1
+            if length(locs) == 1 && ~isempty(populated) && size(allersp{populated(1)}, 3) > 1
                 % channels should be in 3rd dim; reshape data to put subjects in the 4th dim if number of channels is 1 
-                for index = 1:length(allersp(:))
+                for index = populated(:)'
                     allersp{index} = reshape(allersp{index}, size(allersp{index},1), size(allersp{index},2), 1, size(allersp{index},3));
                 end
             end
@@ -484,7 +490,6 @@ else
         end
         if length(opt.clusters) > 1, try, subplot(nr,nc,index, 'align'); catch, subplot(nr,nc,index); end; end
         paramsersp = zscorescale(paramsersp);
-        unitPower = newtimefpowerunit(paramsersp);
         
         % plot specific component
         % -----------------------
@@ -549,6 +554,7 @@ else
         % -----------------------
         if index == length(opt.clusters), opt.legend = 'on'; end
         if ~strcmpi(opt.plotmode, 'none')
+            unitPower = erspunit(paramsersp, STUDY, ALLEEG, opt, opt.clusters(index));
             alltitles = std_figtitle('threshold', alpha, 'mcorrect', mcorrect, 'condstat', stats.condstats, 'cond2stat', stats.groupstats, ...
                                      'statistics', method, 'condnames', allconditions, 'cond2names', allgroups, 'clustname', STUDY.cluster(opt.clusters(index)).name, 'compnames', comp_names, ...
                                      'subject', opt.subject, 'datatype', upper(opt.datatype), 'plotmode', opt.plotmode, ...
@@ -614,6 +620,91 @@ for id = unique([subjects{:}])
         k = cells(j);
         data{k}(dims{:}, slot(k)) = slices{j};
     end
+end
+
+% Only unnormalized ERSP power has a physical unit.
+function label = erspunit(params, STUDY, ALLEEG, opt, cluster)
+
+if ~strcmpi(opt.datatype, 'ersp') || ~isfield(params, 'baseline') || ...
+        ~isscalar(params.baseline) || ~isnan(params.baseline) || ...
+        (isfield(params, 'trialbase') && ~strcmpi(params.trialbase, 'off'))
+    label = newtimefpowerunit(params);
+    return;
+end
+
+design = STUDY.design(opt.design);
+subjects = design.cases.value;
+if isempty(cluster) && ~isempty(opt.subject), subjects = {opt.subject}; end
+datasets = find(ismember({STUDY.datasetinfo.subject}, subjects));
+if ~isempty(cluster)
+    sets = STUDY.cluster(cluster).sets;
+    if ~isempty(opt.comps), sets = sets(:,opt.comps); end
+    datasets = intersect(datasets, sets(:)');
+end
+
+% Averaging can hide contributing datasets, and merged locations keep
+% only the first unit for a given label. Check the original locations.
+sensors = struct('type', {}, 'unit', {});
+for d = datasets(:)'
+    if ~isempty(design.variable)
+        trials = std_combtrialinfo(STUDY.datasetinfo, d, [ALLEEG.trials]);
+        % A dataset without a field of the design has no trial in it.
+        if ~all(isfield(trials, {design.variable.label})), continue; end
+        keep = true(1, length(trials));
+        for factor = design.variable(:)'
+            levels = factor.value;
+            if isfield(factor, 'vartype') && strcmpi(factor.vartype, 'continuous')
+                if ~ischar(levels), levels = ''; end
+                levels = {levels};
+            end
+            match = false(size(keep));
+            for k = 1:length(levels)
+                match(std_gettrialsind(trials, factor.label, levels{k})) = true;
+            end
+            keep = keep & match;
+        end
+        if ~any(keep), continue; end
+    end
+
+    locs = ALLEEG(d).chanlocs;
+    if isempty(cluster)
+        labels = lower({locs.labels});
+        requested = lower(opt.channels);
+        use = ismember(labels, requested);
+        % eeg_interp uses the located sensors for an absent channel, but
+        % only if that channel was interpolated when the ERSP was saved.
+        missing = requested(~ismember(requested, labels));
+        if ~isempty(missing) && isfield(locs, 'theta') && hasinterpolated(STUDY.datasetinfo, d, missing)
+            use = use | ~cellfun('isempty', {locs.theta});
+        end
+        locs = locs(use);
+    else
+        locs = locs(ALLEEG(d).icachansind);
+    end
+    selected = struct('type', cell(1, length(locs)), 'unit', []);
+    if isfield(locs, 'type'), [selected.type] = locs.type; end
+    if isfield(locs, 'unit'), [selected.unit] = locs.unit; end
+    sensors = [sensors selected];
+end
+label = newtimefpowerunit(params, eeg_chanunit(sensors));
+
+% Match std_readdata's subject and session files. Read only the labels.
+function found = hasinterpolated(info, d, missing)
+
+sessions = {info.session};
+sessions(cellfun(@isempty, sessions)) = {1};
+sessions = cellfun(@num2str, sessions, 'uniformoutput', false);
+subject = info(d).subject;
+same = strcmp({info.subject}, subject) & strcmp(sessions, sessions{d});
+folder = info(find(same, 1)).filepath;
+file = fullfile(folder, [subject '.dattimef']);
+if length(unique(sessions)) > 1 || ~exist(file, 'file')
+    file = fullfile(folder, [subject '_ses-' std_sessionstr(info(d).session) '.dattimef']);
+end
+found = false;
+if exist(file, 'file')
+    saved = load('-mat', file, 'labels');
+    found = any(ismember(missing, lower(saved.labels)));
 end
 
 % remove fields and ignore fields who are absent

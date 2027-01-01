@@ -465,6 +465,9 @@ end
 % fix setinds index
 if nargout > 6
     [datainfo, hasIndices] = reorganizedatastruct(dataTmpSubj, subjectList(correspInd));
+    for iCell = 1:numel(datainfo) % data without trial info, unlike a cell without data
+        hasIndices = hasIndices && (~isempty(datainfo{iCell}) || isempty(datavals{iCell}));
+    end
     if hasIndices
         setinds = cell(size(datainfo));
         for iCell = 1:numel(datainfo)

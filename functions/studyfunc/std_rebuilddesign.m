@@ -72,7 +72,7 @@ for indDesign = designind
             fprintf('Design %d: removing independent variable "%s"\n', indDesign, tmpdesign.variable(iVar).label);
             tmpdesign.variable(iVar) = []; % remove independent var
         else
-            tmpvals = myintersect( tmpdesign.variable(iVar).value, indvarvals{indVar} );
+            tmpvals = myintersect( tmpdesign.variable(iVar).value, indvarvals{indVar(1)} );
             if isempty(tmpvals)
                  fprintf('Design %d: removing independent variable "%s"\n', indDesign, tmpdesign.variable(iVar).label);
                  tmpdesign.variable(iVar) = []; % remove independent var

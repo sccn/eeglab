@@ -77,6 +77,55 @@ function check_commonbase(EEGep)
     check_db(shared{k}, own{k});
   end
 
+  % S2 has no recording for condition b. Keep both design axes even for S2 alone.
+  S = std_makedesign(S, A, 1, design{1:4}, 'variable2', 'group', 'values2', {'gS1', 'gS2'});
+  opts = {'channels', {'Pz'}, 'noplot', 'on'};
+  readopts = {'channels', {'Pz'}, 'datatype', 'ersp'};
+  [~, power, times, freqs, ~, ~, sets] = std_readdata(S, A, readopts{:});
+  [~, ~, ~, ~, ~, ~, sets8, info] = std_readdata(S, A, readopts{:});
+  assert(isequal(sets, {2 1; 3 []}) && isequal(sets8, sets));
+  assert(isequal({info{1}.subject info{2}.subject info{3}.subject}, {'S1' 'S1' 'S2'}));
+  assert(isempty(info{2,2}));
+  [~, itc] = std_itcplot(S, A, opts{:});
+  assert(isequal(cellfun(@isempty, itc), [0 0; 0 1]));
+  for mode = {'off', 'on'}
+    base = cellfun(@(x) mean(double(x(:, times < 0)), 2), power(1:3), 'UniformOutput', false);
+    if strcmp(mode{1}, 'on')
+      base{1} = (base{1} + base{2}) / 2;
+      base{2} = base{1};
+    end
+    args = [opts {'subbaseline', mode{1}}];
+    [S, d, t, f] = std_erspplot(S, A, args{:});
+    assert(isequal(t, times) && isequal(f, freqs));
+    assert(isequal(cellfun(@isempty, d), [0 0; 0 1]));
+    for k = 1:3
+      assert(isequal(size(d{k}), [10 10]) && all(isfinite(d{k}(:))));
+      check_db(d{k}, 10*log10(double(power{k}) ./ base{k}));
+    end
+    [~, cached] = std_erspplot(S, A, args{:});
+    assert(isequal(d, cached));
+    [~, solo, t, f] = std_erspplot(S, A, args{:}, 'subject', 'S2');
+    assert(isequal(t, times) && isequal(f, freqs));
+    assert(isequal(cellfun(@isempty, solo), [1 0; 1 1]));
+    check_db(solo{1,2}, d{1,2});
+  end
+
+  % Average trials in linear power even when S2's group comes second.
+  S = pop_statparams(S, 'singletrials', 'on', 'condstats', 'off', 'groupstats', 'off');
+  p = double(power{1,2});
+  expected = 10*log10(p ./ mean(p(:, times < 0), 2));
+  for groups = {{'gS1', 'gS2'}, {'gS2', 'gS1'}}
+    S = std_makedesign(S, A, 1, design{1:4}, 'variable2', 'group', 'values2', groups{1});
+    col = find(strcmp(groups{1}, 'gS2'));
+    for mode = {'off', 'on'}
+      [~, solo, t, f] = std_erspplot(S, A, opts{:}, 'subject', 'S2', 'subbaseline', mode{1});
+      assert(isequal(t, times) && isequal(f, freqs));
+      assert(isequal(size(solo), [2 2]) && nnz(~cellfun(@isempty, solo)) == 1);
+      assert(isequal(size(solo{1,col}), [10 10]));
+      check_db(solo{1,col}, expected);
+    end
+  end
+
   % Without IDs the low level function cannot align unequal subject counts.
   t = [-300 -200 -100 100 200];
   x = [1 2 3 6 8];
