@@ -7,7 +7,8 @@ function checkinvalid(file, channel)
   try
     pop_biosig(file, 'channels', channel);
   catch err
-    assert(contains(err.message, 'channels must be') || contains(err.message, 'No signal channels'));
+    assert(strcmp(err.message, 'channels must be 1-based indices into the recording') || ...
+      strcmp(err.message, 'No signal channels remain after removing the event channel'));
     return;
   end
   error('Expected channel %d to be rejected', channel);
