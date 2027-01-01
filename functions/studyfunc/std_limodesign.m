@@ -158,16 +158,13 @@ if ~isempty(contVar)
         % build continuous design matrix
         for iVar = 1:length(limodesign.continuous)
             [trialindsx, eventvals] = std_gettrialsind(trialinfo, limodesign.continuous{iVar}{:});
-            contMat(trialindsx,iVar) = eventvals; % non selected values are assigned 0
-        end
-
-        % z-score columns if they are split - same as limo_split_continuous(catMat, contMat)
-        if strcmpi(opt.splitreg, 'on')
-            for iVar = 1:size(contMat,2)
-                nonNan = ~isnan(contMat(:,iVar));
-                contMat(nonNan,iVar) = zscore(contMat(nonNan,iVar));
-                contMat(~nonNan,iVar) = 0;
+            if strcmpi(opt.splitreg, 'on')
+                % Z-score within each condition as in limo_split_continuous.
+                nonNan = ~isnan(eventvals);
+                eventvals(nonNan) = zscore(eventvals(nonNan));
+                eventvals(~nonNan) = 0;
             end
+            contMat(trialindsx,iVar) = eventvals; % non selected values are assigned 0
         end
         if ~isempty(opt.filepath)
             save(fullfile(opt.filepath, 'continuous_variables.txt'),'contMat','-ascii');
