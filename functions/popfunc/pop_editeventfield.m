@@ -318,7 +318,7 @@ for curfield = tmpfields'
             else
                 oldname = g.rename(1:findstr('->',g.rename)-1);
                 newname = g.rename(findstr('->',g.rename)+2:end);
-                indexmatch = strmatch(oldname, allfields);
+                indexmatch = strmatch(oldname, allfields, 'exact');
                 if isempty(indexmatch), disp('pop_editeventfield() warning: name not found for rename'); 
                 else
                     for index  = 1:length(EEG.event)
@@ -338,7 +338,7 @@ for curfield = tmpfields'
                 % description of a field
                 % ----------------------     
                 fieldname = curfield{1}(1:infofield(end)-1);
-                indexmatch = strmatch( fieldname, allfields);
+                indexmatch = strmatch( fieldname, allfields, 'exact');
                 if isempty( indexmatch )
                     disp(['pop_editeventfield() warning: Field ' fieldname ' not found to add description, ignoring']);
                 else
@@ -364,7 +364,7 @@ for curfield = tmpfields'
                 % not an field for description
                 % ----------------------------      
 	            if isempty( getfield(g, curfield{1}) ) % delete
-	                 indexmatch = strmatch( curfield{1}, allfields);
+	                 indexmatch = strmatch( curfield{1}, allfields, 'exact');
                      if isempty( indexmatch )
                         disp(['pop_editeventfield() warning: Field ''' curfield{1} ''' not found for deletion, ignoring']);
                      else
@@ -393,7 +393,7 @@ for curfield = tmpfields'
                                   g.indices = 1:size(tmparray(:), 1) + length(EEG.event);
                               end
 
-		                      indexmatch = strmatch(curfield{1}, allfields);
+		                      indexmatch = strmatch(curfield{1}, allfields, 'exact');
 		                      if isempty(indexmatch) % no match
 		                          disp(['pop_editeventfield(): creating new field ''' curfield{1} '''' ]);
 		                      end
