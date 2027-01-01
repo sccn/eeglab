@@ -166,6 +166,17 @@ if ~isempty(chanedit)
             % existing fields
             % ---------------
             allvals = {chanedit.(fields{index})};
+            if strcmpi(fieldtype{index}, 'str')
+                % Convert MATLAB strings before testing mixed labels for NaNs.
+                for indConvert = find(cellfun(@(x) isa(x, 'string') && isscalar(x), allvals))
+                    if ismissing(allvals{indConvert})
+                        allvals{indConvert} = '';
+                    else
+                        allvals{indConvert} = char(allvals{indConvert});
+                    end
+                    chanedit(indConvert).(fields{index}) = allvals{indConvert};
+                end
+            end
             if isnumeric(allvals{1}) && any(cellfun(@(x)~isempty(x) & all(isnan(x)), allvals))
                 posNaNs = find(cellfun(@(x)~isempty(x) & all(isnan(x)), allvals));
                 for iPos = 1:length(posNaNs)
