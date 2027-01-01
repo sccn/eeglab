@@ -371,6 +371,9 @@ end
 if ~studywasempty
     if isempty(STUDY.cluster)
         modif = 1;
+        if isfield(STUDY.etc, 'preclust')
+            STUDY.etc = rmfield(STUDY.etc, 'preclust'); % rows describe the old components
+        end
         [STUDY] = std_createclust(STUDY, ALLEEG, 'parentcluster', 'on');
     end
     if length(STUDY.cluster(1).child) == length(STUDY.cluster)-1 && length(STUDY.cluster) > 1
