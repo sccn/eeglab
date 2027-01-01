@@ -108,8 +108,11 @@ if isempty(g.loadmode), g.loadmode = 'all'; end
 % ---------------------------------
 if ~isempty(g.eeg)
 
-    [EEG, command] = pop_loadset( 'filepath', g.eeg.filepath, 'filename', g.eeg.filename, ...
-        'loadmode', g.loadmode, 'check', g.check, 'verbose', g.verbose);
+    % Keep the dataset's file and only the options supplied by the caller.
+    keys = options(1:2:end);
+    ind = 2*find(strcmpi(keys, 'eeg') | strcmpi(keys, 'filename') | strcmpi(keys, 'filepath')) - 1;
+    options([ind ind+1]) = [];
+    [EEG, command] = pop_loadset( 'filename', g.eeg.filename, 'filepath', g.eeg.filepath, options{:});
     return;
 
 else
