@@ -241,6 +241,11 @@ function EEG = eeg_interp(ORIEEG, bad_elec, method, t_range, params)
             warning('eeg_interp: channel(s) without location not interpolated and left unchanged:%s', sprintf(' %s', tmplocs(nolocchans).labels));
             if isempty(badchans), return; end
         end
+        % Keep the original samples for the ICA comparison before selecting channels.
+        if ischar(ORIEEG.data) && ~isempty(ORIEEG.icaweights) && ~isempty(badchans)
+            ORIEEG = eeg_checkset(ORIEEG, 'loaddata');
+            EEG = ORIEEG;
+        end
         goodchans = setdiff_bc(1:EEG.nbchan, badchans);
         if strcmpi(method, 'sphericalfast')
             EEG.data(badchans,:) = [];

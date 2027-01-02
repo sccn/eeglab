@@ -53,6 +53,17 @@ for k = 1:length(calls)
   end
 end
 
+% Compare the original samples even when the dataset was opened without data.
+disk = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', 'sample_data/', 'loadmode', 'info');
+assert(ischar(disk.data) && ~isempty(disk.icaweights));
+logtext = evalc('out = eeg_interp(disk, 3, ''spherical'');');
+evalc('ref = eeg_interp(EEGep, 3, ''spherical'');');
+assert(isequal(out.data, ref.data) && isempty(out.icaweights));
+assert(length(strfind(logtext, 'ICA decomposition removed')) == 1);
+logtext = evalc('out = eeg_interp(disk, 1, ''spherical'', [100 200]);');
+assert(isequal(out.data, EEGep.data) && isequal(out.icaweights, EEGep.icaweights));
+assert(isempty(strfind(logtext, 'ICA decomposition removed')));
+
 % Empty ICA indices mean all channels. Report the number if the label is empty.
 allchans = E;
 allchans.icachansind = [];
