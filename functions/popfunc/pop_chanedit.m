@@ -676,6 +676,12 @@ else
                      end
                 end
                 if ~isempty( args{ curfield+1 } )
+                    if ischar(args{ curfield+1 })
+                        args{ curfield+1 } = str2double(args{ curfield+1 });
+                        if ~isfinite(args{ curfield+1 }) || ~isreal(args{ curfield+1 })
+                            error('Head radius must be a real, finite number');
+                        end
+                    end
                     allrad = [ chans.sph_radius ];
                     % Keep fiducials in the list. A nested pop_chanedit returns only data channels.
                     [~, ~, chans] = eeg_checkchanlocs(chans);

@@ -38,6 +38,9 @@ for result = {c2, c3, E.chanlocs}
 end
 clear cleanup
 
+out = pop_chanedit(EEG, 'headrad', '85');
+assert(isequal([out.chanlocs.sph_radius], 85 * ones(1, EEG.nbchan)));
+
 c = EEG.chanlocs;
 out = pop_chanedit(c, 'headrad', 90);
 assert(abs(mean([out.sph_radius]) - 90) < 1e-9);
