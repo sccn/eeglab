@@ -134,6 +134,14 @@ if nargin < 2
     return;
 end
 
+if ~isempty(STUDY) && isfield(STUDY, 'datasetinfo') && length(ALLEEG) < length(STUDY.datasetinfo)
+    [STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);
+end
+if isempty(ALLEEG)
+    customRes = [];
+    return;
+end
+
 if nargin == 2
     chanlist = 'channels'; % default to clustering the whole STUDY
 end

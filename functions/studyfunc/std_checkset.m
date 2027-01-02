@@ -78,6 +78,51 @@ if ~isfield(STUDY.datasetinfo, 'comps') && ~isempty(STUDY.datasetinfo), STUDY.da
 if ~isfield(STUDY.datasetinfo, 'index') && ~isempty(STUDY.datasetinfo), STUDY.datasetinfo(1).index = []; modif = 1; end
 if ~isfield(STUDY.datasetinfo, 'run') && ~isempty(STUDY.datasetinfo), STUDY.datasetinfo(1).run = []; modif = 1; end
 
+% Group processing can remove recordings before the next STUDY call.
+if length(ALLEEG) < length(STUDY.datasetinfo)
+    rmInds = find_removed_study_datasets(STUDY.datasetinfo, ALLEEG);
+    for k = rmInds
+        label = STUDY.datasetinfo(k).filename;
+        if isempty(label), label = STUDY.datasetinfo(k).subject; end
+        fprintf('std_checkset: removing dataset %d (%s) from the STUDY.\n', k, label);
+    end
+    % The fields can change between steps (for example, trialinfo).
+    if ~isfield(STUDY.etc, 'removed_datasets')
+        STUDY.etc.removed_datasets = STUDY.datasetinfo(rmInds);
+    else
+        offset = length(STUDY.etc.removed_datasets);
+        for field = fieldnames(STUDY.datasetinfo)'
+            [STUDY.etc.removed_datasets(offset+(1:length(rmInds))).(field{1})] = STUDY.datasetinfo(rmInds).(field{1});
+        end
+    end
+    STUDY.datasetinfo(rmInds) = [];
+    for k = 1:length(STUDY.datasetinfo)
+        STUDY.datasetinfo(k).index = k;
+    end
+    STUDY.cache = [];
+    STUDY.changrp = [];
+    STUDY.cluster = [];
+    modif = 1;
+end
+if isempty(ALLEEG)
+    STUDY.datasetinfo = [];
+    STUDY.subject = {};
+    STUDY.group = {};
+    STUDY.condition = {};
+    STUDY.session = [];
+    STUDY.run = [];
+    STUDY.cluster = [];
+    STUDY.changrp = [];
+    STUDY.cache = [];
+    if isfield(STUDY, 'design')
+        for indDes = 1:length(STUDY.design)
+            STUDY.design(indDes).cases.value = {};
+        end
+    end
+    if modif, STUDY.saved = 'no'; end
+    return;
+end
+
 % all summary fields
 % ------------------
 try, subject = unique_bc({ STUDY.datasetinfo.subject });
@@ -512,3 +557,65 @@ for p = 1:size(pairs, 1)
 end
 
 
+
+function removed = find_removed_study_datasets(info, EEG)
+    indices = 1:length(info);
+    if isempty(EEG), removed = indices; return; end
+    for mode = {'path', 'filename'}
+        kept = match_ordered_datasets(info, EEG, mode{1});
+        if ~isempty(kept)
+            removed = setdiff(indices, kept);
+            return;
+        end
+    end
+    % Unsaved runs can have identical metadata. Prefer the most recent
+    % removal indices when they agree with the remaining recordings.
+    if isfield(EEG(1).etc, 'removed_datasets')
+        history = EEG(1).etc.removed_datasets;
+        n = length(info) - length(EEG);
+        if length(history) >= n
+            removed = [history(end-n+1:end).index];
+            kept = setdiff(indices, removed);
+            if length(kept) == length(EEG) && ~isempty(match_ordered_datasets(info(kept), EEG, 'metadata'))
+                return;
+            end
+        end
+    end
+    kept = match_ordered_datasets(info, EEG, 'metadata');
+    if isempty(kept)
+        error('std_checkset:datasetMismatch', 'Cannot match the remaining recordings to the STUDY in order.');
+    end
+    removed = setdiff(indices, kept);
+
+function kept = match_ordered_datasets(info, EEG, mode)
+    kept = zeros(1, length(EEG));
+    j = 1;
+    for i = 1:length(EEG)
+        while j <= length(info) && ~dataset_entry_matches(info(j), EEG(i), mode)
+            j = j + 1;
+        end
+        if j > length(info), kept = []; return; end
+        kept(i) = j;
+        j = j + 1;
+    end
+
+function match = dataset_entry_matches(entry, EEG, mode)
+    match = false;
+    switch mode
+        case 'path'
+            if isempty(EEG.filename) || ~isfield(entry, 'filepath'), return; end
+            a = fullfile(entry.filepath, entry.filename);
+            b = fullfile(EEG.filepath, EEG.filename);
+            match = strcmp(strrep(a, '\', '/'), strrep(b, '\', '/'));
+        case 'filename'
+            match = ~isempty(EEG.filename) && strcmp(entry.filename, EEG.filename);
+        case 'metadata'
+            for field = {'subject', 'condition', 'session', 'run'}
+                key = field{1};
+                if isfield(entry, key) && ~isequaln(entry.(key), EEG.(key)) && ...
+                        ~(isempty(entry.(key)) && isempty(EEG.(key)))
+                    return;
+                end
+            end
+            match = true;
+    end
