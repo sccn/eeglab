@@ -38,8 +38,22 @@
 %  'erspparams'  - [cell array] Optional arguments for the std_ersp function.
 %  'erpimparams' - [cell array] Optional argument for std_erpimage. See
 %                  std_erpimage for the list of arguments.
-%  'recompute'   - ['on'|'off'] force recomputing ERP file even if it is
-%                  already on disk.
+%  'recompute'   - ['on'|'off'] force recomputing measure files ('on') or
+%                  reuse existing files whose stored datastamp matches the
+%                  current datasets and measure options ('off', default).
+%                  When a dataset changes, the other stale measure files
+%                  computed from it are removed, once all the requested
+%                  computations succeeded. When only trial labels change
+%                  (condition, group...), they are updated in the files.
+%                  'off' is a quick check. Use 'on' in these cases:
+%                  - A few samples were edited in memory and the dataset is
+%                    not saved yet, or its field 'saved' still says 'yes'.
+%                    Only some time points of data in memory are compared.
+%                  - Another program changed a data file (.fdt) and kept
+%                    its size and date. Saving in EEGLAB changes the date.
+%                  - The files come from an older version of EEGLAB and have
+%                    no datastamp. Only the names of their datasets are
+%                    compared, not the data nor the options.
 %  'rmicacomps'  - ['on'|'off'|'processica'] remove ICA components pre-selected in
 %                  each dataset (EEGLAB menu item, "Tools > Reject data using ICA
 %                  > Reject components by map). This option is ignored when
@@ -249,6 +263,66 @@ if strcmpi(computewhat, 'channels') && strcmpi(g.interp, 'off')
         for iSess = 1:length(uniqueSessions)
             inds = find(strcmp(uniqueSubjects{iSubj}, allSubjects) & strcmp(uniqueSessions{iSess}, allSessions));
             if ~isempty(inds), getchansandopts(STUDY, ALLEEG, chanlist, inds, g); end
+        end
+    end
+end
+
+% find stale stamped measure files when a subject's datasets changed. They are
+% removed at the end, so that nothing is lost when a computation fails
+% ----------------------------------------------------------------------------
+staleFiles = {};
+anyStdMeasure = strcmpi(g.erp, 'on') || strcmpi(g.spec, 'on') || ...
+    strcmpi(g.erpim, 'on') || strcmpi(g.ersp, 'on') || strcmpi(g.itc, 'on') || ...
+    (strcmpi(g.scalp, 'on') && ~strcmpi(computewhat, 'channels'));
+if anyStdMeasure
+    measureExts = { '.daterp', '.datspec', '.dattimef', '.daterpim', ...
+                    '.icaerp', '.icaspec', '.icatimef', '.icaerpim' };
+    for iSubj = 1:length(uniqueSubjects)
+        subjStale = false;
+        subjUnstamped = {};
+        checkedTopo = {};
+        for iSess = 1:length(uniqueSessions)
+            inds1 = strmatch( uniqueSubjects{iSubj}, allSubjects, 'exact');
+            inds2 = strmatch( uniqueSessions{iSess}, allSessions, 'exact');
+            inds  = intersect(inds1, inds2);
+            if ~isempty(inds)
+                filepath = STUDY.datasetinfo(inds(1)).filepath;
+                filebase = getfilename(filepath, uniqueSubjects{iSubj}, uniqueSessions{iSess}, fileSuffix, length(uniqueSessions) == 1);
+                for iExt = 1:length(measureExts)
+                    mfile = [ filebase measureExts{iExt} ];
+                    if exist(mfile, 'file')
+                        [okStamp, msgStamp, hasStamp] = std_checkstamp(mfile, ALLEEG(inds));
+                        if ~hasStamp
+                            subjUnstamped{end+1} = mfile;
+                        elseif ~okStamp && samesources(msgStamp)
+                            staleFiles(end+1,:) = { mfile inds };
+                            subjStale = true;
+                        end
+                    end
+                end
+                for iDat = 1:length(inds)
+                    idx = inds(iDat);
+                    topofile = fullfile(STUDY.datasetinfo(idx).filepath, [ ALLEEG(idx).filename(1:end-3) 'icatopo' ]);
+                    if ~ismember(topofile, checkedTopo)
+                        checkedTopo{end+1} = topofile;
+                        if exist(topofile, 'file')
+                            [okStamp, msgStamp, hasStamp] = std_checkstamp(topofile, ALLEEG(idx));
+                            if ~hasStamp
+                                subjUnstamped{end+1} = topofile;
+                            elseif ~okStamp && samesources(msgStamp)
+                                staleFiles(end+1,:) = { topofile idx };
+                                subjStale = true;
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if subjStale && ~isempty(subjUnstamped)
+            for iU = 1:length(subjUnstamped)
+                warning('Measure file "%s" has no datastamp and may be stale (another file of subject %s changed).', ...
+                    subjUnstamped{iU}, uniqueSubjects{iSubj});
+            end
         end
     end
 end
@@ -538,6 +612,19 @@ if strcmpi(g.scalp, 'on') && ~strcmpi(computewhat, 'channels')
         curstruct = rmfield(curstruct, 'topoy');
         curstruct = rmfield(curstruct, 'topoall');
         curstruct = rmfield(curstruct, 'topopol');
+        if isfield(curstruct, 'topokey'), curstruct = rmfield(curstruct, 'topokey'); end
+    end
+end
+
+% remove the stale files that were not computed again
+% --------------------------------------------------
+for iFile = 1:size(staleFiles,1)
+    if exist(staleFiles{iFile,1}, 'file')
+        [okStamp, msgStamp] = std_checkstamp(staleFiles{iFile,1}, ALLEEG(staleFiles{iFile,2}));
+        if ~okStamp && samesources(msgStamp)
+            fprintf('Removing stale measure file "%s" (%s changed)\n', staleFiles{iFile,1}, msgStamp);
+            delete(staleFiles{iFile,1});
+        end
     end
 end
 
@@ -553,6 +640,12 @@ else STUDY.cluster = curstruct;
 end
 
 return;
+
+% true when the stamp of a stale file names the same datasets, in which the
+% line msg changed. Other files are kept: they may belong to another STUDY.
+% ------------------------------------------------------------------------
+function res = samesources(msg)
+res = strncmp(msg, 'set', 3) && isempty(strfind(msg, '.path'));
 
 % get file base name
 % ------------------

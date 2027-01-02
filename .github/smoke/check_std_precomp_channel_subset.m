@@ -516,7 +516,7 @@ for noPz = [false true]
       for s = 1:2
         oldName = fullfile(orderDir, sprintf('S%02d%s', s, ext{1}));
         newData = std_readfile(oldName, 'channels', {'Cz'});
-        sOld = rmfield(load('-mat', oldName), 'chanorder');
+        sOld = rmfield(load('-mat', oldName), {'chanorder', 'datastamp'});
         isWrong = s == 2 && (~noPz || (iscell(subSet{1}) && strcmp(ext{1}, '.dattimef')));
         if isWrong, [sOld.chan2, sOld.chan3] = deal(sOld.chan3, sOld.chan2); end
         save('-v6', oldName, '-struct', 'sOld');
@@ -528,6 +528,21 @@ for noPz = [false true]
         end
         assert(failedOrder == isWrong, 'S%02d%s: only an old file in the wrong order must be refused', s, ext{1});
         if ~isWrong, assert(isequal(oldData, newData)); end
+        % asked for again, a wrong file is computed again and a right one (marked here) is reused
+        if ~isWrong, sOld.chan2 = sOld.chan2 + 1; save('-v6', oldName, '-struct', 'sOld'); end
+        expData = double(newData{1}) + ~isWrong;
+        if ~strcmp(ext{1}, '.dattimef')
+          newArgs = {'channels', {'Cz'}, 'interp', eeg_mergelocs(ALLEEGr.chanlocs), 'savetrials', 'on', ...
+            'trialinfo', STUDYr.datasetinfo(s).trialinfo, 'fileout', oldName(1:end-length(ext{1}))};
+          if strcmp(ext{1}, '.daterp'), gotData = std_erp(ALLEEGr(s), newArgs{:});
+          else gotData = std_spec(ALLEEGr(s), newArgs{:}, 'specmode', 'fft');
+          end
+          assert(max(abs(double(gotData(:)) - expData(:))) < 1e-4, 'S%02d%s: Cz expected', s, ext{1});
+        else
+          [STUDYr, ALLEEGr] = std_precomp(STUDYr, ALLEEGr, subSet{1}, 'interp', 'on', 'ersp', 'on', 'erspparams', erspParams);
+        end
+        gotData = std_readfile(oldName, 'channels', {'Cz'});
+        assert(max(abs(double(gotData{1}(:)) - expData(:))) < 1e-4, 'S%02d%s: Cz expected in the file', s, ext{1});
       end
     end
   end

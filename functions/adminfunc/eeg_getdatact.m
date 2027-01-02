@@ -169,23 +169,9 @@ end
 
 % getting channel or component activation
 % ---------------------------------------
-filename = fullfile(EEG.filepath, [ EEG.filename(1:end-4) '.icaact' ] );
 if ~isempty(opt.component) && ~isempty(EEG.icaact)
     
     data = EEG.icaact(opt.component,:,:);
-    
-elseif ~isempty(opt.component) && exist(filename)
-    
-    % reading ICA file
-    % ----------------
-    data = repmat(single(0), [ length(opt.component) EEG.pnts EEG.trials ]);
-    fid = fopen( filename, 'r', 'ieee-le'); %little endian (see also pop_saveset)
-    if fid == -1, error( ['file ' filename ' could not be open' ]); end
-    for ind = 1:length(opt.component)
-        fseek(fid, (opt.component(ind)-1)*EEG.pnts*EEG.trials*4, -1);
-        data(ind,:) = fread(fid, [EEG.trials*EEG.pnts 1], 'float32')';
-    end
-    fclose(fid);
     
 elseif ~isempty(opt.component)
     

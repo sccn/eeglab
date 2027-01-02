@@ -74,6 +74,13 @@ filename = correctfile(fullfile( ALLEEG(abset).filepath,[ ALLEEG(abset).filename
 tmpfile  = which(filename);
 if ~isempty(tmpfile), filename = tmpfile; end
 
+if exist(filename, 'file')
+    [okStamp, msgStamp] = std_checkstamp(filename, ALLEEG(abset));
+    if ~okStamp
+        error('STUDY measure file "%s" does not match current datasets (%s changed); run std_precomp again.', filename, msgStamp);
+    end
+end
+
 % 061411, 2:51pm
 % Modified by Joaquin
 % while getfield(dir(filename), 'bytes') < 1000

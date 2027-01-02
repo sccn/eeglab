@@ -47,7 +47,7 @@ end
 
 fields = { 'erpdata' 'erptimes' 'specdata' 'specfreqs' 'erspdata' ...
            'ersptimes' 'erspfreqs' 'itcdata' 'itctimes' 'itcfreqs' ...
-           'topo' 'topox' 'topoy' 'topoall' 'topopol' 'dipole' };
+           'topo' 'topox' 'topoy' 'topoall' 'topopol' 'topokey' 'dipole' };
 for ind = 1:length(fields)
     if isfield(STUDY.cluster, fields{ind})
         STUDY.cluster = rmfield(STUDY.cluster, fields{ind});
