@@ -303,11 +303,11 @@ if nargincopy < 3 && isstruct(chans)
     if ~all(cellfun('isempty', {chans.labels})) && all(cellfun('isempty', {chans.theta}))
         lookupmode = 'lookupgui';
         if emptychans, lookupmode = 'importgui'; end
-        [chans chaninfo urchans com] = pop_chanedit(chans, chaninfo, lookupmode, []);
+        [chans chaninfo urchans com] = pop_chanedit(chans, chaninfo, 'addfiducials', 'no', lookupmode, []);
         for index = 1:length(chans)
             chans(index).ref       = '';
-            chans(index).datachan  = 1;
         end
+        [~, chaninfo, chans] = eeg_checkchanlocs(chans, chaninfo); % put the fiducials back in chans, with datachan = 0
         if ~isempty(com)
             totaluserdat = { com };
             %[chans chaninfo urchans com] = pop_chanedit(chans, chaninfo, com{:});

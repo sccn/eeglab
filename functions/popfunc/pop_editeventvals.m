@@ -408,7 +408,7 @@ if nargin >= 2 || ischar(EEG) % interpreting command from GUI or command line
           dir2   = get(findobj('parent', gcf, 'tag', 'order2'),   'value');
           
           if field1 > 1, field1 = allfields{field1-1}; else return; end
-          if field2 > 1, field1 = allfields{field2-1}; else field2 = []; end
+          if field2 > 1, field2 = allfields{field2-1}; else field2 = []; end
           
           % update history
           % --------------

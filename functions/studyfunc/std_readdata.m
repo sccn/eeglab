@@ -476,7 +476,10 @@ if nargout > 6
     try
         setinds = cell(size(datainfo));
         for k = 1:numel(datainfo)
-            if ~isempty(datainfo{k}), setinds{k} = [datainfo{k}.index]; end
+            if isempty(datavals{k}) && isempty(datainfo{k})
+                continue;
+            end
+            setinds{k} = [datainfo{k}.index];
         end
     catch
         error('Error generating dataset indices, either remove the setinds output or recompute your measures')
