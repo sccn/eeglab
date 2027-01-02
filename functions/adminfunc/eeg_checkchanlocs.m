@@ -339,6 +339,7 @@ complicated = false;        % whether we need complicated treatment of datachans
 
 if isfield(chans,'type')
     mask = strcmpi({chans.type},'FID') | strcmpi({chans.type},'IGNORE');
+    mask = mask | cellfun(@(x) isa(x, 'string') && isscalar(x) && any(strcmpi(x, {'FID' 'IGNORE'})), {chans.type}); % strcmpi misses strings held in a cell
     if any(mask)
         [chans(mask).datachan] = deal(0);
         complicated = true;
