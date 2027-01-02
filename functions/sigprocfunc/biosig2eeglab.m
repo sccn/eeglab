@@ -77,10 +77,15 @@ EEG = eeg_emptyset;
 % convert to seconds for sread
 % ----------------------------
 if ~isempty(channels)
-    dat.InChanSelect = channels;
-    if isa(DAT, 'single')
-        error('Cannot select channels when using memory mapping')
+    % File indices count Status but exclude annotation channels.
+    fileChans = 1:dat.NS;
+    if isfield(dat, 'EDF') && isfield(dat.EDF, 'Annotations')
+        fileChans(dat.EDF.Annotations) = [];
     end
+    if any(channels < 1 | channels > length(fileChans))
+        error('channels must be 1-based indices into the recording');
+    end
+    channels = fileChans(channels);
 end
 if ~isfield(dat, 'InChanSelect') && max(dat.InChanSelect) > size(DAT,1)
     dat.InChanSelect = [1:size(DAT,1)];
@@ -93,6 +98,7 @@ else
     EEG.data            = DAT;  %DAT
 end
 clear DAT;
+rowChans = dat.InChanSelect(:)';
 % try  % why would you do the following???????  JO
 %     EEG.data            = EEG.data';
 % catch,
@@ -182,11 +188,11 @@ EEG.event = [];
 [epochFirst, epochLast] = bdfnewepochs(dat);
 if importevent
     if isfield(dat, 'BDF')
-        if dat.BDF.Status.Channel <= size(EEG.data,1)
+        if isempty(channels) && dat.BDF.Status.Channel <= size(EEG.data,1)
             EEG.data(dat.BDF.Status.Channel,:) = [];
         end
         EEG.nbchan = size(EEG.data,1);
-        if ~isempty(EEG.chanlocs) && dat.BDF.Status.Channel <= length(EEG.chanlocs)
+        if isempty(channels) && ~isempty(EEG.chanlocs) && dat.BDF.Status.Channel <= length(EEG.chanlocs)
             EEG.chanlocs(dat.BDF.Status.Channel,:) = [];
         end
     elseif isempty(dat.EVENT.POS)
@@ -208,6 +214,7 @@ if importevent
                 end
             end
             EEG.data(end,:) = [];
+            rowChans(end) = [];
             EEG.chanlocs(end) = [];
         end
         % recreate the epoch field if necessary
@@ -266,6 +273,16 @@ end
 
 if EEG.trials == 1 && ~isempty(epochFirst)
     EEG = newepochboundaries(EEG, epochFirst, interval);
+end
+
+% Read events before selecting signals. BIOSIG may already have dropped Status.
+if ~isempty(channels)
+    [found, rows] = ismember(channels, rowChans);
+    rows = rows(found);
+    if isempty(rows), error('No signal channels remain after removing the event channel'); end
+    EEG.data = EEG.data(rows,:,:);
+    EEG.nbchan = length(rows);
+    if ~isempty(EEG.chanlocs), EEG.chanlocs = EEG.chanlocs(rows); end
 end
 
 % convert data to single if necessary
