@@ -56,3 +56,16 @@ assert(isequaln(EEGo.event, EEGs.event([2 4 3 1])));
 msg = evalc('EEGo = pop_editeventvals(EEGs, ''sort'', {''condition'' 0});');
 assert(~isempty(strfind(msg, 'Sorting failed. Check that selected fields contain uniform value format.')));
 assert(isequaln(EEGo.event, EEGs.event));
+
+% MATLAB dates, durations and categories sort by their native values.
+if ~exist('OCTAVE_VERSION', 'builtin')
+  values = [3 1 2 1];
+  keys = {datetime(2020, 1, values), seconds(values), categorical(values)};
+  for iKey = 1:length(keys)
+    for iEv = 1:4
+      EEGs.event(iEv).condition = keys{iKey}(iEv);
+    end
+    EEGo = pop_editeventvals(EEGs, 'sort', {'condition' 0 'latency' 0});
+    assert(isequaln(EEGo.event, EEGs.event([2 4 3 1])));
+  end
+end

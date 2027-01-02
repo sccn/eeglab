@@ -637,6 +637,8 @@ function [X, I] = mysort(tmparray)
         if all(isempt | cellfun(@(x) isnumeric(x) || islogical(x), tmparray))
             tmparray(isempt) = { 0 };
             if all(cellfun(@numel, tmparray) == 1), tmparray = [ tmparray{:} ]; end
+        elseif ~ischar(tmparray{1}) && all(cellfun(@(x) isscalar(x) && isa(x, class(tmparray{1})), tmparray))
+            tmparray = [ tmparray{:} ]; % preserve native sorting of dates, durations and categories
         else % text, or text mixed with numbers: sort as text
             tmparray(isempt) = { '' };
             nochar = ~cellfun(@ischar, tmparray);
