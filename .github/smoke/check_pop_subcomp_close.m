@@ -1,4 +1,8 @@
 % Closing the flagged component question must stop before projection (#1507).
+if exist('OCTAVE_VERSION', 'builtin')
+  fprintf('Skipping check_pop_subcomp_close on Octave (no timer)\n');
+  return;
+end
 Z = EEGep;
 Z.reject.gcompreject = zeros(1, size(Z.icaweights, 1));
 F = Z;
@@ -46,7 +50,9 @@ function answer(t, ~, existing, action, started)
 end
 
 function finish(t, existing)
-  stop(t);
-  delete(t);
+  if isvalid(t)
+    stop(t);
+    delete(t);
+  end
   delete(setdiff(findall(groot, 'Type', 'figure'), existing));
 end
