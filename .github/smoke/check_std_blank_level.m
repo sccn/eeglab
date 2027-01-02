@@ -23,8 +23,9 @@ function check_blank(EEGep)
   end
   S = std_makedesign(S, A, 1, 'variable1', 'group', 'variable2', '');
   assert(isequal(S.design(1).variable(1).value, {'', 'patient'}));
+  % Without baseline correction, erspunit checks each design level for sensor units.
   [S, A] = std_precomp(S, A, {}, 'savetrials', 'on', 'erp', 'on', 'spec', 'on', ...
-    'ersp', 'on', 'erspparams', {'cycles', 0, 'nfreqs', 10, 'ntimesout', 10, 'freqs', [4 64], 'baseline', 0});
+    'ersp', 'on', 'erspparams', {'cycles', 0, 'nfreqs', 10, 'ntimesout', 10, 'freqs', [4 64], 'baseline', NaN});
   opts = {'channels', {'Fz'}, 'noplot', 'on'};
   [~, data] = std_erpplot(S, A, opts{:});
   assert(numel(data) == 2);
