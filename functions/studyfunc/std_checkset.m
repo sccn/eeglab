@@ -78,6 +78,20 @@ if ~isfield(STUDY.datasetinfo, 'comps') && ~isempty(STUDY.datasetinfo), STUDY.da
 if ~isfield(STUDY.datasetinfo, 'index') && ~isempty(STUDY.datasetinfo), STUDY.datasetinfo(1).index = []; modif = 1; end
 if ~isfield(STUDY.datasetinfo, 'run') && ~isempty(STUDY.datasetinfo), STUDY.datasetinfo(1).run = []; modif = 1; end
 
+% Convert scalar string labels before collecting the unique values
+% ---------------------------------------------------------------
+textFields = { 'subject' 'condition' 'group' };
+for iField = find(isfield(STUDY.datasetinfo, textFields))
+    for k = 1:length(STUDY.datasetinfo)
+        val = STUDY.datasetinfo(k).(textFields{iField});
+        if isa(val, 'string') && isscalar(val)
+            if ismissing(val), val = ''; end
+            STUDY.datasetinfo(k).(textFields{iField}) = char(val);
+            modif = 1;
+        end
+    end
+end
+
 % all summary fields
 % ------------------
 try, subject = unique_bc({ STUDY.datasetinfo.subject });
