@@ -137,7 +137,8 @@ else
                 end
             end
             if isfield(TMPVAR, 'datfile') && ~isempty(TMPVAR.datfile)
-                if exist(TMPVAR.datfile, 'file')
+                [~, datname, datext] = fileparts(TMPVAR.datfile);
+                if exist(fullfile(fileparts(filename), [ datname datext ]), 'file')
                     TMPVAR.data = TMPVAR.datfile;
                 else
                     warning('.fdt file not found, checking if .set contains data')
