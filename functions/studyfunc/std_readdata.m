@@ -3,7 +3,7 @@
 %                  Called by plotting functions
 %                  STD_ENVTOPO, STD_ERPPLOT, STD_ERSPPLOT, ...
 % Usage:
-%         >> [STUDY, datavals, xvals, yvals, events, params] = ...
+%         >> [STUDY, datavals, xvals, yvals, events, params, setinds, datainfo, cases] = ...
 %                   std_readdata(STUDY, ALLEEG, varargin);
 % Inputs:
 %       STUDY - studyset structure containing some or all files in ALLEEG
@@ -51,9 +51,9 @@
 %             datavals. Could be ambiguous if datasets are merged in the 
 %             datavals array (the setinds will then contain the index of 
 %             one of the datasets).
-%  cases    - per cell, subject, comps, columns, split and key (empty for channels).
 %  datainfo - [cell array] trial and participant info corresponding to the 
 %             datavals array.
+%  cases    - per cell, subject, comps, columns, split and key (empty for channels).
 %
 % Important note: This function does not do baseline correction for ERSP. 
 %                 To get the baseline corrected data use the function STD_ERSPPLOT
