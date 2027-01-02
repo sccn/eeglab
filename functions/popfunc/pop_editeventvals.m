@@ -429,10 +429,7 @@ if nargin >= 2 || ischar(EEG) % interpreting command from GUI or command line
       
       if ~isempty(field2)
           tmpevent = EEG.event;
-          if ~ischar(EEG.event(1).(field2))
-              tmparray = [ tmpevent.(field2) ];              
-          else tmparray = { tmpevent.(field2) };
-          end
+          tmparray = { tmpevent.(field2) };
           % Commented out 11/18/2005, Toby
           % These lines were incorrectly sorting the event.latency field in
           % units of time (seconds) relevant to each event's relative
@@ -451,10 +448,7 @@ if nargin >= 2 || ischar(EEG) % interpreting command from GUI or command line
           events = EEG.event;
       end  
       tmpevent = events;
-      if ~ischar(EEG.event(1).(field1))
-           tmparray = [ tmpevent.(field1) ];
-      else tmparray = { tmpevent.(field1) };
-      end
+      tmparray = { tmpevent.(field1) };
       % Commented out 11/18/2005, Toby
       %if strcmp( field1, 'latency') & EEG.trials > 1
       %    tmparray = eeg_point2lat(tmparray, {events.epoch}, EEG.srate, [EEG.xmin EEG.xmax], 1);
@@ -635,14 +629,21 @@ function strval = reformat( val, latencycondition, trialcondition, eventnum)
 % sort also empty values
 % ----------------------
 function [X, I] = mysort(tmparray)
-    if iscell(tmparray)
-        if all(cellfun('isreal', tmparray))
-            tmpempty = cellfun('isempty', tmparray);
-            tmparray(tmpempty) = { 0 };
-            tmparray = [ tmparray{:} ];
-        end
-    end
     try
+        % Unwrap single cells in the sort keys only.
+        wrapped = cellfun(@(x) iscell(x) && isscalar(x), tmparray);
+        tmparray(wrapped) = cellfun(@(x) x{1}, tmparray(wrapped), 'uniformoutput', false);
+        isempt = cellfun(@isempty, tmparray);
+        if all(isempt | cellfun(@(x) isnumeric(x) || islogical(x), tmparray))
+            tmparray(isempt) = { 0 };
+            if all(cellfun(@numel, tmparray) == 1), tmparray = [ tmparray{:} ]; end
+        elseif ~ischar(tmparray{1}) && all(cellfun(@(x) isscalar(x) && isa(x, class(tmparray{1})), tmparray))
+            tmparray = [ tmparray{:} ]; % preserve native sorting of dates, durations and categories
+        else % text, or text mixed with numbers: sort as text
+            tmparray(isempt) = { '' };
+            nochar = ~cellfun(@ischar, tmparray);
+            tmparray(nochar) = cellfun(@num2str, tmparray(nochar), 'uniformoutput', false);
+        end
         [X, I] = sort(tmparray);
     catch
         disp('Sorting failed. Check that selected fields contain uniform value format.');
