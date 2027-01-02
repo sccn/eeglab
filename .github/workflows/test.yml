@@ -26,6 +26,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y octave
 
+      - name: Use the single file preference for the resave regression
+        run: cp functions/adminfunc/eeg_optionsbackup.m "$HOME/eeg_options.m"
+
       - name: Load EEGLAB sample data
         run: |
           octave --quiet --eval "cd('$GITHUB_WORKSPACE'); addpath('.github/smoke'); run_smoke;"
@@ -57,6 +60,10 @@ jobs:
         with:
           release: R2024b
           products: MATLAB
+
+      - name: Use the single file preference for the resave regression
+        if: steps.matlab.outputs.available == 'true'
+        run: cp functions/adminfunc/eeg_optionsbackup.m "$HOME/eeg_options.m"
 
       - name: Load EEGLAB sample data
         if: steps.matlab.outputs.available == 'true'
