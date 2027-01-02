@@ -19,7 +19,9 @@ cases = {'newf', '5', 1, '', '5'
          'newf', '5', 2, '', 5
          'newf', 'go', 1, 'mydesc', 'go'
          'cond', '5', 2, 'd', 5
-         'newf', '', 1, '', []};
+         'newf', '', 1, '', []
+         'position', '', 1, '', []
+         'cond', '', 1, '', []};
 for k = 1:size(cases, 1)
   EEG = original;
   [name, value, kind, description, expected] = cases{k, :};
@@ -37,8 +39,8 @@ for k = 1:size(cases, 1)
   setappdata(0, 'eventFieldDescriptions', [repmat({''}, 1, numel(fields)) {description}]);
   [out, com] = pop_editeventfield(EEG);
   if isempty(value)
-    assert(isequal(fieldnames(out.event), fieldnames(EEG.event)));
-    assert(isempty(strfind(com, 'newftype')));
+    assert(isequaln(out.event, EEG.event));
+    assert(isempty(strfind(com, [name 'type'])));
   else
     assert(isfield(out.event, name));
     assert(isequal({out.event.(name)}, repmat({expected}, 1, numel(EEG.event))));

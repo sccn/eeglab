@@ -264,14 +264,12 @@ if nargin<2
     
     % dealing with the new field
     %---------------------------
-    if ~isempty( results{end-4} )
+    if ~isempty( results{end-4} ) && ~isempty( results{end-3} )
         args = { args{:}, results{end-4}, results{end-3} }; % file or array
-        if ~isempty( results{end-3} )
-            args = { args{:}, [ results{end-4} 'type' ], fastif(results{end-2} == 1, 'Char', 'Num') };
-            newindex = length(allfields)+1;
-            if length(userdat) >= newindex && ~isempty( userdat{newindex} )
-                args = { args{:}, [ results{end-4} 'info' ], userdat{newindex} };
-            end
+        args = { args{:}, [ results{end-4} 'type' ], fastif(results{end-2} == 1, 'Char', 'Num') };
+        newindex = length(allfields)+1;
+        if length(userdat) >= newindex && ~isempty( userdat{newindex} )
+            args = { args{:}, [ results{end-4} 'info' ], userdat{newindex} };
         end
     end
 
