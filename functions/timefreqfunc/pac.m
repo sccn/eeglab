@@ -50,7 +50,8 @@
 %                     time array). Overwrite 'ntimesout'. {def: automatic}
 %       'powerlat'  = [float] latency in ms at which to compute phase
 %                     histogram
-%       'tlimits'   = [min max] time limits in ms.
+%       'tlimits'   = [min max] time limits in ms. {default: 0 to the length
+%                     of the epoch}
 %
 %    Optional Detrending:
 %       'detrend'   = ['on'|'off'], Linearly detrend each data epoch   {'off'}
@@ -135,7 +136,6 @@ end
 % --------------------
 if ndims(X) == 3, X = reshape(X, size(X,2), size(X,3)); end
 if ndims(Y) == 3, Y = reshape(Y, size(Y,2), size(Y,3)); end
-frame = size(X,2);
 
 g = finputcheck(varargin, ...
                 { 'alpha'         'real'     [0 0.2]                  [];
@@ -162,12 +162,12 @@ g = finputcheck(varargin, ...
                   'gammabase'     'real'     []                        []; ...
                   'timesout'      'real'     []                        []; ...
                   'ntimesout'     'integer'  []                        200; ...
-                  'tlimits'       'real'     []                        [0 frame/srate];
+                  'tlimits'       'real'     []                        [];
                   'title'         'string'   []                        '';
                   'vert'          { 'real','cell' }  []                [];
                   'wavelet'       'real'     [0 Inf]                   0;
                   'wavelet2'      'real'     [0 Inf]                   [];
-                  'winsize'       'integer'  [0 Inf]                   max(pow2(nextpow2(frame)-3),4) }, 'pac');
+                  'winsize'       'integer'  [0 Inf]                   [] }, 'pac');
 
 if ischar(g), error(g); end
 

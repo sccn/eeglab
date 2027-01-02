@@ -41,14 +41,26 @@ for k = 1:size(changes, 1)
   assert(isequaln(axis1, refAxis1) && isequaln(axis2, refAxis2) && isequaln(params, expected), key);
 end
 
-% A marked value distinguishes reuse from an identical recomputation.
+% Doubling the samples must double the peak, even with the same filename.
 file = fullfile(folder, 'S1.datpac');
 fresh = std_pac(EEG, chan{:}, opt{:}, 'recompute', 'on');
 saved = load('-mat', file);
+doubled = EEG;
+doubled.data = EEG.data * 2;
+doubled.icaact = [];
+doubled = eeg_checkset(doubled);
+scaled = check_fresh(doubled, chan, opt);
+assert(abs(max(abs(scaled(:))) / (2 * max(abs(fresh(:)))) - 1) < 1e-5);
+
+% A marked value distinguishes reuse from an identical recomputation.
 saved.chan1_2_pac(1) = 12345;
 std_savedat(file, saved);
 hit = std_pac(EEG, chan{:}, opt{:});
 assert(hit(1) == 12345);
+[hit, ~, ~, params] = std_pac(EEG, chan{:}, opt{:}, 'getparams', 'on');
+assert(hit(1) == 12345 && isequaln(params.times, saved.times));
+assert(isempty(std_pac(doubled, chan{:}, opt{:}, 'getparams', 'on')));
+assert(isequaln(load('-mat', file), saved));
 changed = std_pac(EEG, chan{:}, opt{:}, 'rmcomps', 1);
 assert(changed(1) ~= 12345);
 std_savedat(file, saved);
@@ -56,7 +68,7 @@ changed = std_pac(EEG, chan{:}, opt{:}, 'interp', EEG.chanlocs);
 assert(changed(1) ~= 12345);
 std_savedat(file, saved);
 assert(isequaln(std_pac(EEG, chan{:}, opt{:}, 'recompute', 'on'), fresh));
-for missing = {{'rmcomps', 'interp'}, {'parameters'}, {'times'}, {'freqs'}}
+for missing = {{'rmcomps', 'interp'}, {'parameters'}, {'times'}, {'freqs'}, {'pacinput'}}
   std_savedat(file, rmfield(saved, missing{1}));
   assert(isequaln(std_pac(EEG, chan{:}, opt{:}), fresh));
 end
@@ -76,4 +88,109 @@ assert(both(1,1,2,3) == 12345);
 subset = std_pac(EEG, chan{:}, opt{:}, 'outputfile', custom, ...
   'timerange', saved.times([3 6]), 'freqrange', saved.freqs([2 3]));
 assert(isequaln(subset, double(saved.chan1_2_pac(2:3,3:6))));
+
+% A saved pair can still be used when only another pair's signal changed.
+other = EEG;
+other.data(3,:,:) = other.data(3,:,:) * 2;
+other.icaact = [];
+other = eeg_checkset(other);
+hit = std_pac(other, chan{:}, opt{:}, 'outputfile', custom);
+assert(hit(2,3) == 12345);
+assert(isequaln(check_fresh(other, chan, opt), fresh));
+
+% Change trial count, sampling rate and epoch limits under the same name.
+fewer = pop_select(EEG, 'trial', 1:10);
+fewer.filename = EEG.filename;
+fewer.filepath = folder;
+check_fresh(fewer, chan, opt);
+check_fresh(EEG, chan, opt);
+timed = EEG;
+timed.srate = EEG.srate + 1;
+timed.xmax = timed.xmin + (EEG.pnts-1) / timed.srate;
+timed = eeg_checkset(timed);
+check_fresh(timed, chan, opt);
+timed.xmin = timed.xmin + 0.05;
+timed.xmax = timed.xmax + 0.05;
+timed = eeg_checkset(timed);
+check_fresh(timed, chan, opt);
+
+file = fullfile(folder, 'S1.icapac');
+std_pac(EEG, comp{:}, opt{:}, 'recompute', 'on');
+saved = load('-mat', file);
+saved.comp1_2_pac(1) = 12345;
+std_savedat(file, saved);
+hit = std_pac(EEG, comp{:}, opt{:});
+assert(hit(1) == 12345);
+weighted = EEG;
+weighted.icaweights = EEG.icaweights * 2;
+weighted.icaact = [];
+weighted = eeg_checkset(weighted);
+weighted.icaact = [];
+check_fresh(weighted, comp, opt);
+
+% Keep the same header in memory while replacing the samples on disk.
+file = fullfile(folder, 'S1.datpac');
+saveopts = {'filename', EEG.filename, 'filepath', folder, 'savemode', 'twofiles'};
+pop_saveset(EEG, saveopts{:});
+info = pop_loadset('filename', EEG.filename, 'filepath', folder, 'loadmode', 'info');
+assert(ischar(info.data));
+std_pac(EEG, chan{:}, opt{:}, 'recompute', 'on');
+saved = load('-mat', file);
+saved.chan1_2_pac(1) = 12345;
+std_savedat(file, saved);
+hit = std_pac(info, chan{:}, opt{:});
+assert(hit(1) == 12345);
+pop_saveset(doubled, saveopts{:});
+assert(isequaln(check_fresh(info, chan, opt), scaled));
+
+% A custom component file must coexist with channel and default component files.
+[ref, refAxis1, refAxis2, expected] = std_pac(EEG, comp{:}, opt{:}, 'recompute', 'on');
+defaultFile = fullfile(folder, 'S1.icapac');
+defaultData = load('-mat', defaultFile);
+channelData = load('-mat', [custom '.datpac']);
+[got, axis1, axis2, params] = std_pac(EEG, comp{:}, opt{:}, 'outputfile', custom);
+assert(isequaln(got, ref), 'Custom output changed the requested component PAC');
+assert(isequaln(axis1, refAxis1) && isequaln(axis2, refAxis2) && isequaln(params, expected));
+assert(isequaln(channelData, load('-mat', [custom '.datpac'])));
+assert(isequaln(defaultData, load('-mat', defaultFile)));
+file = [custom '.icapac'];
+saved = load('-mat', file);
+names = fieldnames(saved);
+assert(isequal(names(endsWith(names, '_pac')), {'comp1_2_pac'}));
+saved.comp1_2_pac(1) = 12345;
+std_savedat(file, saved);
+hit = std_pac(EEG, comp{:}, opt{:}, 'outputfile', custom);
+assert(hit(1) == 12345);
+% New weights or samples must refresh the custom component file only.
+for dataset = {weighted, doubled}
+  std_savedat(file, saved);
+  assert(~isequaln(check_fresh(dataset{1}, comp, [opt {'outputfile', custom}]), ref));
+end
+assert(isequaln(channelData, load('-mat', [custom '.datpac'])));
+assert(isequaln(defaultData, load('-mat', defaultFile)));
+
+multi = fullfile(folder, 'multi');
+both = std_pac(EEG, 'components1', [1 2], 'components2', 3, opt{:}, 'outputfile', multi);
+assert(isequal(size(both), [2 1 4 25]));
+saved = load('-mat', [multi '.icapac']);
+names = fieldnames(saved);
+assert(isequal(sort(names(endsWith(names, '_pac'))), {'comp1_3_pac'; 'comp2_3_pac'}));
+assert(isequaln(squeeze(both(1,1,:,:)), double(saved.comp1_3_pac)));
+assert(isequaln(squeeze(both(2,1,:,:)), double(saved.comp2_3_pac)));
+
+message = '';
+try
+  std_pac(EEG, comp{:}, 'channels1', L(1), opt{:}, 'outputfile', custom);
+catch err
+  message = err.message;
+end
+assert(strcmp(message, 'Cannot compute PAC for components and channels at the same time'));
 clear cleanup
+
+function got = check_fresh(dataset, pair, opt)
+  [got, axis1, axis2, params] = std_pac(dataset, pair{:}, opt{:});
+  [ref, a, b, expected] = std_pac(dataset, pair{:}, opt{:}, 'recompute', 'on');
+  assert(isequaln(got, ref), 'Cached PAC differs from fresh PAC (max magnitude error %g)', ...
+    max(abs(abs(got(:)) - abs(ref(:)))));
+  assert(isequaln({axis1, axis2, params}, {a, b, expected}));
+end

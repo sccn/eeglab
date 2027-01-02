@@ -12,7 +12,9 @@
 %   fields    - [cell] labels to compare, such as the variables of a STUDY
 %               design. A label that is not in trialinfo is ignored.
 %               When the file holds windows of continuous data, the labels
-%               of each dataset are compared with those of its windows.
+%               of each window are compared with those of its trial. Older
+%               files only tell the dataset of a window: they do not match
+%               when a label differs between the trials of a dataset.
 %   'update'  - compare all the labels, and write the current ones in the
 %               file when they differ. The values of the measure do not
 %               depend on them, so nothing is computed again. The index of
@@ -69,9 +71,12 @@ if ~isfield(S, 'trialinfo'), S.trialinfo = []; end
 
 given = trialinfo;
 
-% spectrum of continuous data: labels of each window, those of the first trial of its dataset
-if ~isfield(S, 'trialsource') && iscontinuous(S, trialinfo) % older file
-  firstTrial    = find([1 diff([trialinfo.index]) ~= 0]);
+% spectrum of continuous data: labels of each window, those of its trial
+if ~isfield(S, 'trialsource') && iscontinuous(S, trialinfo) % older file, which only tells the dataset
+  isFirst    = [1 diff([trialinfo.index]) ~= 0];
+  firstTrial = find(isFirst);
+  ok = samelabels(trialinfo, trialinfo(firstTrial(cumsum(isFirst))), fields);
+  if ~ok, trialinfo = struct([]); return; end % labels that differ between the trials of a dataset
   S.trialsource = firstTrial(cumsum([1 diff([S.trialinfo.index]) ~= 0]));
 end
 if isfield(S, 'trialsource') && max(S.trialsource) <= numel(trialinfo)
@@ -82,7 +87,7 @@ ok = numel(S.trialinfo) == numel(trialinfo);
 if ~ok, trialinfo = struct([]); return; end
 
 if ischar(fields) % 'update'
-  if ~isequaln(removeindex(S.trialinfo), removeindex(trialinfo))
+  if ~samelabels(S.trialinfo, trialinfo, fields)
     fprintf('Updating the trial labels of file "%s"\n', filename);
     save(filename, '-mat', '-append', 'trialinfo');
     if isfield(S, 'parameters') && iscell(S.parameters) % ERP images also have them there
@@ -97,15 +102,19 @@ if ischar(fields) % 'update'
   return;
 end
 
+ok = samelabels(S.trialinfo, trialinfo, fields);
+
+% compare the given labels, or all of them except the index for 'update'
+% ----------------------------------------------------------------------
+function ok = samelabels(stored, current, fields)
+if ischar(fields), ok = isequaln(removeindex(stored), removeindex(current)); return; end
+ok = true;
 for iField = 1:length(fields)
-  if isfield(trialinfo, fields{iField})
-    if ~isfield(S.trialinfo, fields{iField}), ok = false; return; end
-    stored  = { S.trialinfo.(fields{iField}) };
-    current = { trialinfo.(fields{iField}) };
-    if ~all(cellfun(@(x, y) isequaln(x, y) || (isempty(x) && isempty(y)), stored, current))
-      ok = false;
-      return;
-    end
+  if isfield(current, fields{iField})
+    if ~isfield(stored, fields{iField}), ok = false; return; end
+    val1 = { stored.(fields{iField}) };
+    val2 = { current.(fields{iField}) };
+    if ~all(cellfun(@(x, y) isequaln(x, y) || (isempty(x) && isempty(y)), val1, val2)), ok = false; return; end
   end
 end
 

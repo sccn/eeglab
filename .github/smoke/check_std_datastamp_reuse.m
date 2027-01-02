@@ -328,7 +328,7 @@ for STUDYtmp = { STUDY2 STUDY1 STUDY3 } % the last two hold the polarities of th
   assert(isequal(abs(diff(STUDYpol.cluster(1).topopol(:)')), [2 0]));
 end
 
-%% 14. Spectra of epochs treated as continuous: the windows have the labels of their dataset
+%% 14. Spectra of epochs treated as continuous: the windows have the labels of their trial
 readSpec = @(STUDY) std_readdata(STUDY, ALLEEG0, 'channels', reuseLabels(1), 'datatype', 'spec', 'design', 1);
 epochFile = fullfile(reuseDir, 'S01.datspec');
 for specmode = { 'psd' 'fft' }
@@ -357,6 +357,29 @@ for specmode = { 'psd' 'fft' }
   [~, specNew] = readSpec(STUDY2);
   assert(isequaln(specNew{1}, specOld{2}) && isequaln(specNew{2}, specOld{1}));
 end
+
+% a label that differs between the trials of a dataset: each window has the one of its trial
+STUDY3 = std_makedesign(STUDY0, ALLEEG0, 1, 'variable1', 'position', 'values1', { 1 2 }, 'variable2', 'none', 'subjselect', { 'S01' 'S02' });
+STUDY3 = std_precomp(STUDY3, ALLEEG0, specOpts{:}, 'recompute', 'on');
+[STUDY3, specOld] = readSpec(STUDY3);
+fileOld = load('-mat', epochFile);
+labels14 = std_combtrialinfo(STUDY3.datasetinfo, 1:2, [ALLEEG0.trials]);
+assert(isequal(unique(fileOld.trialsource), 1:36) && numel(unique([labels14.position])) == 2);
+assert(isequaln(fileOld.trialinfo, labels14(fileOld.trialsource)));
+olderFile = rmfield(fileOld, { 'datastamp' 'trialsource' }); % one label per dataset, as before issue 1331
+olderFile.trialinfo = labels14(1 + 18 * (fileOld.trialsource > 18));
+std_savedat(epochFile, olderFile);
+refused = '';
+try, readSpec(STUDY3); catch ME, refused = ME.message; end
+assert(~isempty(strfind(refused, 'trial labels')));
+std_precomp(STUDY3, ALLEEG0, specOpts{:}); % computed again
+[~, specNew] = readSpec(STUDY3);
+assert(isequaln(specNew, specOld) && isequaln(rmfield(load('-mat', epochFile), 'parameters'), rmfield(fileOld, 'parameters'))); % they hold 'recompute'
+for k = 1:18, STUDY3.datasetinfo(1).trialinfo(k).position = 3 - STUDY3.datasetinfo(1).trialinfo(k).position; end
+STUDY3 = std_precomp(STUDY3, ALLEEG0, specOpts{:}); % only the labels are written
+fileNew = load('-mat', epochFile);
+labels14 = std_combtrialinfo(STUDY3.datasetinfo, 1:2, [ALLEEG0.trials]);
+assert(isequaln(fileNew.chan1, fileOld.chan1) && isequaln(fileNew.trialinfo, labels14(fileOld.trialsource)) && ~isequaln(fileNew.trialinfo, fileOld.trialinfo));
 
 %% 15. std_erp and std_spec save all channels or components and return the selected ones
 for what = { 'channels' 'components' }

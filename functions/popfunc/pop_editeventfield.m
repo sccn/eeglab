@@ -126,12 +126,14 @@ I = [];
 
 % remove the event field
 % ----------------------
+descriptions = {};
+try, descriptions = EEG.eventdescription; catch, end
 if ~isempty(EEG.event), 
     allfields = fieldnames(EEG.event); 
     ind1 = strmatch('urevent', allfields, 'exact');
     ind2 = strmatch('epoch', allfields, 'exact');
     allfields([ind1 ind2]) = [];
-    try, EEG.eventdescription([ind1 ind2]) = []; catch, end
+    try, descriptions([ind1 ind2]) = []; catch, end
 else
     allfields = { 'type' 'latency' }; 
 end
@@ -170,7 +172,7 @@ if nargin<2
         geometry = { geometry{:} lineOfText };
         description = '';
         try
-            description = fastif(isempty(EEG.eventdescription{index}), '', EEG.eventdescription{index});
+            description = fastif(isempty(descriptions{index}), '', descriptions{index});
             description = description(1,:);
             tmplines = find(description == 10);
             if ~isempty(tmplines), description = description(1:tmplines(1)-1); end
@@ -226,7 +228,6 @@ if nargin<2
                  { } };
     geometry = { geometry{:} lineOfText 1 [0.8 1.4 0.35 1.2 1] };
 
-    descriptions = EEG.eventdescription;
     if isempty(descriptions), descriptions = { '' '' }; end
     [ results, userdat] = inputgui( geometry, uilist, 'pophelp(''pop_editeventfield'');', ...
                                   'Edit event field(s) -- pop_editeventfield()', { descriptions{:} '' } );
@@ -253,7 +254,7 @@ if nargin<2
                 args = { args{:}, [ allfields{index} 'type' ], fastif(results{index*3-1} == 1, 'Char', 'Num') };
             end
             try
-                if ~strcmp( userdat{index}, EEG.eventdescription{index})
+                if ~strcmp( userdat{index}, descriptions{index})
                     args = { args{:}, [ allfields{index} 'info' ], userdat{index} }; 
                 end
             catch

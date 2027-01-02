@@ -73,7 +73,9 @@
 %                  'on' for 'fft' specmode. Ignored for 'output' set to 'fft'.
 %   'continuous' - ['on'|'off'] force epoch data to be treated as
 %                  continuous so small data epochs can be extracted for the
-%                  'fft' specmode option. Default is 'off'.
+%                  'fft' specmode option. Default is 'off'. Windows inherit
+%                  their source trial's metadata. Use 'recompute', 'on' to
+%                  correct labels in previously saved spectra.
 %   'freqrange'  - [minhz maxhz] frequency range (in Hz) within which to 
 %                  return the spectrum {default|[]: [0 sample rate/2]}.
 %                  Note that this does not affect the spectrum computed on
@@ -326,10 +328,20 @@ if isempty(g.rmcomps), g.rmcomps = cell(1,length(EEG)); end
 
 % No SPEC information found
 % -------------------------
+epoched = any([EEG.trials] > 1);
+readTrials = g.trialindices;
+if epoched && strcmpi(g.continuous, 'on')
+    % eeg_getdatact treats a single trial in a later dataset as continuous. Select it below.
+    for iEEG = 2:numel(EEG)
+        if isscalar(readTrials{iEEG})
+            readTrials{iEEG} = [];
+        end
+    end
+end
 if isempty(g.channels)
-    [X,boundaries]  = eeg_getdatact(EEG, 'component', 1:size(EEG(1).icaweights,1), 'trialindices', g.trialindices );
+    [X,boundaries]  = eeg_getdatact(EEG, 'component', 1:size(EEG(1).icaweights,1), 'trialindices', readTrials );
 else 
-    [X,boundaries]  = eeg_getdatact(EEG, 'trialindices', g.trialindices, 'rmcomps', g.rmcomps, 'interp', g.interp);
+    [X,boundaries]  = eeg_getdatact(EEG, 'trialindices', readTrials, 'rmcomps', g.rmcomps, 'interp', g.interp);
 end
 if ~isempty(boundaries) && boundaries(end) ~= size(X,2), boundaries = [boundaries size(X,2)]; end
  
@@ -348,15 +360,29 @@ end
 
 % extract epochs if necessary
 % ---------------------------
-trialsource = []; % for continuous data, element of g.trialinfo that gives the labels of each window
-if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
+trialRows = []; % element of g.trialinfo that gives the labels of each window
+if ~epoched || strcmpi(g.continuous, 'on')
     epochCount  = 1;
     sampleCount = 1;
     for iEEG = 1:length(EEG)
-        iInfo = iEEG; % the first trial of the dataset when there is one element per trial
-        if length(g.trialinfo) ~= length(EEG), iInfo = 1 + sum([EEG(1:iEEG-1).trials]); end
         TMP = EEG(1);
-        TMP.data = X;
+        if epoched
+            % eeg_getdatact keeps the original order for a full selection.
+            selected = g.trialindices{iEEG};
+            if isempty(selected) || numel(selected) == EEG(iEEG).trials
+                selected = 1:EEG(iEEG).trials;
+            end
+            sourceRows = sum([EEG(1:iEEG-1).trials]) + selected;
+            if isempty(readTrials{iEEG})
+                TMP.data = X(:,:,epochCount-1+selected);
+                epochCount = epochCount + EEG(iEEG).trials;
+            else
+                TMP.data = X(:,:,epochCount:epochCount+numel(selected)-1);
+                epochCount = epochCount + numel(selected);
+            end
+        else
+            TMP.data = X;
+        end
         TMP.icaweights = [];
         TMP.icasphere  = [];
         TMP.icawinv    = [];
@@ -374,29 +400,44 @@ if all([ EEG.trials] == 1) || strcmpi(g.continuous, 'on')
             TMP.event(index).duration = 1; % below 1, eeg_checkset removes a boundary that is the first event
         end
         TMP = eeg_checkset(TMP);
-        if TMP.trials > 1
-            % epoch data - need to re-extract data
-            TMP = pop_select(TMP, 'trial', [epochCount:(epochCount+EEG(iEEG).trials-1)]);
-            epochCount = epochCount+EEG(iEEG).trials;
+        if epoched
+            pointsPerEpoch = TMP.pnts;
             TMP = eeg_epoch2continuous(TMP);
         else
             % continuous data - need to re-extract data
             TMP = pop_select(TMP, 'point', [sampleCount:(sampleCount+EEG(iEEG).pnts-1)]);
             sampleCount = sampleCount+EEG(iEEG).pnts;
         end
-        TMP = eeg_regepochs(TMP, g.epochrecur, g.epochlim);
+        [TMP, triggers] = eeg_regepochs(TMP, g.epochrecur, g.epochlim);
+        nWindows = size(TMP.data,3);
+        if epoched
+            % Match eeg_regepochs trigger latencies and epoch's sample rounding.
+            first = floor(1 + g.epochrecur*(triggers-1)*TMP.srate) + round(g.epochlim(1)*TMP.srate);
+            last = first + TMP.pnts - 1;
+            source = ceil(first/pointsPerEpoch);
+            bad = find(source < 1 | source > numel(selected) | source ~= ceil(last/pointsPerEpoch), 1);
+            if ~isempty(bad)
+                error('std_spec: dataset %d window %d does not belong to one source epoch.', iEEG, bad);
+            end
+            if numel(source) ~= nWindows
+                error('std_spec: dataset %d has %d windows but %d source indices.', iEEG, nWindows, numel(source));
+            end
+        end
+        if epoched && numel(g.trialinfo) ~= numel(EEG)
+            trialRows(end+1:end+nWindows) = sourceRows(source);
+        else
+            trialRows(end+1:end+nWindows) = iEEG;
+        end
         disp('Warning: continuous data, extracting 1-second epochs');
         if iEEG == 1
             XX = TMP.data;
-            newTrialInfo = g.trialinfo(iInfo);
-            newTrialInfo(1:size(TMP.data,3)) = g.trialinfo(iInfo);
         else
-            XX(:,:,end+1:end+size(TMP.data,3)) = TMP.data;
-            newTrialInfo(end+1:end+size(TMP.data,3)) = g.trialinfo(iInfo);
+            XX(:,:,end+1:end+nWindows) = TMP.data;
         end
-        trialsource(end+1:end+size(TMP.data,3)) = iInfo;
     end
-    g.trialinfo = newTrialInfo;
+    if ~isempty(g.trialinfo)
+        g.trialinfo = g.trialinfo(trialRows);
+    end
     X = XX;
     boundaries = []; % epochs spanning a boundary were removed by eeg_regepochs
 end
@@ -575,13 +616,13 @@ fileNames = computeFullFileName( { EEG.filepath }, { EEG.filename });
 if strcmpi(g.savefile, 'on')
     options = { options{:} spec_opt{:} 'timerange' g.timerange 'nfft' g.nfft 'specmode' g.specmode };
     if strcmpi(prefix, 'comp')
-        savetofile( filename, f, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
+        savetofile( filename, f, X, 'comp', 1:size(X,1), options, {}, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialRows);
     else
         if ~isempty(g.interp)
-            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
+            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { g.interp.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialRows);
         else
             tmpchanlocs = EEG(1).chanlocs;
-            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialsource);
+            savetofile( filename, f, X, 'chan', 1:size(X,1), options, { tmpchanlocs.labels }, fileNames, g.trialindices, datatype , g.trialinfo, datastamp, trialRows);
         end
     end
 end

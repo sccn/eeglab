@@ -114,15 +114,14 @@ end
 
 fid = fopen( filename, 'r+'); % existing file
 storelocal = 0;
-if	fid == -1
+if fid == -1
+    fid = fopen( filename, 'r');
+    if fid ~= -1
+        fclose(fid);
+        error([ 'Cannot write into option file: ' filename ]);
+    end
     filepath = homefolder;
     filename = 'eeg_options.m';
-    fid = fopen( fullfile(filepath, filename), 'w'); % new file possible?
-    if fid == -1
-        error([ 'Cannot write into HOME folder: ' homefolder 10 'You may specify another folder for the eeg_option.m' 10 'file by editing the icadefs.m file' ]);
-    end
-    fclose(fid);
-    delete(fullfile(filepath, filename));
 
     % read variables values and description
     % --------------------------------------
@@ -289,10 +288,11 @@ end
 % write to eeg_options file
 % -------------------------
 fid = fopen( fullfile(filepath, filename), 'w');
-addpath(filepath);
 if fid == -1
-	error('File writing error, check writing permission');
+    error([ 'File writing error in folder: ' filepath 10 ...
+            'You may specify another folder with EEGOPTION_PATH in icadefs.m.' ]);
 end
+addpath(filepath);
 fprintf(fid, '%s\n', header);
 for index = 1:length(opt)
     if isempty(opt(index).varname)

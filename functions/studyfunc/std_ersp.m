@@ -169,6 +169,22 @@ if length(varargin) > 1
     end
 end
 
+% eeg_checkset resets the time origin when only one epoch remains.
+epochlim = [EEG(1).xmin EEG(1).xmax];
+if EEG(1).trials == 1 && EEG(1).xmin == 0
+    if ~isempty(eeg_epochtimes(EEG(1)))
+        epochlim = double([EEG(1).etc.oneepoch.xmin EEG(1).etc.oneepoch.xmax]);
+    else
+        % Older files may lack the saved epoch bounds.
+        for ind = 2:length(EEG)
+            if EEG(ind).trials > 1 && EEG(ind).pnts == EEG(1).pnts && EEG(ind).srate == EEG(1).srate
+                epochlim = double([EEG(ind).xmin EEG(ind).xmax]);
+                break;
+            end
+        end
+    end
+end
+
 [g, timefargs] = finputcheck(options, { ...
                         'components'    'integer'               []          [];
                         'channels'      { 'cell','integer' }    { [] [] }   {};
@@ -182,7 +198,7 @@ end
                         'parallel'      'string'      { 'on','off' }        'off';
                         'timewindow',    'real',    [], [];
                         'fileout',       'string',  [], '';
-                        'timelimits'    'real'                  []          [EEG(1).xmin EEG(1).xmax]*1000;
+                        'timelimits'    'real'                  []          epochlim*1000;
                         'cycles'        'real'                  []          [3 .5];
                         'padratio'      'real'                  []          1;
                         'trialinfo'     'struct'                []          struct([]);
@@ -278,7 +294,7 @@ parameters = { 'cycles', g.cycles, 'padratio', g.padratio, ...
                'alpha', g.alpha, 'freqscale', g.freqscale, timefargs{:} };
 defaultlowfreq = 3;
 [time_range] = compute_ersp_times(g.cycles,  EEG(1).srate, ...
-                                 [EEG(1).xmin EEG(1).xmax]*1000 , defaultlowfreq, g.padratio); 
+                                 epochlim*1000, defaultlowfreq, g.padratio);
 if time_range(1) < time_range(2) && g.freqs(1) == 0
      g.freqs(1) = defaultlowfreq; % for backward compatibility
 end
@@ -312,8 +328,8 @@ end
 
 % frame range
 % -----------
-pointrange1 = round(max((g.timelimits(1)/1000-EEG(1).xmin)*EEG(1).srate, 1));
-pointrange2 = round(min(((g.timelimits(2)+1000/EEG(1).srate)/1000-EEG(1).xmin)*EEG(1).srate, EEG(1).pnts));
+pointrange1 = round(max((g.timelimits(1)/1000-epochlim(1))*EEG(1).srate, 1));
+pointrange2 = round(min(((g.timelimits(2)+1000/EEG(1).srate)/1000-epochlim(1))*EEG(1).srate, EEG(1).pnts));
 pointrange = [pointrange1:pointrange2];
 
 % Compute ERSP && ITC
