@@ -328,7 +328,9 @@ if strcmpi(g.erp, 'on')
             if ~isempty(inds)
                 filepath = STUDY.datasetinfo(inds(1)).filepath;
                 trialinfo = std_combtrialinfo(STUDY.datasetinfo, inds, [ALLEEG.trials]);
-                filebase = getfilename(filepath, uniqueSubjects{iSubj}, uniqueSessions{iSess}, fileSuffix, length(uniqueSessions) == 1);
+                % Keep the session when the channel ERP would have no basename.
+                emptyBase = strcmpi(computewhat, 'channels') && isempty(uniqueSubjects{iSubj}) && isempty(fileSuffix);
+                filebase = getfilename(filepath, uniqueSubjects{iSubj}, uniqueSessions{iSess}, fileSuffix, length(uniqueSessions) == 1 && ~emptyBase);
                 
                 addopts = { 'savetrials' g.savetrials 'recompute' g.recompute 'fileout' filebase 'trialinfo' trialinfo };
                 if strcmpi(computewhat, 'channels')
