@@ -23,6 +23,7 @@
 % Output: 
 %     EEGOUT   - data set with bad electrode data replaced by
 %                interpolated data
+% Note: Changing samples of an ICA input removes the ICA (see EEG_INTERP).
 %
 % Author: Arnaud Delorme, CERCO, CNRS, 2009-
 %
