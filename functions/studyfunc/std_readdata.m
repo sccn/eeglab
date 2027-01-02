@@ -3,7 +3,7 @@
 %                  Called by plotting functions
 %                  STD_ENVTOPO, STD_ERPPLOT, STD_ERSPPLOT, ...
 % Usage:
-%         >> [STUDY, datavals, xvals, yvals, events, params] = ...
+%         >> [STUDY, datavals, xvals, yvals, events, params, setinds, datainfo, cases] = ...
 %                   std_readdata(STUDY, ALLEEG, varargin);
 % Inputs:
 %       STUDY - studyset structure containing some or all files in ALLEEG
@@ -21,6 +21,11 @@
 %  'subject'   - [string] select a specific subject {default:all}
 %  'datatype'  - ['erp'|'spec'|'ersp'|'itc'|'erpim'] select measure to load
 %                Default is 'erp'.
+%  'componentmean' - ['on'|'off'] For subjects with several ICAs, average
+%                component means equally within each cell (default 'on').
+%                Uses dB for spectra, magnitude for ITC and power for ERSP.
+%                STD_ERSPPLOT averages after baseline correction and scaling.
+%                An explicit component is always returned alone.
 %  'component' - [integer] select a specific component in a cluster.
 %                This is the index of the component in the cluster not the
 %                component number {default:all}
@@ -48,6 +53,7 @@
 %             one of the datasets).
 %  datainfo - [cell array] trial and participant info corresponding to the 
 %             datavals array.
+%  cases    - per cell, subject, comps, columns, split and key (empty for channels).
 %
 % Important note: This function does not do baseline correction for ERSP. 
 %                 To get the baseline corrected data use the function STD_ERSPPLOT
@@ -90,7 +96,7 @@
 % ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 % THE POSSIBILITY OF SUCH DAMAGE.
 
-function [STUDY, datavals, xvals, yvals, events, params, setinds, datainfo] = std_readdata(STUDY, ALLEEG, varargin)
+function [STUDY, datavals, xvals, yvals, events, params, setinds, datainfo, cases] = std_readdata(STUDY, ALLEEG, varargin)
 
 if nargin < 2
     help std_readdata;
@@ -109,6 +115,7 @@ STUDY = pop_erspparams(STUDY, 'default');
     'freqrange'     'real'    []             [];
     'datatype'      'string'  { 'erp','spec' 'ersp' 'itc' 'erpim' 'custom' } 'erp';
     'singletrials'  'string'  { 'on','off' } 'off';
+    'componentmean' 'string'  { 'on','off' } 'on';
     'componentpol'  'string'  { 'on','off' } 'on';
     'component'     'integer' []             [];
     'customread'    ''        []             [];
@@ -163,6 +170,11 @@ if ~isempty(opt.freqrange), opts = { opts{:} 'freqlimits', opt.freqrange }; end
 opts = { opts{:} 'singletrials' opt.singletrials };
 fprintf('Reading subjects'' data or looking up measure values in EEGLAB cache\n');
 
+cases = {};
+reads = clusterreads(STUDY, subjectList, opt);
+subjectList = {reads.subject};
+average = strcmpi(opt.componentmean, 'on') && isempty(opt.component) && strcmpi(opt.singletrials, 'off');
+
 % determining component polarity if necessary
 % -------------------------------------------
 if isempty(opt.customread) && isempty(opt.channels) && strcmpi(dtype, 'erp') && strcmpi(opt.componentpol, 'on')
@@ -189,7 +201,8 @@ if strcmpi(opt.datatype, 'spec')
     corrected = false;
     psdWithoutDC = false;
     for iSubj = 1:length(subjectList)
-        datInds  = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
+        datInds = reads(iSubj).datasets;
+        if reads(iSubj).split && isempty(reads(iSubj).columns), continue; end
         fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
         [okFile, corrFile, noDC] = std_fixfftfreqs(fileName, ALLEEG(datInds));
         psdWithoutDC = psdWithoutDC || noDC;
@@ -249,7 +262,12 @@ for iSubj = 1:length(subjectList)
     bigstruct.subject      = subjectList{iSubj};
     bigstruct.component    = opt.component;
     bigstruct.options      = opts;
-    bigstruct.moreoptions  = opt;
+    bigstruct.moreoptions  = rmfield(opt, 'componentmean');
+    read = reads(iSubj);
+    datInds = read.datasets;
+    if read.split
+        bigstruct.ica = read;
+    end
     if isnan(opt.design)
          bigstruct.design.variable = struct([]);
     else bigstruct.design.variable = STUDY.design(opt.design).variable;
@@ -264,29 +282,12 @@ for iSubj = 1:length(subjectList)
     % find component indices
     % ----------------------
     if ~isempty(opt.clusters)
-        datasetInds = strmatch(subjectList{iSubj}, { STUDY.datasetinfo.subject }, 'exact');
-        compList    = [];
-        polList     = [];
-        if isempty(opt.component)
-            for iDat = datasetInds(:)'
-                indSet   = find(STUDY.cluster(opt.clusters).sets(1,:) == iDat); % each column contain info about the same subject so we many only consider the first row
-                if ~isempty(indSet)
-                    compList = [ compList STUDY.cluster(opt.clusters).comps(indSet) ];
-                    if strcmpi(dtype, 'erp') && strcmpi(opt.componentpol, 'on')
-                        polList  = [ polList  componentPol(indSet) ];
-                    end
-                end
-            end
-        else
-            if ~isempty(intersect(datasetInds, STUDY.cluster(opt.clusters).sets(:,opt.component)))
-                compList = [ compList STUDY.cluster(opt.clusters).comps(opt.component) ];
-                if strcmpi(dtype, 'erp') && strcmpi(opt.componentpol, 'on')
-                    polList  = [ polList  componentPol(opt.component) ];
-                end
-            end
+        compList = read.comps;
+        if strcmpi(dtype, 'erp') && strcmpi(opt.componentpol, 'on') && isempty(opt.customread)
+            polList = componentPol(read.columns);
         end
     end
-    
+
     % read all channels/components at once
     hashcode = gethashcode(std_serialize(bigstruct));
     [STUDY.cache, tmpstruct] = eeg_cache(STUDY.cache, hashcode);
@@ -299,13 +300,15 @@ for iSubj = 1:length(subjectList)
         params             = tmpstruct{5};
         dataTmpSubj{iSubj} = tmpstruct{6};
     else
-        datInds = find(strncmp( subjectList{iSubj}, allSubjects, max(cellfun(@length, allSubjects))));
-
         if isempty(opt.customread)
             fileName = getfilename({STUDY.datasetinfo(datInds).filepath}, STUDY.datasetinfo(datInds(1)).subject, { STUDY.datasetinfo(datInds).session }, fileExt, length(uniqueSessions) == 1);
             if ~isempty(opt.channels)
                  [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, 'channels', opt.channels);
             else [dataTmp{iSubj}, params, xvals, yvals, eventsTmp{iSubj}, dataTmpSubj{iSubj} ] = std_readfile( fileName, 'designvar', struct(bigstruct.design.variable), opts{:}, 'components', compList);
+                if read.split && ~isempty(compList)
+                    [dataTmp{iSubj}, dataTmpSubj{iSubj}, eventsTmp{iSubj}] = selecttrials( ...
+                        dataTmp{iSubj}, dataTmpSubj{iSubj}, eventsTmp{iSubj}, read, allSubjects, tmpDataType);
+                end
             end
         else
             % read custom data
@@ -339,10 +342,6 @@ for iSubj = 1:length(subjectList)
                 if all(isnan(eventsTmp{iSubj}{iCond})), eventsTmp{iSubj}{iCond} = []; end
                 [dataTmp{iSubj}{iCond}, eventsTmp{iSubj}{iCond}] = processerpim(dataTmp{iSubj}{iCond}, eventsTmp{iSubj}{iCond}, xvals, params);
             end
-            nonEmptyCell = find( cellfun(@isempty, dataTmp{iSubj}) == 0);
-            if ~isempty(nonEmptyCell)
-                yvalsERPim = 1:size(dataTmp{iSubj}{nonEmptyCell(1)},1);
-            end
         elseif strcmpi(opt.datatype, 'custom')
             % Nothing to do for custom data, this is done at reading time
         else
@@ -355,7 +354,10 @@ for iSubj = 1:length(subjectList)
     end
 end
 if strcmpi(opt.datatype, 'erpim')
-    yvals = yvalsERPim;
+    for k = 1:numel(dataTmp)
+        nonempty = find(~cellfun(@isempty, dataTmp{k}), 1);
+        if ~isempty(nonempty), yvals = 1:size(dataTmp{k}{nonempty},1); end
+    end
 end
 fprintf('\n');
 
@@ -400,7 +402,9 @@ if ~isempty(opt.clusters)
     % as if coming from different subjects
     dataTmp2 = {};
     dataTmpSubj2 = {};
-    correspInd = [];
+    emptyCase = struct('subject', {}, 'comps', {}, 'columns', {}, 'split', {}, 'key', {});
+    cases = repmat({emptyCase}, size(dataTmp{1}));
+    imageEvents = cell(size(cases));
     realDim  = dim;
     if strcmpi(opt.singletrials, 'on'), realDim = realDim+1; end
     for iDat1 = 1:length(dataTmp)
@@ -423,7 +427,13 @@ if ~isempty(opt.clusters)
                     for iComps = 1:compNumbers(iDat2)
                         dataTmp2{end+1}     = cell(size(dataTmp{iDat1}));
                         dataTmpSubj2{end+1} = cell(size(dataTmp{iDat1}));
-                        correspInd(end+1) = iDat1;
+                        read = reads(iDat1);
+                        col = read.columns(iComps);
+                        cases{iDat2}(end+1) = struct('subject', read.subject, 'comps', read.comps(iComps), ...
+                            'columns', col, 'split', read.split, 'key', sprintf('%s/column%d', read.subject, col));
+                        if strcmpi(opt.datatype, 'erpim') && ~isempty(eventsTmp{iDat1}{iDat2})
+                            imageEvents{iDat2}(:,end+1) = eventsTmp{iDat1}{iDat2}(:);
+                        end
                         % check dimensions of components
                         if ~isempty(dataTmp{iDat1}{iDat2})
                             if strcmpi(opt.singletrials, 'on') && ...
@@ -446,10 +456,12 @@ if ~isempty(opt.clusters)
     end
     dataTmp = dataTmp2;
     dataTmpSubj = dataTmpSubj2;
-else
-    correspInd = 1:length(dataTmp); % identity for channels 
 end
-datavals = reorganizedata(dataTmp, dim);
+if isempty(dataTmp)
+    datavals = cell(size(cases));
+else
+    datavals = reorganizedata(dataTmp, dim);
+end
 
 % Use the full file grid even for a cropped frequency range or a cache hit.
 if strcmpi(opt.datatype, 'spec') && psdWithoutDC
@@ -458,7 +470,9 @@ end
 
 % fix setinds index
 if nargout > 6
-    datainfo = reorganizedatastruct(dataTmpSubj);
+    if isempty(dataTmpSubj), datainfo = cell(size(cases));
+    else, datainfo = reorganizedatastruct(dataTmpSubj);
+    end
     try
         setinds = cell(size(datainfo));
         for k = 1:numel(datainfo)
@@ -469,6 +483,88 @@ if nargout > 6
         end
     catch
         error('Error generating dataset indices, either remove the setinds output or recompute your measures')
+    end
+end
+
+if any([reads.split])
+    keep = {};
+    if strcmpi(opt.datatype, 'erpim'), events = imageEvents; end
+    if average
+        [datavals, cases, keep, events] = std_componentmean(datavals, cases, dim, events);
+    elseif isnan(opt.design) && isempty(opt.component) && strcmpi(opt.singletrials, 'off')
+        % Preclustering rows follow cluster columns even for interleaved sets.
+        [~, keep{1}] = sort([cases{1}.columns]);
+        subs = repmat({':'}, 1, dim-1);
+        datavals{1} = datavals{1}(subs{:},keep{1});
+        cases{1} = cases{1}(keep{1});
+    end
+    if nargout > 6
+        for k = 1:numel(keep)
+            datainfo{k} = datainfo{k}(keep{k});
+            setinds{k} = setinds{k}(keep{k});
+        end
+    end
+end
+
+function reads = clusterreads(STUDY, subjects, opt)
+reads = struct('subject', {}, 'datasets', {}, 'columns', {}, 'comps', {}, 'split', {});
+for k = 1:numel(subjects)
+    ids = find(strcmp(subjects{k}, {STUDY.datasetinfo.subject}));
+    row = struct('subject', subjects{k}, 'datasets', ids, 'columns', [], 'comps', [], 'split', false);
+    if isempty(opt.clusters)
+        reads(end+1) = row;
+        continue;
+    end
+    cluster = STUDY.cluster(opt.clusters);
+    parent = STUDY.cluster(1).sets;
+    % ICA groups are disjoint. The smallest dataset ID identifies each group.
+    groups = sort(parent(:,any(ismember(parent, ids),1)), 1);
+    row.split = isempty(opt.customread) && ~isempty(groups) && numel(unique(groups(1,:))) > 1;
+    if isempty(opt.component)
+        for id = ids(:)'
+            row.columns = [row.columns find(cluster.sets(1,:) == id)];
+        end
+    elseif ~isempty(intersect(cluster.sets(:,opt.component), ids))
+        row.columns = opt.component;
+    end
+    row.comps = cluster.comps(row.columns);
+    if ~row.split || isempty(row.columns)
+        reads(end+1) = row;
+        continue;
+    end
+    if numel(row.columns) > 1 && isempty(opt.component) && strcmpi(opt.componentmean,'on') && strcmpi(opt.singletrials,'on')
+        error('Trials of different components cannot be averaged for %s. Turn single trial statistics off.', row.subject);
+    end
+    columns = sort(row.columns);
+    sets = sort(cluster.sets(:,columns), 1);
+    for id = unique(sets(1,:), 'stable')
+        pos = find(sets(1,:) == id);
+        row.datasets = sets(:,pos(1))';
+        row.datasets(isnan(row.datasets)) = [];
+        row.columns = columns(pos);
+        row.comps = cluster.comps(row.columns);
+        reads(end+1) = row;
+    end
+end
+
+function [data, info, events] = selecttrials(data, info, events, read, subjects, datatype)
+trialDim = 2 + strcmpi(datatype, 'timef');
+for k = 1:numel(data)
+    if isempty(data{k}), continue; end
+    if ~isfield(info{k}, 'index') || numel(info{k}) ~= size(data{k}, trialDim) || ...
+            ~all(arrayfun(@(t) isnumeric(t.index) && isscalar(t.index), info{k})) || ...
+            ~all(ismember([info{k}.index], find(strcmp(read.subject, subjects))))
+        error('Invalid trial dataset index for %s. Recompute the measure with std_precomp.', read.subject);
+    end
+    take = ismember([info{k}.index], read.datasets);
+    info{k} = info{k}(take);
+    if ~isempty(events{k}), events{k} = events{k}(take); end
+    if ~any(take)
+        data{k} = [];
+    elseif trialDim == 3
+        data{k} = data{k}(:,:,take,:);
+    else
+        data{k} = data{k}(:,take,:);
     end
 end
 
@@ -605,6 +701,7 @@ function datavals = reorganizedata2(dataTmp, eventTmp)
 % --------------
 function [dataout,erspbase] = processtf(dataSubject, xvals, datatype, singletrials, g)
 
+    if isempty(dataSubject), dataout = []; return; end
     % compute ITC or ERSP
     if strcmpi(datatype, 'ersp')
         P = dataSubject .* conj(dataSubject);

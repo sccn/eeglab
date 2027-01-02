@@ -373,10 +373,10 @@ else
 
         if length(opt.clusters) > 1, subplot(nr,nc,index); end
         if strcmpi(opt.datatype, 'erp')
-            [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'timerange', params.timerange, ...
+            [STUDY, erpdata, alltimes, ~, ~, fileparams, ~, ~, cases] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'timerange', params.timerange, ...
                     'component', opt.comps, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype]);
         else
-            [STUDY, erpdata, alltimes, ~, ~, fileparams] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'freqrange', params.freqrange, ...
+            [STUDY, erpdata, alltimes, ~, ~, fileparams, ~, ~, cases] = std_readdata(STUDY, ALLEEG, 'clusters', opt.clusters(index), 'freqrange', params.freqrange, ...
                     'component', opt.comps, 'singletrials', stats.singletrials, 'design', opt.design, 'datatype', [dtype dsubtype], 'rmsubjmean', params.subtractsubjectmean);
         end
         unity = curveunit(opt.unitx, fileparams);
@@ -393,7 +393,22 @@ else
         % -------------------------------
         erpdata2 = erpdata;
         subjects       = { STUDY.datasetinfo(STUDY.cluster(opt.clusters(index)).sets(1,:)).subject };
+        rows = [cases{:}];
+        sbtitles = cell(size(erpdata2));
         for iDat = 1:length(erpdata2(:))
+            if any([rows.split])
+                if ~isempty(erpdata2{iDat}) && strcmpi(stats.singletrials, 'off')
+                    keepInd = ~isnan(erpdata2{iDat}(1,:));
+                    erpdata2{iDat} = erpdata2{iDat}(:,keepInd);
+                    cases{iDat} = cases{iDat}(keepInd);
+                end
+                for j = 1:numel(cases{iDat})
+                    row = cases{iDat}(j);
+                    label = sprintf('IC%d+', row.comps);
+                    sbtitles{iDat}{j} = [row.subject '/' label(1:end-1)];
+                end
+                continue;
+            end
             if all(cellfun(@(x)size(x,2), erpdata2(:)) == length(subjects))  % NOT single trial data
                 keepInd = find(~isnan(erpdata2{iDat}(1,:)));
                 erpdata2{iDat} = erpdata2{iDat}(:,keepInd);
@@ -409,7 +424,8 @@ else
         end
         sbtitles = reshape(sbtitles, size(erpdata2));
         
-        [pcond, pgroup, pinter] = std_stat(erpdata2, stats);
+        [testdata, teststats] = std_pairedcases(erpdata2, cases, stats);
+        [pcond, pgroup, pinter] = std_stat(testdata, teststats);
         if strcmpi(opt.noplot, 'on'), return; end
             
         [alltitles, alllegends ] = std_figtitle('threshold', alpha, 'plotsubjects', opt.plotsubjects, 'mcorrect', mcorrect, 'condstat', stats.condstats, 'cond2stat', stats.groupstats, ...
