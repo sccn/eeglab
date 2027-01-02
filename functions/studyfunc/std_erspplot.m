@@ -636,6 +636,8 @@ for d = datasets(:)'
             if isfield(factor, 'vartype') && strcmpi(factor.vartype, 'continuous')
                 if ~ischar(levels), levels = ''; end
                 levels = {levels};
+            elseif ischar(trials(1).(factor.label)) % Blank text category, as in std_readfile
+                levels(cellfun(@(x) ischar(x) && isempty(x), levels)) = { {''} };
             end
             match = false(size(keep));
             for k = 1:length(levels)

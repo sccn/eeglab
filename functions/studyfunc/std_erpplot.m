@@ -473,6 +473,8 @@ for d = datasets(:)'
             if isfield(factor, 'vartype') && strcmpi(factor.vartype, 'continuous')
                 if ~ischar(values), values = ''; end
                 values = {values};
+            elseif ischar(trials(1).(factor.label)) % Blank text category, as in std_readfile
+                values(cellfun(@(x) ischar(x) && isempty(x), values)) = { {''} };
             end
             match = false(size(keep));
             for k = 1:length(values)

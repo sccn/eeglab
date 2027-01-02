@@ -393,6 +393,11 @@ else
         trialInfo(  1,:,:,:) = reshape(tmpTrialInfo,   [ 1 size(tmpTrialInfo  ) ]);
         eventVals(  1,:,:,:) = reshape(tmpEvents     , [ 1 size(tmpEvents     ) ]);
     else
+        % Bare '' selects continuous values. Keep a blank text category in a cell.
+        if ischar(fileData.trialinfo(1).(designvar(1).label))
+            blank = cellfun(@(x) ischar(x) && isempty(x), designvar(1).value);
+            designvar(1).value(blank) = { {''} };
+        end
         trialselectOri = trialselect;
         for iField = 1:length(designvar(1).value)
             trialselect = { trialselectOri{:} designvar(1).label designvar(1).value{iField} };
