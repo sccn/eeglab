@@ -1,4 +1,5 @@
 % STD_MERGECLUST  - Commandline function, to merge several clusters. 
+% Stops if a dataset used by the clusters was removed.
 % Usage:    
 %                   >> [STUDY] = std_mergeclust(STUDY, ALLEEG, mrg_cls, name);   
 % Inputs:
@@ -56,6 +57,16 @@ if isempty(varargin) || strcmpi(varargin,'')
 else
     name = varargin{1}; 
 end        
+
+% Include the parent because removing a dataset can shift dataset numbers.
+clustsets = cellfun(@(x) x(:)', {STUDY.cluster([1 mrg_cls(:)']).sets}, 'UniformOutput', false);
+clustsets = unique_bc([clustsets{:}]);
+clustsets(isnan(clustsets)) = [];
+if any(clustsets > min(length(ALLEEG), length(STUDY.datasetinfo))) || ...
+    any(cellfun(@isempty, {ALLEEG(clustsets).data}))
+  error(['std_mergeclust: cannot merge clusters because some of their datasets were removed ' ...
+    'from the STUDY. Run std_checkset to reset the clusters, then cluster again.']);
+end
 
 % Cannot merge clusters if any of the clusters is a 'Notclust' or 'Outlier'
 % cluster, or if has children
