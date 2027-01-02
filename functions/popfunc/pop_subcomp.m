@@ -95,7 +95,7 @@ if nargin < 2
             msg = 'Components flagged for rejection detected in some datasets.';
             res = questdlg2(strvcat(msg, 'Do you want to remove these components?', ' ', 'Note: we recommend removing components in STUDY instead', '(in the STUDY channel pre-computing interface, select', '"Remove ICA artifactual components pre-tagged in each dataset")'), 'Remove components from data', 'Cancel', 'Yes', 'Cancel');
         end
-        if strcmpi(res, 'Cancel')
+        if isempty(res) || strcmpi(res, 'Cancel')
             return;
         end
         if strcmpi(res, 'Yes')
