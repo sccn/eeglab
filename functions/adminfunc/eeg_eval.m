@@ -204,14 +204,15 @@ function [EEG, com, removed] = eeg_eval( funcname, EEG, varargin)
         ps.Pool.AutoCreate = parstatus;
     end
 
-    if nIn && isempty(EEG)
-        warning('eeg_eval:all_empty', 'All %d dataset(s) were left with no data by %s. Returning no datasets.', nIn, char(funcname));
-    end
-
     % history
     % -------
     if nargout > 1
         com = sprintf('%s = %s( %s,%s);', inputname(2), char(funcname), inputname(2), vararg2str(g.params));
+    end
+
+    % Build history first so Octave leaves this warning in lastwarn.
+    if nIn && isempty(EEG)
+        warning('eeg_eval:all_empty', 'All %d dataset(s) were left with no data by %s. Returning no datasets.', nIn, char(funcname));
     end
 
 function EEG = update_datafield(EEG)
