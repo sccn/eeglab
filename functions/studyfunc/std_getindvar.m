@@ -105,7 +105,8 @@ if strcmpi(mode, 'datinfo') || strcmpi(mode, 'both')
                 % get subject for each factor value
                 intersectSubject = { setinfo(:).subject };
                 for c = 1:length(tmpvals)
-                    eval( [ 'datind = find(tmpvals(c) == [ setinfo.' ff{index} ']);' ] );
+                    % Compare per dataset so empty values do not shift the indices.
+                    datind = find(cellfun(@(x) any(x(:) == tmpvals(c)), allSetinfoVals));
                     subjects{  countfact}{c} = unique_bc( { setinfo(datind).subject } );
                     intersectSubject = intersect(intersectSubject, subjects{  countfact}{c});
                 end
